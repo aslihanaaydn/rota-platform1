@@ -5,11 +5,13 @@ durumunu tek yerde tutar.
 
 - [Ürün ve mimari kararları](./PRODUCT_DECISIONS.md)
 - [Güncel geliştirme durumu](./CURRENT_STATUS.md)
+- [Emir laptop handoff](./emir/HANDOFF.md)
 
 ## Belge Kuralı
 
 - Kesinleşmiş davranışlar `PRODUCT_DECISIONS.md` içinde tutulur.
 - Henüz karara bağlanmamış konular açıkça **Açık konu** olarak işaretlenir.
 - Her anlamlı geliştirme sonrasında `CURRENT_STATUS.md` güncellenir.
+- Setup değişimlerinde ilgili geliştirici handoff dosyası güncellenir.
 - Veritabanını etkileyen yeni bir karar, migration yazılmadan önce karar
   belgesine işlenir.

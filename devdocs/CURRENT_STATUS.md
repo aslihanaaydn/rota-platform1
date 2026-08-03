@@ -8,12 +8,14 @@ Son güncelleme: 3 Ağustos 2026
 - Görünürlük: Private
 - Yerel konum: `C:\Users\WİN11\Documents\RotaPlatform`
 - Ana dal: `main`
-- Aktif geliştirme dalı: `codex/rotachat-migration`
+- Paylaşılan güncel dal: `main`
+- Handoff hazırlama dalı: `codex/emir-handoff`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
-- Davet edilen ekip üyesi: `glsimayy`
-- Üçüncü ekip üyesinin GitHub hesabı henüz belirlenmedi.
+- Davet edilen ekip üyeleri: `glsimayy`, `aslihanaaydn`
+- Her iki collaborator daveti de gönderildi; kabul durumları GitHub üzerinden
+  takip edilmelidir.
 
 ## 2. Mevcut Ürünler
 
@@ -27,6 +29,9 @@ Rota Platform aynı repoda dört uygulamadan oluşur:
 RotaChat aktarımı mevcut endpoint sözleşmelerini, Prisma şemasını, migration
 geçmişini, Socket.IO mesajlaşmayı, bot API'lerini, WebRTC sesli aramayı ve demo
 verilerini bozmayacak şekilde yapılmıştır.
+
+Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
+pushlanmıştır.
 
 ## 3. Tamamlanan RotaChat Geçişi
 
@@ -83,6 +88,7 @@ RotaPlatform/
     shared-config/
   infra/
   devdocs/
+    emir/HANDOFF.md
   docs/
 ```
 
@@ -172,3 +178,6 @@ Bir sonraki geliştirme adımı merkezi veritabanı ve entegrasyon sınırıdır
 
 Bu aşamada mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration
 üretmemelidir.
+
+Laptop devam talimatları ve doğrulama komutları
+[`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

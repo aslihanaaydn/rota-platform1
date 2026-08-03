@@ -57,6 +57,10 @@ infra/
 devdocs/
 ```
 
+Geliştirici setup geçişleri için kişisel handoff dosyaları `devdocs/<kullanıcı>`
+altında tutulur. Bu dosyalar ürün kararlarının yerine geçmez; devam komutlarını,
+doğrulama durumunu ve sıradaki işi özetler.
+
 ## 3. Yetki Hiyerarşisi
 
 Yetki sırası düşükten yükseğe şöyledir:
