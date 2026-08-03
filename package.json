@@ -1,11 +1,21 @@
 {
-  "name": "ello-chat-app",
-  "version": "1.0.0",
+  "name": "rota-platform",
+  "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail --names backend,frontend \"npm --prefix backend run start:dev\" \"npm --prefix frontend start\"",
-    "dev:backend": "npm --prefix backend run start:dev",
-    "dev:frontend": "npm --prefix frontend start",
+    "dev": "npm run dev:rotatakip",
+    "dev:rotatakip": "concurrently --kill-others-on-fail --names api,web \"npm --workspace rotatakip-api run start:dev\" \"npm --workspace rotatakip-web run dev -- --port 5174\"",
+    "dev:rotatakip:api": "npm --workspace rotatakip-api run start:dev",
+    "dev:rotatakip:web": "npm --workspace rotatakip-web run dev -- --port 5174",
+    "dev:rotachat": "concurrently --kill-others-on-fail --names api,web \"npm --prefix backend run start:dev\" \"npm --prefix frontend start\"",
+    "dev:rotachat:api": "npm --prefix backend run start:dev",
+    "dev:rotachat:web": "npm --prefix frontend start",
+    "build:rotatakip": "npm --workspace @rota/contracts run build && npm --workspace rotatakip-api run build && npm --workspace rotatakip-web run build",
+    "test:rotatakip": "npm --workspace rotatakip-api test -- --runInBand",
     "server:temporary": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1",
     "server:temporary:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1 -Build",
     "server:temporary:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-temporary-server.ps1",
@@ -15,5 +25,9 @@
   },
   "devDependencies": {
     "concurrently": "^10.0.3"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "npm": ">=10.0.0"
   }
 }

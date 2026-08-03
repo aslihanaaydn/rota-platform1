@@ -1,0 +1,288 @@
+# Rota Platform Ürün ve Mimari Kararları
+
+Son güncelleme: 3 Ağustos 2026
+
+Bu belge, RotaTakip ve RotaChat için ekip içinde kesinleştirilen iş kurallarının
+ana kaynağıdır. Burada **Açık konu** olarak belirtilmeyen maddeler ilk sürümün
+hedef davranışı kabul edilir.
+
+## 1. Ürünlerin Amacı
+
+Rota Platform iki uygulamadan oluşur:
+
+- **RotaTakip:** Baz istasyonu ve saha operasyonları için iş emri, personel,
+  araç, konum ve süreç yönetimi uygulamasıdır.
+- **RotaChat:** Her iş emrine bağlı olarak bot tarafından açılan iletişim
+  grubunu yönetir. ellO v0.1'in gerekli sohbet özellikleri bu uygulamaya
+  aktarılacaktır.
+
+İş emri RotaTakip'te oluşturulur. İlgili RotaChat grubu kullanıcı tarafından
+değil, RotaTakip otomasyonu üzerinden bot tarafından oluşturulur.
+
+## 2. Teknik ve Repo Kararları
+
+- Proje eski ellO reposunda değil, `Emoviro/rota-platform` reposunda geliştirilir.
+- Repo private bir monorepodur.
+- RotaTakip ve RotaChat ayrı frontend ve backend uygulamaları olarak geliştirilir.
+- İki backend aynı mevcut PostgreSQL veritabanını kullanır.
+- Mevcut ellO verileri başlangıçta korunur; ihtiyaç kesinleşmeden toplu veri
+  silinmez.
+- Şema değişiklikleri eklemeli migration'larla yapılır.
+- İki backend bağımsız Prisma migration üretmez. Veritabanı migration'larının
+  tek sahibi `packages/database` olacaktır.
+- ellO'nun çalışan RotaChat tabanı geçiş sırasında `backend` ve `frontend`
+  klasörlerinde korunur. Klasör taşıma işlemi Docker ve CI yolları birlikte
+  güncellenebildiğinde yapılacaktır.
+- `main` her zaman çalışabilir tutulur. Kısa ömürlü feature branch kullanılır ve
+  pull request'ler squash merge ile birleştirilir. Kalıcı `develop` veya kişisel
+  branch kullanılmaz.
+
+Hedef dizin düzeni:
+
+```text
+apps/
+  rotatakip-api/
+  rotatakip-web/
+  rotachat-api/       # mevcut backend daha sonra taşınacak
+  rotachat-web/       # mevcut frontend daha sonra taşınacak
+packages/
+  contracts/
+  database/
+  shared-config/
+infra/
+devdocs/
+```
+
+## 3. Yetki Hiyerarşisi
+
+Yetki sırası düşükten yükseğe şöyledir:
+
+1. `personnel` - Personel
+2. `province_manager` - İl sorumlusu
+3. `region_manager` - Bölge sorumlusu
+4. `superadmin` - Süperadmin
+
+Yetkiler kullanıcının tanımlı coğrafi etki alanıyla sınırlıdır:
+
+- Personel yalnızca kendisine uygun bölgesel iş havuzunu, kendi işlerini ve
+  erişebildiği iş gruplarını görür.
+- İl sorumlusu yalnızca kendi ili kapsamındaki işlemleri yönetir.
+- Bölge sorumlusu yalnızca kendi bölgesi kapsamındaki işlemleri yönetir.
+- Süperadmin kullanıcı, bölge, il, saha, iş kodu ve araç kayıtlarını yönetir;
+  sistemdeki tüm iş ve sohbetleri görebilir.
+
+İlk sürümde iş emri açabilen en düşük rol il sorumlusudur. Personel iş emri
+açamaz.
+
+## 4. Coğrafi Yapı ve Saha Kodu
+
+- Hiyerarşi değiştirilebilir olmakla birlikte ilk sürümde
+  `bölge -> il -> saha` şeklindedir.
+- Her saha kaydında operatör, bölge, il, adres, koordinat ve iş kodu üretmek için
+  gereken kod alanları zorunludur.
+- İş/saha kodu örneği `TM-EF-132201` biçimindedir.
+- `TM` gibi ilk bölüm operatörü, `EF` gibi ikinci bölüm bölge veya il kodunu,
+  devamındaki bölüm saha ve iş numarasını temsil eder.
+- Kod eşleme tablosu süperadmin tarafından yönetilir.
+- Demo aşamasında personel, araç ve saha koordinatları sabit olabilir.
+
+İlk operatör listesi:
+
+- Turkcell Mobil
+- Vodafone Mobil
+- Turkcell Sabit
+- Vodafone Sabit
+
+İlk iş tipi listesi:
+
+- Yakıt takviyesi
+- Arıza müdahalesi
+- Periyodik bakım
+- Saha kontrolü
+
+Operatör ve iş tipi iş emri oluşturulurken seçilir ve daha sonra değiştirilmez.
+
+## 5. İş Emri Oluşturma
+
+İş emrinde en az şu bilgiler tutulur:
+
+- İş kimliği ve iş kodu
+- Başlık ve açıklama
+- Operatör ve iş tipi
+- Bölge, il ve saha
+- Saha/map pin kodu
+- Adres, enlem ve boylam
+- Gerekli personel sayısı
+- Araç gerekip gerekmediği ve işte kullanılan araç geçmişi
+- Oluşturan kullanıcı
+- Oluşturma ve güncelleme zamanları
+- Genel iş durumu
+
+İş emri en az bir personel gerektirebilir. Gerekli personel sayısı ve ileride
+eklenebilecek maksimum değer için model genişlemeye açık tutulur.
+
+İlk sürümde bir işi aynı anda yalnızca bir personel claim edebilir. Doğrudan
+personel ataması yapılmaz; uygun personel işi bölgesel bekleyen işler havuzundan
+kendi isteğiyle alır. Veri modeli gelecekte çoklu aktif personeli engellemeyecek
+şekilde kurulacaktır.
+
+## 6. İşin Claim Edilmesi ve Personel Durumu
+
+- Yeni iş, uygun bir personel claim edene kadar bölgesel bekleyen işler
+  havuzunda kalır.
+- Personel aynı anda yalnızca bir aktif işte çalışabilir.
+- Personel durumu kişi bazında tutulur.
+- İlk durum akışı `kabul edildi -> yolda -> sahada -> ara verildi veya bitirdi`
+  şeklindedir.
+- Personelin `bitirdi` demesi işi kapatmaz; iş sorumlu onayını bekler.
+- Personel işi reddedebilir.
+
+Ara verme davranışı:
+
+- Ara veren personel başka bir işi claim edebilecek şekilde müsait olur.
+- Ara verilen eski iş tamamlanmış sayılmaz.
+- Personel eski işin RotaChat grubunda kalır; mesajları okuyabilir ve mesaj
+  gönderebilir.
+- Ara verilen iş tekrar havuza düşer.
+- Eski personel müsaitse işi tekrar alabilir. Başka işteyse uygun başka personel
+  claim edebilir.
+- Yeni personel işi aldığında eski personel sohbet grubunda kalır, ancak
+  tamamlanma hesabına dahil edilmez.
+
+## 7. İş Emri Düzenleme ve Yeniden Onay
+
+- İş emrini oluşturan kullanıcı ve kapsam içindeki daha yüksek yetkili kişiler
+  düzenleyebilir.
+- Personel iş alanlarını düzenleyemez; yalnızca kendi süreç durumunu günceller.
+- Operatör ve iş tipi oluşturma sonrasında sabittir.
+- En küçük iş emri değişikliği bile aktif personelden yeniden onay ister.
+- Personel değişikliği onaylarsa işe mevcut durumundan devam eder.
+- Personel değişiklik sonrasında işi beklemeye alırsa aktif ataması kaldırılır ve
+  iş yeniden havuza düşer.
+- Her değişiklik denetim kaydına yazılır.
+- Değişiklik geçmişi önceki değer ve yeni değer açıkça görülecek şekilde
+  gösterilir.
+
+## 8. İşi Tamamlama, İptal ve Arşiv
+
+- Personel yalnızca işi bitirdiğini bildirir; işi kapatamaz.
+- İş, aktif personel bitirdi durumuna gelmeden tamamlandı ilan edilemez.
+- İşi kapatacak kullanıcı işin RotaChat grubunda bulunmalıdır.
+- Grupta olmayan kullanıcı, rolü yüksek olsa bile işi kapatamaz.
+- Gruptaki personel dışındaki en düşük uygun yetkiliden başlayarak il sorumlusu,
+  bölge sorumlusu ve süperadmin kapatma yetkisine sahip olabilir.
+- İşi oluşturan veya kapsam içindeki daha yüksek yetkili kullanıcı işi iptal
+  edebilir.
+- Tamamlama veya iptal RotaChat grubunu arşivler ve aktif personeli iş açısından
+  müsait hale getirir.
+- Araç, iş bittiğinde otomatik bırakılmaz; araç sahibi personel açıkça serbest
+  bırakana kadar onda kalır.
+- Tamamlanan ve iptal edilen işler fiziksel olarak silinmez.
+- Arşivlenmiş işler ve sohbetler süresiz saklanır ve ayrı arşiv sekmesinde
+  infinite scroll ile listelenir.
+
+## 9. RotaChat Grup Kuralları
+
+- Bütün iş grupları yalnızca RotaTakip botu tarafından oluşturulur.
+- Personel, il sorumlusu, bölge sorumlusu ve süperadmin manuel grup oluşturamaz.
+- İş emri oluşturulduğu anda sohbet grubu açılır.
+- İş claim edildiğinde personel bot tarafından gruba eklenir.
+- Aktif atama değişirse bot grup üyeliğini günceller.
+- Eski personel gruptan çıkarılmaz; okumaya ve yazmaya devam eder.
+- İş tamamlandığında veya iptal edildiğinde grup arşivlenir.
+
+Yönetici üyeliği iş emrini açan role göre belirlenir:
+
+- İl sorumlusu iş açarsa kendi ilindeki grubun yöneticisi olur. Bölge sorumlusu
+  bu küçük kapsamlı işe otomatik eklenmez.
+- Bölge sorumlusu iş açarsa iş koduna göre ilgili il sorumlusu varsa gruba
+  yönetici olarak eklenir. İşi açan bölge sorumlusu da yöneticidir.
+- İlgili il sorumlusu yoksa grup yönetimini bölge sorumlusu üstlenir.
+- Süperadminler bütün grupları görebilir ve mesaj gönderebilir.
+- Süperadminler çok sayıda gruba dahil olacağı için grup bildirimleri varsayılan
+  olarak sessizdir. Etiketlenme veya kullanıcının grup bildirimlerini açması bu
+  davranışı değiştirir.
+
+## 10. Araç Yönetimi
+
+- Araçlar ayrı bir kaynak olarak tutulur.
+- Araç için plaka/kimlik, bağlı bölge, durum, mevcut personel, koordinat, mevcut
+  iş ve atama zamanları izlenir.
+- İş emrinde ayrıca o işte kullanılan araçların tarihçesi tutulur.
+- Araç bir iş için zorunlu olmayabilir.
+- Personel işi claim ederken kendi konumuna yakın, boş ve kendi bölgesine atanmış
+  araçları görür.
+- Uzaklık personelin güncel koordinatına göre hesaplanır. İlk demoda sabit
+  koordinatlar kullanılabilir.
+- Personel işi ve isteğe bağlı aracı tek işlemde claim eder; yarış durumlarını
+  önlemek için işlem transaction içinde yapılır.
+- Bir personel aynı anda en fazla bir aracı claim edebilir.
+- Bir araç aynı anda yalnızca bir personelde olabilir.
+- Araç iş tamamlandığında, iptal edildiğinde veya ara verildiğinde otomatik
+  bırakılmaz.
+- Personel açıkça `aracı serbest bırak` işlemi yapana kadar araç üzerinde kalır.
+- Yetkili yönetici aracı zorla bırakabilir veya yeniden atayabilir; bu işlem
+  gerekçesiyle birlikte audit kaydına yazılır.
+
+## 11. RotaTakip İçinde RotaChat
+
+- RotaTakip ve RotaChat ayrı frontend uygulamalarıdır.
+- RotaTakip iş detayında `groupId` kullanılarak RotaChat iframe'i açılır.
+- İlk sürümde iframe yalnızca mesaj geçmişini gösterir; mesaj gönderme zorunlu
+  değildir.
+- Kullanıcının RotaChat'e ayrıca giriş yapması gerekmez.
+- RotaTakip oturumu, yalnızca ilgili grubu okumaya yetkili kısa ömürlü ve dar
+  kapsamlı bir iframe token'ı üretir.
+- Süperadmin RotaChat'in kendi arayüzünde bütün grupları görebilir ve mesaj
+  gönderebilir.
+
+## 12. İlk Ekranlar
+
+İlk ürün kapsamındaki ekranlar:
+
+- Giriş
+- Operasyon dashboard'u
+- Bekleyen işler
+- Aktif işler / işlerim
+- Arşivlenmiş işler
+- İş emri oluşturma ve düzenleme
+- İş detayı, konum ve süreç geçmişi
+- Personel uygunluk ve durum geçmişi
+- Read-only RotaChat iframe geçmişi
+- Kullanıcı yönetimi
+- Bölge, il ve saha yönetimi
+- Araç yönetimi
+- Audit/değişiklik geçmişi
+
+Ayrı bir bildirim merkezi ilk sürüm için zorunlu değildir. Yeniden onay ve
+önemli durumlar badge, görünür sayaç ve toast ile gösterilebilir.
+
+## 13. İlk Milestone
+
+İlk milestone şu sırayı hedefler:
+
+1. Monorepo ve temel geliştirme komutları
+2. Mevcut PostgreSQL'i koruyan merkezi Prisma yapısı
+3. Rol ve coğrafi yetkilendirme
+4. RotaTakip giriş ve dashboard
+5. Bölge, il, saha ve iş kodu yönetimi
+6. Araç, konum ve claim akışı
+7. İş emri oluşturma, claim ve durum akışı
+8. Değişiklik/audit geçmişi ve yeniden onay
+9. Bot ile RotaChat grubu oluşturma ve üye güncelleme
+10. İş detayında read-only RotaChat iframe
+
+## 14. Açık Konular
+
+Aşağıdaki konular henüz kesinleşmemiştir:
+
+- Çoklu aktif personelin hangi sürümde açılacağı ve çoklu kabul yarışının kuralı
+- Gerekli personel sayısının kesin üst sınırı
+- Saha kodunun bütün bileşenleri ve resmi kod eşleme tablosu
+- Gerçek GPS tracker sağlayıcısı ve veri formatı
+- İl ve bölge sorumlusu dışında yeni operasyon rolleri
+- Iframe içinden mesaj göndermenin hangi sürümde açılacağı
+- Bildirim altyapısının push, e-posta veya yalnızca uygulama içi olup olmayacağı
+- Mevcut Java webhook servisinin Rota Platform'da korunup korunmayacağı
+- Mevcut ellO destek ticket'ı ve sesli arama özelliklerinin RotaChat'e taşınıp
+  taşınmayacağı
