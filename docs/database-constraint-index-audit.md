@@ -6,7 +6,7 @@ Bu kontrol Prisma migration'lari ile olusan PostgreSQL semasinin v0.1 veri
 butunlugu ve temel sorgu ihtiyaclarini kapsadigini dogrular. Otomatik kanit:
 
 ```bash
-cd backend
+cd apps/rotachat-api
 npm run db:audit
 ```
 

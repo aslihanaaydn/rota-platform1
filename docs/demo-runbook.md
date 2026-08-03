@@ -160,8 +160,8 @@ docker compose up -d
 If a service is unhealthy:
 
 ```powershell
-docker compose logs --tail 100 backend
-docker compose logs --tail 100 frontend
+docker compose logs --tail 100 rotachat-api
+docker compose logs --tail 100 rotachat-web
 docker compose logs --tail 100 java-webhook
 ```
 
@@ -211,9 +211,7 @@ The frontend itself is `http://localhost:5173`.
 - Retrieve the local value privately:
 
   ```powershell
-  docker inspect chat-app-demo-backend-1 `
-    --format '{{range .Config.Env}}{{println .}}{{end}}' |
-    Select-String '^BOT_WEBHOOK_SECRET='
+  docker compose exec rotachat-api printenv BOT_WEBHOOK_SECRET
   ```
 
 - Never paste the secret into chat, documentation, screenshots, or commits.

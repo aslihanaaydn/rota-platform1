@@ -13,8 +13,9 @@ Rota Platform iki uygulamadan oluşur:
 - **RotaTakip:** Baz istasyonu ve saha operasyonları için iş emri, personel,
   araç, konum ve süreç yönetimi uygulamasıdır.
 - **RotaChat:** Her iş emrine bağlı olarak bot tarafından açılan iletişim
-  grubunu yönetir. ellO v0.1'in gerekli sohbet özellikleri bu uygulamaya
-  aktarılacaktır.
+  grubunu yönetir. ellO v0.1'in çalışan sohbet altyapısı RotaChat tabanı olarak
+  aktarılmıştır; ürün kuralları sonraki adımlarda RotaTakip akışına göre
+  daraltılacaktır.
 
 İş emri RotaTakip'te oluşturulur. İlgili RotaChat grubu kullanıcı tarafından
 değil, RotaTakip otomasyonu üzerinden bot tarafından oluşturulur.
@@ -30,9 +31,12 @@ değil, RotaTakip otomasyonu üzerinden bot tarafından oluşturulur.
 - Şema değişiklikleri eklemeli migration'larla yapılır.
 - İki backend bağımsız Prisma migration üretmez. Veritabanı migration'larının
   tek sahibi `packages/database` olacaktır.
-- ellO'nun çalışan RotaChat tabanı geçiş sırasında `backend` ve `frontend`
-  klasörlerinde korunur. Klasör taşıma işlemi Docker ve CI yolları birlikte
-  güncellenebildiğinde yapılacaktır.
+- ellO'nun çalışan sohbet tabanı Git geçmişi korunarak `apps/rotachat-api` ve
+  `apps/rotachat-web` altına taşınmıştır. Workspace, Docker, CI ve çalıştırma
+  yolları bu dizinleri kullanır.
+- Mevcut demo kullanıcı e-postaları, veritabanı kimlikleri ve tarayıcıdaki
+  `ello:*` uyumluluk anahtarları veri kaybı yaratmamak için şimdilik korunur.
+  Bunlar ürün markası değildir; kullanıcıya görünen ad RotaChat'tir.
 - `main` her zaman çalışabilir tutulur. Kısa ömürlü feature branch kullanılır ve
   pull request'ler squash merge ile birleştirilir. Kalıcı `develop` veya kişisel
   branch kullanılmaz.
@@ -43,8 +47,8 @@ Hedef dizin düzeni:
 apps/
   rotatakip-api/
   rotatakip-web/
-  rotachat-api/       # mevcut backend daha sonra taşınacak
-  rotachat-web/       # mevcut frontend daha sonra taşınacak
+  rotachat-api/       # ellO'dan aktarılan RotaChat API
+  rotachat-web/       # ellO'dan aktarılan RotaChat web
 packages/
   contracts/
   database/

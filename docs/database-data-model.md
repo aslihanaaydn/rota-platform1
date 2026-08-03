@@ -2,7 +2,7 @@
 
 Güncelleme tarihi: 27.07.2026
 
-Kaynak: `backend/prisma/schema.prisma`
+Kaynak: `apps/rotachat-api/prisma/schema.prisma`
 
 > Bu dosya `scripts/generate-database-model-report.py` tarafından üretilir. Şema değiştiğinde betiği yeniden çalıştırın.
 
@@ -315,7 +315,7 @@ erDiagram
 ## Doğrulama
 
 ```powershell
-cd backend
+cd apps/rotachat-api
 npm.cmd run prisma:validate
 npm.cmd run db:audit
 ```

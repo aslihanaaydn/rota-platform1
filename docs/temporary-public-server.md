@@ -1,4 +1,4 @@
-# ellO Gecici Internet Sunucusu
+# RotaChat Gecici Internet Sunucusu
 
 Bu akis uygulamayi kalici olarak deploy etmez. Bilgisayardaki Docker
 servislerini calistirir ve yalnizca frontend'i gecici bir Cloudflare Quick
@@ -32,7 +32,7 @@ Script su islemleri otomatik yapar:
 1. Docker ve `.env` kontrolu yapar.
 2. Docker Compose servislerini baslatir.
 3. Frontend health kontrolunu bekler.
-4. Eski `ello-quick-tunnel` container'ini kaldirir.
+4. Eski `rotachat-quick-tunnel` container'ini kaldirir.
 5. Yeni Cloudflare Quick Tunnel acar.
 6. Terminale `https://...trycloudflare.com` adresini yazdirir.
 
@@ -45,7 +45,7 @@ adres terminaldeki `Public:` satiridir. Her yeniden acilista bu adres degisebili
 npm.cmd run server:temporary:stop
 ```
 
-Bu komut public tunnel'i kapatir, fakat yerel ellO servislerini calisir birakir.
+Bu komut public tunnel'i kapatir, fakat yerel RotaChat servislerini calisir birakir.
 
 Yerel servisleri de durdurmak icin:
 
@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 
 ```powershell
 docker compose ps
-docker logs ello-quick-tunnel
+docker logs rotachat-quick-tunnel
 ```
 
 Yerel adres:

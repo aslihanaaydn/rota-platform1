@@ -8,205 +8,167 @@ Son güncelleme: 3 Ağustos 2026
 - Görünürlük: Private
 - Yerel konum: `C:\Users\WİN11\Documents\RotaPlatform`
 - Ana dal: `main`
-- Aktif geliştirme dalı: `codex/platform-foundation`
+- Aktif geliştirme dalı: `codex/rotachat-migration`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
-- RotaTakip foundation commit'i: `cc45e39`
-- Davet edilen ekip üyesi: `glsimayy` (davet kabulü GitHub üzerinden
-  tamamlanmalı)
+- Rota Platform foundation commit'i: `6e750c3`
+- Davet edilen ekip üyesi: `glsimayy`
 - Üçüncü ekip üyesinin GitHub hesabı henüz belirlenmedi.
 
-## 2. Başlangıç Tabanı
+## 2. Mevcut Ürünler
 
-Yeni repo, ellO'nun en son temiz ve remote'a pushlanmış `main` sürümünün kaynak
-snapshot'ı ile oluşturuldu.
+Rota Platform aynı repoda dört uygulamadan oluşur:
 
-Aktarılan başlıca parçalar:
+- `apps/rotatakip-api`: İş emri uygulamasının NestJS API temeli
+- `apps/rotatakip-web`: İş emri uygulamasının React/Vite prototipi
+- `apps/rotachat-api`: ellO v0.1'den aktarılan NestJS sohbet API'si
+- `apps/rotachat-web`: ellO v0.1'den aktarılan React sohbet arayüzü
 
-- NestJS sohbet backend'i
-- React sohbet frontend'i
-- PostgreSQL/Prisma şeması ve bütün migration geçmişi
-- Bot grup yönetimi API'leri
-- Socket.IO gerçek zamanlı mesajlaşma
-- WebRTC sesli arama altyapısı
-- Java webhook servisi
-- Docker Compose, testler, CI iş akışları ve teknik dokümanlar
+RotaChat aktarımı mevcut endpoint sözleşmelerini, Prisma şemasını, migration
+geçmişini, Socket.IO mesajlaşmayı, bot API'lerini, WebRTC sesli aramayı ve demo
+verilerini bozmayacak şekilde yapılmıştır.
 
-Gizli `.env` dosyaları ve yerel sırlar yeni repoya aktarılmadı. Örnek `.env`
-dosyaları korundu.
+## 3. Tamamlanan RotaChat Geçişi
 
-## 3. Tamamlanan Foundation Çalışması
+### Dizin ve workspace
 
-### Repo ve workspace
+- Eski `backend` klasörü Git geçmişiyle `apps/rotachat-api` altına taşındı.
+- Eski `frontend` klasörü Git geçmişiyle `apps/rotachat-web` altına taşındı.
+- Paket adları `rotachat-api` ve `rotachat-web` olarak güncellendi.
+- Kök `dev:rotachat`, `build:rotachat` ve `test:rotachat` komutları yeni npm
+  workspace'lerini kullanıyor.
+- RotaTakip ve RotaChat web uygulamaları monorepo içinde ortak ve tutarlı React
+  18 tip zincirini kullanıyor.
 
-- Yeni npm workspace kökü `rota-platform` adıyla yapılandırıldı.
-- `apps/*` ve `packages/*` workspace kapsamına alındı.
-- RotaTakip ve RotaChat için ayrı geliştirme komutları eklendi.
-- Node.js `>=20.11` ve npm `>=10` gereksinimi tanımlandı.
-- Kök README yeni ürün ve geçiş düzenine göre yenilendi.
+### Altyapı
 
-### RotaTakip API
+- Docker Compose build context'leri ve servis bağlantıları yeni RotaChat
+  dizinlerine geçirildi.
+- Compose servis adları `rotachat-api` ve `rotachat-web` oldu.
+- Nginx, Java webhook, Playwright ve geçici Cloudflare script yolları
+  güncellendi.
+- Backend ve frontend CI iş akışları RotaChat adı ve yeni çalışma dizinleriyle
+  yenilendi.
+- Teknik dokümanlardaki çalıştırılabilir eski `backend`/`frontend` yolları
+  güncellendi.
 
-`apps/rotatakip-api` altında NestJS 11 uygulaması oluşturuldu.
+Mevcut PostgreSQL verisini korumak için Compose veritabanı adı, container adı ve
+volume adı değiştirilmedi.
 
-Hazır olanlar:
+### Marka ve uyumluluk
 
-- Varsayılan port `3100`
-- Varsayılan global prefix `/api`
-- Geliştirme CORS adresi `http://localhost:5174`
-- `GET /api` servis bilgisi
-- `GET /api/health` health endpoint'i
-- Unit test
-- E2E health testi
-- ESLint ve production build
-- `.env.example`
+- Web arayüzü, sayfa başlığı, giriş ekranı ve çevirilerde görünen ürün adı
+  RotaChat oldu.
+- API health çıktısı `rotachat-api`, Swagger başlığı `RotaChat API` olarak
+  güncellendi.
+- Otomasyon botunun görünen adı `RotaChat Automation Bot` oldu. Mevcut bot
+  kaydı bulunduğunda kimliği ve mesaj geçmişi korunarak adı güncellenir.
+- Mevcut demo kullanıcı e-postaları (`@ello.com`), otomasyon botu e-postası ve
+  `ello:*` tarayıcı anahtarları veri/oturum uyumluluğu için bilerek korundu.
+  Bunlar daha sonra ayrı ve kontrollü bir veri migration'ıyla değiştirilebilir.
 
-Henüz veritabanına bağlı değildir; bu bilinçli bir foundation sınırıdır.
-
-### RotaTakip Web
-
-`apps/rotatakip-web` altında React 19 + TypeScript + Vite uygulaması oluşturuldu.
-
-Hazır prototip davranışları:
-
-- Operasyon odaklı responsive dashboard
-- Bekleyen, aktif, müsait personel ve araç metrikleri
-- İş emri tablosu
-- İş kodu, saha, operatör ve personele göre arama
-- Duruma göre sekmeli filtreleme
-- Saha hareketleri paneli
-- Mobil açılır navigasyon
-- Yeni iş emri modalı
-- Formdan oluşturulan işin yerel state içinde listeye eklenmesi
-- Masaüstü ve mobil yerleşim kontrolü
-
-Ekrandaki veriler şimdilik mock veridir ve sayfa yenilenince sıfırlanır.
-
-### Ortak paketler
-
-`packages/contracts` içinde ilk ortak TypeScript kontratları eklendi:
-
-- `UserRole`
-- `WorkOrderStatus`
-- `WorkerProgressStatus`
-- `WorkOrderSummary`
-- `ApiSuccessResponse`
-
-`packages/database` merkezi migration sahipliği için ayrıldı. Mevcut Prisma
-şeması henüz taşınmadı; ilk eklemeli RotaTakip migration'ından önce taşınacak.
-
-`packages/shared-config` ve `infra` sonraki ortak yapılandırmalar için ayrıldı.
-
-## 4. Güncel Dizin Durumu
+## 4. Güncel Dizin Yapısı
 
 ```text
 RotaPlatform/
   apps/
-    rotatakip-api/       # Yeni, çalışıyor
-    rotatakip-web/       # Yeni, prototip ekran çalışıyor
-  backend/               # ellO/RotaChat API, taşınmadı
-  frontend/              # ellO/RotaChat web, taşınmadı
-  java-webhook/          # ellO webhook servisi, karar bekliyor
+    rotatakip-api/
+    rotatakip-web/
+    rotachat-api/
+    rotachat-web/
+  java-webhook/
   packages/
-    contracts/           # İlk domain tipleri hazır
-    database/            # Merkezi Prisma hedefi
-    shared-config/       # Ayrıldı, henüz boş
-  infra/                 # Ayrıldı, henüz boş
-  devdocs/               # Ürün kararları ve güncel durum
-  docs/                  # Eski ellO teknik dokümanları
+    contracts/
+    database/
+    shared-config/
+  infra/
+  devdocs/
+  docs/
 ```
 
-Eski RotaChat klasörleri hemen `apps` altına taşınmadı. Böylece mevcut Docker,
-CI, test ve import yolları foundation aşamasında kırılmadı. Taşıma ayrı ve test
-edilebilir bir değişiklik olarak yapılacak.
+`packages/database` merkezi migration sahipliği için ayrılmıştır. Mevcut
+RotaChat Prisma şeması henüz bu pakete taşınmadı; bu işlem yeni RotaTakip
+tabloları eklenmeden önce ve mevcut migration zinciri korunarak yapılmalıdır.
 
 ## 5. Çalıştırma
 
-Repo kökünde:
+Repo kökünde bağımlılıkları kurup iki RotaChat uygulamasını açmak için:
 
 ```powershell
 npm install
-npm run dev
+npm run dev:rotachat
 ```
 
 Adresler:
 
+- RotaChat web: `http://127.0.0.1:5173`
+- RotaChat API: `http://localhost:3000/api`
+- RotaChat Swagger: `http://localhost:3000/api/docs`
+- RotaChat health: `http://localhost:3000/api/health`
 - RotaTakip web: `http://localhost:5174`
 - RotaTakip API: `http://localhost:3100/api`
-- RotaTakip health: `http://localhost:3100/api/health`
 
-Yalnızca bir uygulamayı açmak için:
-
-```powershell
-npm run dev:rotatakip:web
-npm run dev:rotatakip:api
-```
-
-Mevcut RotaChat'i çalıştırmak için bağımlılıklar kendi klasörlerinde kurulur:
-
-```powershell
-npm --prefix backend install
-npm --prefix frontend install
-npm run dev:rotachat
-```
+Bu desktop ortamında `localhost:5173` adresinin IPv6 tarafında başka bir süreç
+dinlediği görüldü. Güncel RotaChat geliştirme sunucusuna kesin olarak ulaşmak
+için `http://127.0.0.1:5173` kullanılmalıdır.
 
 ## 6. Son Doğrulama Sonuçları
 
-Foundation sonrasında aşağıdaki kontroller başarıyla geçti:
+RotaChat geçişinden sonra:
+
+- RotaChat API production build: geçti
+- RotaChat web production build: geçti
+- RotaChat API typecheck ve test typecheck: geçti
+- RotaChat API unit testleri: 13 suite, 60 test geçti
+- RotaChat API E2E testleri: 1 suite, 17 test geçti
+- RotaChat web testleri: 15 suite, 49 test geçti
+- Prisma generate ve schema validate: geçti
+- RotaTakip API/web build: geçti
+- RotaTakip testleri: 1 test geçti
+- Docker Compose config doğrulaması: geçti
+- Canlı API health: `success: true`, servis `rotachat-api`
+- RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
+
+Docker imaj build'i Docker Desktop motoru kapalı olduğu için çalıştırılamadı.
+Motor açıldıktan sonra şu komut yeniden denenmelidir:
 
 ```powershell
-npm run build:rotatakip
-npm run test:rotatakip
-npm --workspace rotatakip-api run test:e2e -- --runInBand
-npm --workspace rotatakip-api run lint
-npm --workspace rotatakip-web run lint
-npm audit --audit-level=high
+docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 ```
 
-Sonuçlar:
-
-- RotaTakip API build: geçti
-- RotaTakip web production build: geçti
-- Ortak contracts build: geçti
-- API unit test: 1/1 geçti
-- API E2E test: 1/1 geçti
-- API lint: geçti
-- Web lint: geçti
-- npm audit: `0 vulnerabilities`
-- Canlı `/api/health` isteği: `success: true`, `status: ok`
-- Yeni iş emri modalı ve yerel kayıt ekleme: tarayıcıda geçti
-- Mobil menü açma/kapatma: tarayıcıda geçti
-- 390 px görünümde body yatay taşma kontrolü: geçti
+Kök npm audit sonucu `0 critical`, `16 high`, `7 moderate`, `9 low` olarak
+raporlandı. Bulguların çoğu eski Create React App/`react-scripts` build ve test
+zincirinden geliyor. `npm audit fix --force` geçersiz veya kırıcı bir
+`react-scripts` sürümüne yöneldiği için uygulanmadı; bu borç kontrollü frontend
+toolchain migration'ıyla ele alınmalıdır.
 
 ## 7. Henüz Yapılmayanlar
 
 - RotaTakip kullanıcı girişi ve JWT entegrasyonu
-- Yeni bölgesel rol modelinin veritabanına eklenmesi
-- Bölge, il, saha ve iş kodu tabloları
-- İş emri, personel claim ve süreç tabloları
-- Araç, araç konumu, claim ve atama geçmişi
-- Audit/değişiklik geçmişi ve yeniden onay akışı
+- Bölgesel rol, bölge, il, saha ve iş kodu tabloları
+- İş emri, personel claim, süreç ve yeniden onay akışları
+- Araç, konum, claim ve atama geçmişi
+- Audit/değişiklik geçmişi
 - RotaTakip API ile web arasındaki gerçek veri bağlantısı
-- İş emrinden RotaChat bot grubu oluşturma
+- İş emrinden RotaChat bot grubu oluşturma ve üyelik güncelleme
 - Kısa ömürlü iframe token ve read-only sohbet görünümü
-- Yeni servislerin Docker Compose ve CI'a eklenmesi
-- RotaChat klasörlerinin hedef monorepo dizinine taşınması
+- Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
+- RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
+- CRA/Sass bağımlılık zincirinin güncellenmesi
 
 ## 8. Önerilen Sıradaki İş
 
-Bir sonraki geliştirme adımı merkezi veritabanı temelidir:
+Bir sonraki geliştirme adımı merkezi veritabanı ve entegrasyon sınırıdır:
 
-1. Mevcut `backend/prisma` şema ve migration sahipliğini kırmadan
-   `packages/database` geçiş planını oluşturmak.
-2. Mevcut tablolarla isim ve ilişki çakışmalarını incelemek.
-3. Bölge, il, saha, saha kodu ve yeni rol kapsamını eklemeli Prisma modeliyle
+1. `apps/rotachat-api/prisma` şema ve migration zincirini inceleyip
+   `packages/database` sahipliğine veri kaybetmeden geçiş planı hazırlamak.
+2. RotaTakip için bölge, il, saha, iş kodu ve rol kapsamını eklemeli modellerle
    tasarlamak.
-4. İş emri, iş katılımcısı, personel durumu, araç ve audit tablolarını çoklu
-   personel geleceğine açık şekilde modellemek.
-5. Migration SQL'ini mevcut ellO verilerini silmeden üretmek.
-6. Migration testi ve veritabanı audit kontrolünü çalıştırmak.
-7. İlk gerçek API olarak coğrafi kayıtları ve bekleyen iş listesi kontratını
-   RotaTakip web'e bağlamak.
+3. İş emri, katılımcı, personel durumu, araç ve audit tablolarını gelecekte çoklu
+   personele açılabilecek şekilde modellemek.
+4. İlk gerçek RotaTakip API'sini bölgesel bekleyen iş listesiyle web'e bağlamak.
+5. İş emri oluşturulunca RotaChat bot API'sinden grup açan idempotent entegrasyon
+   akışını eklemek.
 
-Bu aşamada mevcut veriler silinmemeli ve iki backend'den ayrı migration
-üretilmemelidir.
+Bu aşamada mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration
+üretmemelidir.

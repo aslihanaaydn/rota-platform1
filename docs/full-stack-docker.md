@@ -1,4 +1,4 @@
-# ellO Full Stack Docker
+# RotaChat Full Stack Docker
 
 Bu akis PostgreSQL, migration, NestJS backend, Java webhook ve frontend
 servislerini ayni Docker Compose projesinde calistirir.
@@ -86,7 +86,7 @@ kullanilacaksa test bu degerleri kok `.env` dosyasindan okur.
 
 ```powershell
 docker compose ps
-docker compose logs --tail 100 backend
+docker compose logs --tail 100 rotachat-api
 docker compose logs --tail 100 java-webhook
 ```
 

@@ -1,4 +1,4 @@
-# ellO Java Webhook
+# RotaChat Java Webhook
 
 Bu servis dis ticket webhook'unu dogrular ve NestJS backend'deki
 `POST /api/bot/create-group` endpoint'ine iletir.
@@ -6,7 +6,7 @@ Bu servis dis ticket webhook'unu dogrular ve NestJS backend'deki
 ## Gereksinimler
 
 - Java 17 veya daha yeni bir JDK
-- Calisan ellO NestJS backend
+- Calisan RotaChat NestJS API
 
 ## Calistirma
 
@@ -35,12 +35,12 @@ sayisi 3 ile sinirlidir.
 ## Production Image
 
 ```powershell
-docker build -t ello-java-webhook:0.1 ./java-webhook
+docker build -t rotachat-java-webhook:0.1 ./java-webhook
 docker run --rm -p 8080:8080 `
   -e WEBHOOK_SECRET="local-webhook-secret" `
   -e BOT_WEBHOOK_SECRET="NestJS ile ayni bot secret" `
   -e CHAT_BACKEND_BASE_URL="http://host.docker.internal:3000" `
-  ello-java-webhook:0.1
+  rotachat-java-webhook:0.1
 ```
 
 Production image non-root kullanici ile calisir; build araclari, kaynak kod ve

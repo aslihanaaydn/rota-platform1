@@ -4,10 +4,10 @@ Rota Platform, saha operasyonlarini yoneten **RotaTakip** ile is emrine bagli
 iletisimi saglayan **RotaChat** uygulamalarini ayni PostgreSQL veritabani
 uzerinde bir araya getirir.
 
-Bu repo ellO v0.1'in son calisan surumunden baslatildi. Gecis boyunca mevcut
-RotaChat kodu `backend` ve `frontend` klasorlerinde calismaya devam eder; yeni
-RotaTakip uygulamalari `apps` altinda gelistirilir. Bu yaklasim calisan sohbet
-uygulamasini buyuk bir dosya tasimasiyla kirmadan ilerlememizi saglar.
+Bu repo ellO v0.1'in son calisan surumunden baslatildi. Sohbet uygulamasi
+calisan ozellikleri korunarak RotaChat adiyla `apps/rotachat-*` dizinlerine
+tasindi. Eski endpoint ve veri iliskileri korunurken kullaniciya gorunen marka,
+servis adlari ve gelistirme komutlari Rota Platform'a uyarlandi.
 
 ## Dizinler
 
@@ -15,9 +15,9 @@ uygulamasini buyuk bir dosya tasimasiyla kirmadan ilerlememizi saglar.
 apps/
   rotatakip-api/       NestJS is emri API'si
   rotatakip-web/       React + Vite operasyon arayuzu
-backend/               Gecici RotaChat NestJS API konumu
-frontend/              Gecici RotaChat React konumu
-java-webhook/          ellO webhook adaptoru; gecis sirasinda korunuyor
+  rotachat-api/        NestJS mesajlasma ve otomasyon API'si
+  rotachat-web/        React RotaChat arayuzu
+java-webhook/          RotaChat bot webhook adaptoru
 packages/
   contracts/           Iki uygulamanin ortak TypeScript kontratlari
   database/            Ortak Prisma migration sahipligi icin hedef konum
@@ -53,25 +53,34 @@ npm run build:rotatakip
 npm run test:rotatakip
 ```
 
-## Mevcut RotaChat'i Calistirma
+## RotaChat'i Calistirma
 
-Gecis tamamlanana kadar RotaChat bagimliliklari kendi klasorlerinde tutulur:
+Repo kokunde bagimliliklar kurulduktan sonra:
 
 ```powershell
-npm --prefix backend install
-npm --prefix frontend install
 npm run dev:rotachat
 ```
 
-Mevcut PostgreSQL, RotaChat, Java webhook ve frontend Docker ortami halen
-`docker-compose.yml` ile calisir. RotaTakip servisleri veri modeli
-netlestirildikten sonra bu stack'e eklenecek.
+- RotaChat web: `http://localhost:5173`
+- RotaChat API: `http://localhost:3000/api`
+- RotaChat Swagger: `http://localhost:3000/api/docs`
+
+Kontrol komutlari:
+
+```powershell
+npm run build:rotachat
+npm run test:rotachat
+```
+
+PostgreSQL, RotaChat, Java webhook ve web uygulamasinin production benzeri
+ortami `docker-compose.yml` ile calisir. RotaTakip servisleri veri modeli
+netlestirildikten sonra ayni stack'e eklenecek.
 
 ## Veritabani Kurali
 
 Iki backend ayni PostgreSQL veritabanini kullanacak, ancak migration ureten tek
 bir paket olacak. Ilk RotaTakip migration'i tasarlanana kadar ellO semasi ve
-migration gecmisi `backend/prisma` altinda korunur. Iki API'den bagimsiz Prisma
+migration gecmisi `apps/rotachat-api/prisma` altinda korunur. Iki API'den bagimsiz Prisma
 migration'i olusturulmaz.
 
 ## Git Akisi

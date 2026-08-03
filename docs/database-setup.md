@@ -16,8 +16,8 @@ Backend icin baglanti bilgisi:
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/chat_app_demo
 ```
 
-Ayni deger `backend/.env.example` icinde bulunur. Yerel calismada bu dosyayi
-`backend/.env` olarak olusturup gerekli secret degerlerini degistirin.
+Ayni deger `apps/rotachat-api/.env.example` icinde bulunur. Yerel calismada bu dosyayi
+`apps/rotachat-api/.env` olarak olusturup gerekli secret degerlerini degistirin.
 
 ## Migration Uygulama
 

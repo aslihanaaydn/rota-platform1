@@ -11,19 +11,23 @@
     "dev:rotatakip": "concurrently --kill-others-on-fail --names api,web \"npm --workspace rotatakip-api run start:dev\" \"npm --workspace rotatakip-web run dev -- --port 5174\"",
     "dev:rotatakip:api": "npm --workspace rotatakip-api run start:dev",
     "dev:rotatakip:web": "npm --workspace rotatakip-web run dev -- --port 5174",
-    "dev:rotachat": "concurrently --kill-others-on-fail --names api,web \"npm --prefix backend run start:dev\" \"npm --prefix frontend start\"",
-    "dev:rotachat:api": "npm --prefix backend run start:dev",
-    "dev:rotachat:web": "npm --prefix frontend start",
+    "dev:rotachat": "concurrently --kill-others-on-fail --names api,web \"npm --workspace rotachat-api run start:dev\" \"npm --workspace rotachat-web start\"",
+    "dev:rotachat:api": "npm --workspace rotachat-api run start:dev",
+    "dev:rotachat:web": "npm --workspace rotachat-web start",
+    "build:rotachat": "npm --workspace rotachat-api run build && npm --workspace rotachat-web run build",
+    "test:rotachat": "npm --workspace rotachat-api test -- --runInBand && npm --workspace rotachat-web run test:ci",
     "build:rotatakip": "npm --workspace @rota/contracts run build && npm --workspace rotatakip-api run build && npm --workspace rotatakip-web run build",
     "test:rotatakip": "npm --workspace rotatakip-api test -- --runInBand",
     "server:temporary": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1",
     "server:temporary:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1 -Build",
     "server:temporary:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-temporary-server.ps1",
     "test:contract": "npx --yes newman@6.2.2 run docs/postman/chat-app-demo.postman_collection.json",
-    "test:full-stack": "docker compose up -d --build && npm --prefix backend run test:full-stack",
+    "test:full-stack": "docker compose up -d --build && npm --workspace rotachat-api run test:full-stack",
     "check:licenses": "node scripts/check-licenses.js"
   },
   "devDependencies": {
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
     "concurrently": "^10.0.3"
   },
   "engines": {

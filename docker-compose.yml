@@ -19,7 +19,7 @@ services:
 
   migrate:
     build:
-      context: ./backend
+      context: ./apps/rotachat-api
       target: migration
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
@@ -30,7 +30,7 @@ services:
 
   built-in-users-bootstrap:
     build:
-      context: ./backend
+      context: ./apps/rotachat-api
       target: migration
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
@@ -40,9 +40,9 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
-  backend:
+  rotachat-api:
     build:
-      context: ./backend
+      context: ./apps/rotachat-api
       target: runtime
     restart: unless-stopped
     environment:
@@ -87,7 +87,7 @@ services:
     environment:
       JAVA_WEBHOOK_PORT: "8080"
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in root .env}
-      CHAT_BACKEND_BASE_URL: http://backend:3000
+      CHAT_BACKEND_BASE_URL: http://rotachat-api:3000
       BOT_WEBHOOK_SECRET: ${BOT_WEBHOOK_SECRET:?set BOT_WEBHOOK_SECRET in root .env}
       CHAT_BACKEND_CONNECT_TIMEOUT: 1s
       CHAT_BACKEND_READ_TIMEOUT: 3s
@@ -96,7 +96,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
-      backend:
+      rotachat-api:
         condition: service_healthy
     healthcheck:
       test:
@@ -106,9 +106,9 @@ services:
       retries: 10
       start_period: 10s
 
-  frontend:
+  rotachat-web:
     build:
-      context: ./frontend
+      context: ./apps/rotachat-web
       args:
         REACT_APP_API_URL: ${FRONTEND_API_URL:-/api}
         REACT_APP_SOCKET_URL: ${FRONTEND_SOCKET_URL:-/chat}
@@ -117,7 +117,7 @@ services:
     ports:
       - "5173:8080"
     depends_on:
-      backend:
+      rotachat-api:
         condition: service_healthy
       java-webhook:
         condition: service_healthy

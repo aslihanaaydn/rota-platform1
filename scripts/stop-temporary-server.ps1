@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$tunnelName = "ello-quick-tunnel"
+$tunnelName = "rotachat-quick-tunnel"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
@@ -32,5 +32,5 @@ if ($StopStack) {
     if ($LASTEXITCODE -ne 0) {
         throw "Docker services could not be stopped."
     }
-    Write-Host "ellO Docker services stopped." -ForegroundColor Green
+    Write-Host "RotaChat Docker services stopped." -ForegroundColor Green
 }

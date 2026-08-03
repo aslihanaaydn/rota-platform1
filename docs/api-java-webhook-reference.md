@@ -54,14 +54,14 @@ controller, DTO, service ve gateway kodudur.
 
 | Sorumluluk | Kaynak |
 | --- | --- |
-| Uygulama başlangıcı | `backend/src/main.ts` |
-| Global validation/CORS/Swagger | `backend/src/config/configure-application.ts` |
-| Ortak REST response | `backend/src/common/interceptors/response.interceptor.ts` |
-| Ortak REST error | `backend/src/common/filters/http-exception.filter.ts` |
-| REST controller'ları | `backend/src/**/**.controller.ts` |
-| Request DTO doğrulamaları | `backend/src/**/dto/*.ts` |
-| Socket.IO gateway | `backend/src/chat/chat.gateway.ts` |
-| Socket validation/error | `backend/src/chat/dto` ve `backend/src/chat/socket-exception.filter.ts` |
+| Uygulama başlangıcı | `apps/rotachat-api/src/main.ts` |
+| Global validation/CORS/Swagger | `apps/rotachat-api/src/config/configure-application.ts` |
+| Ortak REST response | `apps/rotachat-api/src/common/interceptors/response.interceptor.ts` |
+| Ortak REST error | `apps/rotachat-api/src/common/filters/http-exception.filter.ts` |
+| REST controller'ları | `apps/rotachat-api/src/**/**.controller.ts` |
+| Request DTO doğrulamaları | `apps/rotachat-api/src/**/dto/*.ts` |
+| Socket.IO gateway | `apps/rotachat-api/src/chat/chat.gateway.ts` |
+| Socket validation/error | `apps/rotachat-api/src/chat/dto` ve `apps/rotachat-api/src/chat/socket-exception.filter.ts` |
 | Java webhook | `java-webhook/src/main/java/com/ello/webhook` |
 | Java yapılandırması | `java-webhook/src/main/resources/application.properties` |
 | Docker topolojisi | `docker-compose.yml` |
@@ -1532,7 +1532,7 @@ Production başlangıcı şu durumlarda bilerek başarısız olur:
 ### 16.1. Backend Testleri
 
 ```powershell
-cd backend
+cd apps/rotachat-api
 npm.cmd run typecheck
 npm.cmd run test:typecheck
 npm.cmd test

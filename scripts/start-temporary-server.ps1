@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$tunnelName = "ello-quick-tunnel"
+$tunnelName = "rotachat-quick-tunnel"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 function Invoke-Docker {
@@ -177,7 +177,7 @@ if ($Build) {
     $composeArguments += "--build"
 }
 
-Write-Host "Starting ellO Docker services..."
+Write-Host "Starting RotaChat Docker services..."
 Invoke-Docker -Arguments $composeArguments
 Wait-ForFrontend -TimeoutSeconds $WaitSeconds
 
@@ -211,7 +211,7 @@ Wait-ForPublicTunnel `
     -TimeoutSeconds $WaitSeconds
 
 Write-Host ""
-Write-Host "ellO is ready." -ForegroundColor Green
+Write-Host "RotaChat is ready." -ForegroundColor Green
 Write-Host "Local:  http://localhost:5173"
 Write-Host "Public: $publicUrl" -ForegroundColor Cyan
 if (-not (Test-SystemDns -PublicUrl $publicUrl)) {

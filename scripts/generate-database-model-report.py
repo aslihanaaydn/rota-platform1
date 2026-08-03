@@ -30,7 +30,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "backend" / "prisma" / "schema.prisma"
+SCHEMA_PATH = ROOT / "apps" / "rotachat-api" / "prisma" / "schema.prisma"
 MARKDOWN_PATH = ROOT / "docs" / "database-data-model.md"
 PDF_PATH = ROOT / "output" / "pdf" / "ellodb-veri-modeli.pdf"
 
@@ -294,7 +294,7 @@ def generate_markdown(
         "",
         f"Güncelleme tarihi: {today}",
         "",
-        "Kaynak: `backend/prisma/schema.prisma`",
+        "Kaynak: `apps/rotachat-api/prisma/schema.prisma`",
         "",
         "> Bu dosya `scripts/generate-database-model-report.py` tarafından "
         "üretilir. Şema değiştiğinde betiği yeniden çalıştırın.",
@@ -421,7 +421,7 @@ def generate_markdown(
             "## Doğrulama",
             "",
             "```powershell",
-            "cd backend",
+            "cd apps/rotachat-api",
             "npm.cmd run prisma:validate",
             "npm.cmd run db:audit",
             "```",
@@ -1086,7 +1086,7 @@ def build_pdf(
             ),
             Paragraph("Doğrulama Komutları", styles["h2"]),
             Paragraph(
-                "<font name='Courier'>cd backend<br/>"
+                "<font name='Courier'>cd apps/rotachat-api<br/>"
                 "npm.cmd run prisma:validate<br/>"
                 "npm.cmd run db:audit</font>",
                 styles["note"],
@@ -1096,13 +1096,13 @@ def build_pdf(
                 "<font name='Courier'>"
                 "python scripts/generate-database-model-report.py"
                 "</font><br/><br/>"
-                "Komut güncel backend/prisma/schema.prisma dosyasını okuyarak hem "
+                "Komut güncel apps/rotachat-api/prisma/schema.prisma dosyasını okuyarak hem "
                 "docs/database-data-model.md kaynağını hem de bu PDF'yi üretir.",
                 styles["body"],
             ),
             Spacer(1, 8 * mm),
             Paragraph(
-                "Kaynak şema: backend/prisma/schema.prisma<br/>"
+                "Kaynak şema: apps/rotachat-api/prisma/schema.prisma<br/>"
                 "Teknik denetim: docs/database-constraint-index-audit.md",
                 styles["small"],
             ),

@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const workspaces = [".", "backend", "frontend"];
+const workspaces = [".", "apps/rotachat-api", "apps/rotachat-web"];
 const forbidden = /AGPL|SSPL|BUSL/i;
 const copyleft = /(^|[^L])GPL/i;
 const permissiveAlternative = /MIT|Apache|BSD|ISC|MPL/i;

@@ -1036,9 +1036,9 @@ Backend PostgreSQL ve Prisma ile kalici calisir. Uygulanan model, iliskiler,
 indeksler ve migration akisi icin `docs/database-data-model.md` dosyasina;
 lokal kurulum icin `docs/database-setup.md` dosyasina bakilmalidir.
 
-Prisma semasinin tek teknik kaynagi `backend/prisma/schema.prisma` dosyasidir.
+Prisma semasinin tek teknik kaynagi `apps/rotachat-api/prisma/schema.prisma` dosyasidir.
 Dokuman ile sema arasindaki farklar
-`npm run test:database-audit --prefix backend` komutuyla denetlenir.
+`npm --prefix apps/rotachat-api run db:audit` komutuyla denetlenir.
 
 ## Su Anki Notlar
 

@@ -1,0 +1,57 @@
+name: RotaChat Web CI
+
+on:
+  push:
+    paths:
+      - ".github/workflows/rotachat-web-ci.yml"
+      - "apps/rotachat-api/**"
+      - "apps/rotachat-web/**"
+  pull_request:
+    paths:
+      - ".github/workflows/rotachat-web-ci.yml"
+      - "apps/rotachat-api/**"
+      - "apps/rotachat-web/**"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-rotachat-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/rotachat-web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/rotachat-api/package-lock.json
+            apps/rotachat-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install RotaChat API dependencies
+        run: npm ci --prefix ../rotachat-api
+
+      - name: Typecheck RotaChat web
+        run: npm run typecheck
+
+      - name: Run RotaChat web tests
+        run: npm run test:ci
+
+      - name: Build RotaChat web
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser integration tests
+        run: npm run test:e2e
