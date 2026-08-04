@@ -10,8 +10,8 @@
     box-shadow: $box-shadow;
 
     @media (min-width: 992px) {
-        min-width: 300px;
-        max-width: 300px;
+        min-width: 320px;
+        max-width: 320px;
         height: 100vh;
     }
 
@@ -46,11 +46,64 @@
 }
 
 .chat-room-list {
-    max-height: calc(100vh - 130px);
+    max-height: calc(100vh - 190px);
 
     @media (max-width: 991.98px) {
         height: calc(100vh - 190px);
     }
+}
+
+.chat-view-switcher {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    gap: 4px;
+    padding: 3px;
+    background-color: var(--#{$prefix}tertiary-bg);
+    border: 1px solid var(--#{$prefix}border-color);
+    border-radius: 6px;
+
+    button {
+        display: inline-flex;
+        min-width: 0;
+        height: 34px;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        padding: 0 7px;
+        color: var(--#{$prefix}body-color);
+        font-size: 12px;
+        font-weight: $font-weight-medium;
+        background: transparent;
+        border: 0;
+        border-radius: 4px;
+
+        &:hover {
+            color: var(--#{$prefix}body-color);
+            background-color: var(--#{$prefix}secondary-bg);
+        }
+
+        &.active,
+        &[aria-selected="true"] {
+            color: rgba(var(--bs-primary-rgb), 1);
+            background-color: var(--#{$prefix}secondary-bg);
+            box-shadow: 0 1px 2px rgba($black, 0.08);
+        }
+    }
+
+    .chat-view-icon {
+        padding: 0;
+        font-size: 16px;
+    }
+}
+
+.chat-view-count {
+    min-width: 18px;
+    padding: 1px 4px;
+    color: inherit;
+    font-size: 10px;
+    line-height: 14px;
+    background-color: rgba(var(--bs-primary-rgb), 0.1);
+    border-radius: 4px;
 }
 
 .chat-group-list {
@@ -128,6 +181,42 @@
                 font-size: 10px;
             }
         }
+    }
+}
+
+.group-chat-row {
+    margin: 3px 12px;
+
+    > a {
+        padding: 9px 12px !important;
+        border: 1px solid transparent;
+        border-radius: 6px;
+    }
+
+    &:not(.active) > a:hover {
+        background-color: var(--#{$prefix}tertiary-bg);
+        border-color: var(--#{$prefix}border-color);
+    }
+
+    .group-chat-name {
+        display: flex;
+        align-items: center;
+        font-weight: $font-weight-medium;
+
+        > span:first-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+
+    .group-chat-meta {
+        margin-top: 2px;
+        color: var(--#{$prefix}body-color);
+        font-size: 11px;
+    }
+
+    &.active .group-chat-meta {
+        color: rgba($white, 0.78);
     }
 }
 

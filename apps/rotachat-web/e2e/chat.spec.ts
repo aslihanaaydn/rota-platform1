@@ -94,10 +94,18 @@ async function loginThroughUi(
 }
 
 async function openConversation(page: Page, label: string) {
-  const conversation = page
-    .locator(".chat-user-list li")
-    .filter({ hasText: label })
-    .first();
+  const findConversation = () =>
+    page.locator(".chat-user-list li").filter({ hasText: label }).first();
+
+  let conversation = findConversation();
+  if (!(await conversation.isVisible().catch(() => false))) {
+    await page.getByRole("tab", { name: /Direct/ }).click();
+    conversation = findConversation();
+  }
+  if (!(await conversation.isVisible().catch(() => false))) {
+    await page.getByRole("tab", { name: /Groups/ }).click();
+    conversation = findConversation();
+  }
 
   await expect(conversation).toBeVisible({ timeout: 10_000 });
   await conversation.click();
@@ -1049,6 +1057,7 @@ test("direct messages update unread state and open chats without popups", async 
 
     await expect(user1Page.getByText(message, { exact: true })).toBeVisible();
     await expect(user1Page.getByText(message, { exact: true })).toHaveCount(1);
+    await user2Page.getByRole("tab", { name: /Direct/ }).click();
     const user2Conversation = user2Page
       .locator(".chat-user-list li")
       .filter({ hasText: "emiruser" })
@@ -1206,7 +1215,7 @@ test("direct profile supports presence, bookmark, archive, and delete", async ({
         .click(),
     ]);
     expect(archiveResponse.status()).toBe(200);
-    await user.page.getByText("Archived Contacts", { exact: false }).click();
+    await user.page.getByRole("tab", { name: "Archived" }).click();
     await openConversation(user.page, sessions.user2.user.username);
     await user.page
       .getByRole("button", { name: "Conversation details", exact: true })
@@ -1229,10 +1238,7 @@ test("direct profile supports presence, bookmark, archive, and delete", async ({
     ]);
     expect(restoreResponse.status()).toBe(200);
 
-    await user.page
-      .locator(".chat-room-list")
-      .getByRole("link", { name: /^Chats/ })
-      .click();
+    await user.page.getByRole("tab", { name: /Direct/ }).click();
     await openConversation(user.page, sessions.user2.user.username);
     await user.page
       .getByRole("button", { name: "Conversation details", exact: true })

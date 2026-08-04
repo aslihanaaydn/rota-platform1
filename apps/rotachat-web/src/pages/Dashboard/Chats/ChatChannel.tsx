@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import classnames from "classnames";
+import { useTranslation } from "react-i18next";
 
 // interface
 import { ChannelTypes } from "../../../data/chat";
@@ -11,6 +12,7 @@ interface ChannelProps {
   onSelectChat: (id: number | string, isChannel?: boolean) => void;
 }
 const ChatChannel = ({ channel, selectedChat, onSelectChat }: ChannelProps) => {
+  const { t } = useTranslation();
   const unRead = channel.meta && channel.meta.unRead;
   const isSelectedChat: boolean =
     selectedChat && selectedChat === channel.id ? true : false;
@@ -19,7 +21,10 @@ const ChatChannel = ({ channel, selectedChat, onSelectChat }: ChannelProps) => {
   };
 
   return (
-    <li className={classnames({ active: isSelectedChat })} onClick={onClick}>
+    <li
+      className={classnames("group-chat-row", { active: isSelectedChat })}
+      onClick={onClick}
+    >
       <Link to="#" className={classnames({ "unread-msg-user": unRead })}>
         <div className="d-flex align-items-center">
           <div className="flex-shrink-0 avatar-xs me-2">
@@ -31,13 +36,22 @@ const ChatChannel = ({ channel, selectedChat, onSelectChat }: ChannelProps) => {
             </span>
           </div>
           <div className="flex-grow-1 overflow-hidden">
-            <p className="text-truncate mb-0">
-              {channel.name}
-              {channel.automated && (
+            <p className="group-chat-name text-truncate mb-0">
+              <span>{channel.name}</span>
+              {(channel.automated || channel.isBotManaged) && (
                 <span className="badge bg-primary-subtle text-primary ms-2">
                   BOT
                 </span>
               )}
+            </p>
+            <p className="group-chat-meta text-truncate mb-0">
+              {channel.externalRef ||
+                channel.sourceName ||
+                t(
+                  channel.automated || channel.isBotManaged
+                    ? "chat.managedWorkGroup"
+                    : "chat.groupConversation",
+                )}
             </p>
           </div>
           {unRead && unRead !== 0 ? (
