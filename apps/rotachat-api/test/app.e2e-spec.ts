@@ -1159,6 +1159,64 @@ describe("App e2e", () => {
     );
 
     await request(app.getHttpServer())
+      .post(`/api/bot/groups/${created.body.data.id}/embed-tokens`)
+      .set("x-bot-secret", secret)
+      .send({ userId: laterMember.id })
+      .expect(403);
+
+    const embedToken = await request(app.getHttpServer())
+      .post(`/api/bot/groups/${created.body.data.id}/embed-tokens`)
+      .set("x-bot-secret", secret)
+      .send({ userId: member.user.id, ttlSeconds: 300 })
+      .expect(201);
+
+    expect(embedToken.body.data).toMatchObject({
+      tokenType: "Embed",
+      conversationId: created.body.data.id,
+      userId: member.user.id,
+    });
+    expect(embedToken.body.data.token).toEqual(expect.any(String));
+
+    const embeddedConversation = await request(app.getHttpServer())
+      .get(`/api/embed/conversations/${created.body.data.id}?limit=10`)
+      .set("authorization", `Embed ${embedToken.body.data.token}`)
+      .expect(200);
+
+    expect(embeddedConversation.body.data).toMatchObject({
+      conversation: {
+        id: created.body.data.id,
+        isBotManaged: true,
+      },
+      currentUserId: member.user.id,
+      readOnly: true,
+    });
+    expect(embeddedConversation.body.data.messages.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          content: groupPayload.initialBotMessage,
+        }),
+      ]),
+    );
+    expect(embeddedConversation.body.data.users).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: member.user.id,
+          username: member.user.username,
+        }),
+      ]),
+    );
+    expect(embeddedConversation.body.data.users[0].email).toBeUndefined();
+
+    await request(app.getHttpServer())
+      .get(`/api/embed/conversations/${crypto.randomUUID()}`)
+      .set("authorization", `Embed ${embedToken.body.data.token}`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(`/api/embed/conversations/${created.body.data.id}`)
+      .set("authorization", `Bearer ${member.accessToken}`)
+      .expect(401);
+
+    await request(app.getHttpServer())
       .post(`/api/conversations/${created.body.data.id}/participants`)
       .set("authorization", `Bearer ${admin.accessToken}`)
       .send({ userId: laterMember.id })
@@ -1219,6 +1277,12 @@ describe("App e2e", () => {
     expect(retriedParticipants.body.data).toHaveLength(
       participants.body.data.length,
     );
+
+    const laterMemberEmbedToken = await request(app.getHttpServer())
+      .post(`/api/bot/groups/${created.body.data.id}/embed-tokens`)
+      .set("x-bot-secret", secret)
+      .send({ userId: laterMember.id })
+      .expect(201);
 
     const messagePayload = {
       content: "Severity raised to critical.",
@@ -1312,6 +1376,11 @@ describe("App e2e", () => {
           participant.userId === laterMember.id,
       ),
     ).toBe(false);
+
+    await request(app.getHttpServer())
+      .get(`/api/embed/conversations/${created.body.data.id}`)
+      .set("authorization", `Embed ${laterMemberEmbedToken.body.data.token}`)
+      .expect(401);
 
     const closed = await request(app.getHttpServer())
       .patch(`/api/bot/groups/${created.body.data.id}`)

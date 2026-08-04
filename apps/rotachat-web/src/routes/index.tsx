@@ -9,39 +9,38 @@ import { AuthProtected } from "./AuthProtected";
 import { publicRoutes, privateRoutes } from "./allRoutes";
 
 const Index = (props: any) => {
-
   return (
     <React.Fragment>
       <Routes>
         <Route>
-              {publicRoutes.map((route : any, idx :  number) => (
-                <Route
-                  path={route.path}
-                  element={
-                    <NonAuthLayout>
-                      {route.component}
-                    </NonAuthLayout>
-                  }
-                  key={idx}
-                />
-              ))}
+          {publicRoutes.map((route: any, idx: number) => (
+            <Route
+              path={route.path}
+              element={
+                route.plain ? (
+                  route.component
+                ) : (
+                  <NonAuthLayout>{route.component}</NonAuthLayout>
+                )
+              }
+              key={idx}
+            />
+          ))}
         </Route>
 
         <Route>
-              {privateRoutes.map((route, idx) => (
-                <Route
-                  path={route.path}
-                  element={
-                    <AuthProtected>
-                      <DefaultLayout>
-                      {route.component}
-                      </DefaultLayout>
-                    </AuthProtected>
-                  }
-                  key={idx}
-                  // exact={true}
-                />
-              ))}
+          {privateRoutes.map((route, idx) => (
+            <Route
+              path={route.path}
+              element={
+                <AuthProtected>
+                  <DefaultLayout>{route.component}</DefaultLayout>
+                </AuthProtected>
+              }
+              key={idx}
+              // exact={true}
+            />
+          ))}
         </Route>
       </Routes>
     </React.Fragment>

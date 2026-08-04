@@ -917,6 +917,33 @@ Bu endpointler yalnızca `isBotManaged=true` conversation kabul eder.
 Bot grubunun üyelik, participant rolü ve `active`/`closed`/`archived` yaşam
 döngüsü yalnızca bu bot endpointleriyle yönetilir.
 
+### 10.7. Salt Okunur Iframe Tokenı
+
+`POST /api/bot/groups/{conversationId}/embed-tokens`
+
+```json
+{
+  "userId": "4",
+  "ttlSeconds": 300
+}
+```
+
+`x-bot-secret` ile çağrılır. Kullanıcının otomasyon grubunda aktif katılımcı
+olması gerekir. Token 60-900 saniye arasında geçerli olabilir ve yalnızca
+istenen kullanıcı ile conversation için çalışır.
+
+RotaTakip iframe adresini aşağıdaki biçimde kurar:
+
+```text
+https://<rotachat-web>/embed/conversations/{conversationId}#token=<token>
+```
+
+Iframe tokenı `Authorization: Embed <token>` header'ıyla
+`GET /api/embed/conversations/{conversationId}` endpointine gönderir. Response
+grup detayını, sayfalı mesaj geçmişini ve sınırlı katılımcı görünümünü içerir;
+mesaj gönderme endpointi sunulmaz. Token süresi dolduğunda, kullanıcı askıya
+alındığında veya gruptan çıkarıldığında erişim kesilir.
+
 <!-- pagebreak -->
 
 ## 11. Socket.IO Sözleşmesi
@@ -1751,6 +1778,13 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `POST` | `/api/bot/groups/{conversationId}/participants` | x-bot-secret | `AddBotGroupParticipantsDto` | 201 | Add users to an automation group |
 | `DELETE` | `/api/bot/groups/{conversationId}/participants/{userId}` | x-bot-secret | `-` | 200 | Remove a user from an automation group |
 | `PATCH` | `/api/bot/groups/{conversationId}/participants/{userId}/role` | x-bot-secret | `UpdateParticipantRoleDto` | 200 | Promote or demote an automation group manager |
+| `POST` | `/api/bot/groups/{conversationId}/embed-tokens` | x-bot-secret | `CreateEmbedTokenDto` | 201 | Issue a short-lived read-only iframe token |
+
+### Embed
+
+| Method | Path | Auth | Request | Success | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/embed/conversations/{conversationId}` | `Authorization: Embed <token>` | `FindMessagesQueryDto` | 200 | Read an automation conversation without a RotaChat login |
 
 ### Dev
 

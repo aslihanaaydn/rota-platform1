@@ -2628,6 +2628,63 @@ test("group management actions are visible, authorized, and realtime", async ({
   }
 });
 
+test("automation conversation can be embedded without a RotaChat login", async ({
+  page,
+  request,
+}) => {
+  const groupName = `embed-group-${Date.now()}`;
+  const initialMessage = `embed-initial-${Date.now()}`;
+  const groupResponse = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
+    data: {
+      name: groupName,
+      participantIds: [sessions.user1.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
+      initialBotMessage: initialMessage,
+    },
+  });
+  expect(groupResponse.ok(), await groupResponse.text()).toBeTruthy();
+  const group = (await groupResponse.json()).data;
+
+  const tokenResponse = await request.post(
+    `${apiUrl}/bot/groups/${group.id}/embed-tokens`,
+    {
+      headers: { "x-bot-secret": botWebhookSecret },
+      data: { userId: sessions.user1.user.id, ttlSeconds: 300 },
+    },
+  );
+  expect(tokenResponse.ok(), await tokenResponse.text()).toBeTruthy();
+  const embedToken = (await tokenResponse.json()).data.token;
+
+  await page.goto(
+    `/embed/conversations/${group.id}#token=${encodeURIComponent(embedToken)}`,
+    { waitUntil: "domcontentloaded" },
+  );
+
+  await expect(
+    page.getByRole("heading", { name: groupName, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(page.getByText(initialMessage, { exact: true })).toBeVisible();
+  await expect(page.locator("#chat-input")).toHaveCount(0);
+  expect(await page.evaluate(() => window.location.hash)).toBe("");
+
+  const realtimeMessage = `embed-refresh-${Date.now()}`;
+  const messageResponse = await request.post(
+    `${apiUrl}/bot/groups/${group.id}/messages`,
+    {
+      headers: { "x-bot-secret": botWebhookSecret },
+      data: { content: realtimeMessage },
+    },
+  );
+  expect(messageResponse.ok(), await messageResponse.text()).toBeTruthy();
+
+  await expect(page.getByText(realtimeMessage, { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+});
+
 test("a group member can leave from the conversation controls", async ({
   browser,
   request,

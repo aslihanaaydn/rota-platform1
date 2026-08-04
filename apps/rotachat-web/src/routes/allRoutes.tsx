@@ -9,6 +9,7 @@ import Register from "../pages/Authentication/Register";
 import RecoverPassword from "../pages/Authentication/RecoverPassword";
 import ChangePassword from "../pages/Authentication/ChangePassword";
 import LockScreen from "../pages/Authentication/LockScreen";
+import EmbedConversation from "../pages/EmbedConversation";
 
 // dashboard
 import Dashboard from "../pages/Dashboard/index";
@@ -18,6 +19,7 @@ interface RouteProps {
   path: string;
   component: any;
   exact?: boolean;
+  plain?: boolean;
 }
 
 const publicRoutes: Array<RouteProps> = [
@@ -27,12 +29,17 @@ const publicRoutes: Array<RouteProps> = [
   { path: "/auth-changepassword", component: <ChangePassword /> },
   { path: "/auth-lock-screen", component: <LockScreen /> },
   { path: "/logout", component: <Logout /> },
+  {
+    path: "/embed/conversations/:conversationId",
+    component: <EmbedConversation />,
+    plain: true,
+  },
 ];
 
 const privateRoutes: Array<RouteProps> = [
   { path: "/pages-starter", component: <StarterPage /> },
   { path: "/dashboard", component: <Dashboard /> },
-  { path: "/",  component: <Root /> },
+  { path: "/", component: <Root /> },
 ];
 
 export { publicRoutes, privateRoutes };

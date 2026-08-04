@@ -677,6 +677,57 @@ tercihi bu global durumdan ayridir.
 Tum endpointlerin sirali PowerShell ornekleri `docs/bot-api-examples.md`
 dosyasindadir.
 
+### RotaTakip iframe erisimi
+
+`POST /api/bot/groups/{conversationId}/embed-tokens`
+
+```json
+{
+  "userId": "4",
+  "ttlSeconds": 300
+}
+```
+
+Endpoint `x-bot-secret` ister ve yalnizca otomasyon grubunun aktif
+katilimcilari icin token uretir. `ttlSeconds` 60-900 araligindadir.
+
+```json
+{
+  "token": "<signed-token>",
+  "tokenType": "Embed",
+  "conversationId": "conversation-uuid",
+  "userId": "user-uuid",
+  "issuedAt": "2026-08-04T20:00:00.000Z",
+  "expiresAt": "2026-08-04T20:05:00.000Z"
+}
+```
+
+Frontend iframe adresi:
+
+```text
+https://<rotachat-web>/embed/conversations/{conversationId}#token=<token>
+```
+
+Iframe ekrani tokeni su salt okunur API isteginde kullanir:
+
+```http
+GET /api/embed/conversations/{conversationId}?limit=100
+Authorization: Embed <token>
+```
+
+Response grup detayini, mesaj sayfasini, katilimcilarin sinirli gorunum
+bilgilerini ve `readOnly: true` alanini dondurur. Token tek kullanici ve tek
+conversation icin gecerlidir. Kullanici gruptan cikarildiginda veya hesabi
+askiya alindiginda token suresi dolmamis olsa da erisim kesilir. Iframe tokeni
+URL query yerine fragmentte tasinir; boylece ilk sayfa istegine ve web sunucusu
+loglarina girmez.
+
+Production web sunucusunda iframe kaynaklari CSP ile sinirlanmalidir. Ornek:
+
+```http
+Content-Security-Policy: frame-ancestors 'self' https://rotatakip.example.com
+```
+
 Postman koleksiyonu calistirildiginda uygulamada su ornekler olusur:
 
 - `Support TICKET-4821`: destek talebi, sonradan escalation kullanicisi ekleme.

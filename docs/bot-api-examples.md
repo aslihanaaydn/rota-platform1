@@ -155,3 +155,41 @@ Invoke-RestMethod `
 
 `closed` ve `archived` gruplara yeni mesaj gonderilemez. Yeniden mesaj
 gondermek icin status `active` yapilmalidir.
+
+## 7. Salt Okunur Iframe Baglantisi Olustur
+
+Token yalnizca grupta aktif olan bir kullanici icin uretilebilir. Varsayilan
+omur 300 saniye, izin verilen aralik 60-900 saniyedir.
+
+```powershell
+$embedToken = Invoke-RestMethod `
+  -Method Post `
+  -Uri "$api/bot/groups/$conversationId/embed-tokens" `
+  -Headers $headers `
+  -ContentType "application/json" `
+  -Body (@{
+    userId = "4"
+    ttlSeconds = 300
+  } | ConvertTo-Json)
+
+$rotaChatWeb = "http://localhost:5173"
+$encodedToken = [uri]::EscapeDataString($embedToken.data.token)
+$iframeUrl = "$rotaChatWeb/embed/conversations/$conversationId#token=$encodedToken"
+$iframeUrl
+```
+
+RotaTakip is detayinda URL su sekilde kullanilir:
+
+```html
+<iframe
+  src="<IFRAME_URL>"
+  title="Is emri sohbeti"
+  style="width: 100%; height: 640px; border: 0"
+></iframe>
+```
+
+Token URL'nin fragment (`#token`) bolumundedir; sayfa isteginde veya sunucu
+loglarinda gonderilmez. RotaChat sayfasi tokeni aldiktan sonra fragmenti adres
+cubugundan temizler. Ekran salt okunurdur ve yeni mesajlari bes saniyede bir
+yeniler. Kullanici gruptan cikarilirsa veya token suresi dolarsa eski baglanti
+artik veri okuyamaz.
