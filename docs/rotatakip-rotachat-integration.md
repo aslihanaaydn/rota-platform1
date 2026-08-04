@@ -167,3 +167,11 @@ dogrular:
 ```powershell
 npm --workspace @rota/rotachat-client test
 ```
+
+Gercek sozlesme testi RotaChat API'yi gecici bellekte ve bos bir yerel portta
+baslatir. PostgreSQL verisine dokunmadan grup, katilimci, mesaj, iframe tokeni ve
+arsivleme akislarini gercek endpointlere karsi dogrular:
+
+```powershell
+npm run test:rotachat-client:integration
+```

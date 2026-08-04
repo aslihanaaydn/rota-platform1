@@ -17,3 +17,8 @@ const rotaChat = new RotaChatClient({
 Tam is emri ornegi ve hata yonetimi
 [`docs/rotatakip-rotachat-integration.md`](../../docs/rotatakip-rotachat-integration.md)
 dosyasindadir.
+
+```powershell
+npm --workspace @rota/rotachat-client test
+npm run test:rotachat-client:integration
+```

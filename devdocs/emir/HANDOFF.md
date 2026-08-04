@@ -24,8 +24,9 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/emir-rotatakip-integration`
+- Güncel çalışma dalı: `codex/emir-rotachat-live-contract`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
+- RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -258,7 +259,10 @@ ellO -> RotaChat dönüşümü PR #1 ile `main`e alındı. RotaTakip bağlantıs
 `@rota/rotachat-client` paketi eklendi. Paket grup oluşturma, üye/rol yönetimi,
 bot mesajları, arşivleme ve read-only iframe token/URL işlemlerini kapsar.
 
-Sıradaki iş bu dalı inceleyip `main`e almak, ardından diğer geliştiricinin gerçek
-RotaTakip iş emri olaylarını istemciye bağlamaktır. İş emri modeli hazır değilken
-ikinci bir geçici model veya migration zinciri oluşturulmamalıdır. Bağlantı
-rehberi `docs/rotatakip-rotachat-integration.md` dosyasındadır.
+`codex/emir-rotachat-live-contract` dalında istemcinin gerçek RotaChat API'ye
+karşı çalışan in-memory sözleşme testi ve CI adımı hazırlanmıştır. Test mevcut
+PostgreSQL verisini kullanmaz. Sıradaki iş bu dalı `main`e almak, ardından diğer
+geliştiricinin gerçek RotaTakip iş emri olaylarını istemciye bağlamaktır. İş emri
+modeli hazır değilken ikinci bir geçici model veya migration zinciri
+oluşturulmamalıdır. Bağlantı rehberi
+`docs/rotatakip-rotachat-integration.md` dosyasındadır.
