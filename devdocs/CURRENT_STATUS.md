@@ -1,15 +1,16 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 3 Ağustos 2026
+Son güncelleme: 4 Ağustos 2026
 
 ## 1. Repo Bilgisi
 
 - GitHub: <https://github.com/Emoviro/rota-platform>
 - Görünürlük: Private
-- Yerel konum: `C:\Users\WİN11\Documents\RotaPlatform`
+- Emir laptop yerel konumu:
+  `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Handoff hazırlama dalı: `codex/emir-handoff`
+- Güncel çalışma dalı: `codex/emir-rotachat-scope`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -50,6 +51,14 @@ pushlanmıştır.
 - Docker Compose build context'leri ve servis bağlantıları yeni RotaChat
   dizinlerine geçirildi.
 - Compose servis adları `rotachat-api` ve `rotachat-web` oldu.
+- Compose uygulama adı `rotachat` olarak sabitlendi; Docker Desktop bütün
+  RotaChat servislerini tek grup altında gösteriyor.
+- Migration ve yerleşik kullanıcı bootstrap işleri aynı
+  `rotachat-tools:local` image'ını farklı komutlarla kullanıyor.
+- API, web ve Java webhook image'ları sırasıyla `rotachat-api:local`,
+  `rotachat-web:local` ve `rotachat-java-webhook:local` adlarıyla build ediliyor.
+- Varsayılan Compose ağı `rotachat_network` adıyla sabitlendi. Başka containerlar
+  bu ağa katılarak RotaChat API'ye `http://rotachat-api:3000` üzerinden erişebilir.
 - Nginx, Java webhook, Playwright ve geçici Cloudflare script yolları
   güncellendi.
 - Backend ve frontend CI iş akışları RotaChat adı ve yeni çalışma dizinleriyle
@@ -57,8 +66,10 @@ pushlanmıştır.
 - Teknik dokümanlardaki çalıştırılabilir eski `backend`/`frontend` yolları
   güncellendi.
 
-Mevcut PostgreSQL verisini korumak için Compose veritabanı adı, container adı ve
-volume adı değiştirilmedi.
+Mevcut PostgreSQL verisini korumak için veritabanı ve
+`chat-app-demo_postgres_data` volume adı değiştirilmedi. Volume Compose'a
+`external` olarak bağlanır; containerlar ise `rotachat` uygulama grubu altında
+yeniden oluşturulur.
 
 ### Marka ve uyumluluk
 
@@ -105,6 +116,19 @@ npm install
 npm run dev:rotachat
 ```
 
+PostgreSQL, migration, bootstrap, RotaChat API/web ve Java webhook servislerini
+tek Docker uygulaması olarak açmak için gerçek secret'ları içeren ve Git'e
+eklenmeyen kök `.env` hazırlandıktan sonra:
+
+```powershell
+docker volume create chat-app-demo_postgres_data
+docker compose up -d --build
+docker compose down
+```
+
+`docker volume create` mevcut volume varsa veriyi değiştirmez. `docker compose
+down` external volume'u silmez; yine de veri komutlarında `-v` kullanılmamalıdır.
+
 Adresler:
 
 - RotaChat web: `http://127.0.0.1:5173`
@@ -135,12 +159,29 @@ RotaChat geçişinden sonra:
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
 
-Docker imaj build'i Docker Desktop motoru kapalı olduğu için çalıştırılamadı.
-Motor açıldıktan sonra şu komut yeniden denenmelidir:
+4 Ağustos laptop Docker geçişinde:
 
-```powershell
-docker compose --env-file .env.compose.example build rotachat-api rotachat-web
-```
+- Docker Engine `29.6.1` çalışır durumda doğrulandı ve yaklaşık `18.54 GB`
+  kullanılmayan build cache temizlendi.
+- RotaChat API, web, Java webhook ve ortak tools image'ları bu repodan başarıyla
+  build edildi; Java image build'i içinde 20 test geçti.
+- Geçiş öncesinde PostgreSQL custom-format yedeği alındı.
+- Eski `chat-app-demo` containerları volume silinmeden kapatıldı ve yeni
+  `rotachat` Compose uygulaması aynı volume üzerinde başlatıldı.
+- Migration ve bootstrap containerları `Exited (0)`; PostgreSQL, API, Java
+  webhook ve web servisleri healthy durumda doğrulandı.
+- Web yanıtı `200`, sayfa başlığı `RotaChat`, API health servisi `rotachat-api`
+  olarak doğrulandı.
+- Geçiş öncesi ve sonrası veri sayıları aynı kaldı: 7 kullanıcı, 18 sohbet,
+  67 mesaj ve 3 ek.
+- Tam `docker compose down` / `up -d` döngüsünden sonra volume ve veri kalıcılığı
+  yeniden doğrulandı.
+- Ayrı bir geçici container `rotachat_network` üzerinden RotaChat API health
+  endpoint'ine başarıyla ulaştı.
+- Cutover ve yeniden başlatma doğrulamasından sonra kullanılmayan eski
+  `chat-app-demo-*` ve `ello-java-webhook:0.1-test` image etiketleri kaldırıldı.
+  Docker'da RotaChat için yalnızca API, web, Java webhook ve ortak tools
+  image'ları tutuluyor.
 
 Kök npm audit sonucu `0 critical`, `16 high`, `7 moderate`, `9 low` olarak
 raporlandı. Bulguların çoğu eski Create React App/`react-scripts` build ve test
@@ -163,6 +204,12 @@ toolchain migration'ıyla ele alınmalıdır.
 - CRA/Sass bağımlılık zincirinin güncellenmesi
 
 ## 8. Önerilen Sıradaki İş
+
+Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut önceliği
+ellO -> RotaChat dönüşümünü tamamlamaktır; ardından diğer Rota Platform işleri
+ekip önceliğine göre ele alınır. Güncel sıra için
+[`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
+`Next Work` listesi izlenir.
 
 Bir sonraki geliştirme adımı merkezi veritabanı ve entegrasyon sınırıdır:
 

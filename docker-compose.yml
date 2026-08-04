@@ -1,7 +1,14 @@
+name: rotachat
+
+x-rotachat-tools: &rotachat-tools
+  image: rotachat-tools:local
+  build:
+    context: ./apps/rotachat-api
+    target: migration
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: chat-app-demo-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-chat_app_demo}
@@ -18,9 +25,7 @@ services:
       retries: 5
 
   migrate:
-    build:
-      context: ./apps/rotachat-api
-      target: migration
+    <<: *rotachat-tools
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
     depends_on:
@@ -29,9 +34,7 @@ services:
     restart: "no"
 
   built-in-users-bootstrap:
-    build:
-      context: ./apps/rotachat-api
-      target: migration
+    <<: *rotachat-tools
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
     command: ["npm", "run", "db:bootstrap-built-in-users"]
@@ -41,6 +44,7 @@ services:
     restart: "no"
 
   rotachat-api:
+    image: rotachat-api:local
     build:
       context: ./apps/rotachat-api
       target: runtime
@@ -81,6 +85,7 @@ services:
       start_period: 10s
 
   java-webhook:
+    image: rotachat-java-webhook:local
     build:
       context: ./java-webhook
     restart: unless-stopped
@@ -107,6 +112,7 @@ services:
       start_period: 10s
 
   rotachat-web:
+    image: rotachat-web:local
     build:
       context: ./apps/rotachat-web
       args:
@@ -138,3 +144,9 @@ services:
 
 volumes:
   postgres_data:
+    name: chat-app-demo_postgres_data
+    external: true
+
+networks:
+  default:
+    name: rotachat_network

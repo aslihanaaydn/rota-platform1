@@ -1,6 +1,6 @@
 # Rota Platform Ürün ve Mimari Kararları
 
-Son güncelleme: 3 Ağustos 2026
+Son güncelleme: 4 Ağustos 2026
 
 Bu belge, RotaTakip ve RotaChat için ekip içinde kesinleştirilen iş kurallarının
 ana kaynağıdır. Burada **Açık konu** olarak belirtilmeyen maddeler ilk sürümün
@@ -37,6 +37,17 @@ değil, RotaTakip otomasyonu üzerinden bot tarafından oluşturulur.
 - Mevcut demo kullanıcı e-postaları, veritabanı kimlikleri ve tarayıcıdaki
   `ello:*` uyumluluk anahtarları veri kaybı yaratmamak için şimdilik korunur.
   Bunlar ürün markası değildir; kullanıcıya görünen ad RotaChat'tir.
+- Docker Compose uygulama adı `rotachat` olarak sabittir. Web, API, Java webhook
+  ve PostgreSQL ayrı containerlar olarak kalır, fakat Docker Desktop'ta tek
+  RotaChat uygulama grubu altında yönetilir.
+- Migration ve yerleşik kullanıcı bootstrap işleri tek `rotachat-tools` image'ını
+  farklı komutlarla kullanır.
+- Mevcut `chat-app-demo_postgres_data` volume'u veri uyumluluğu için ismi
+  değiştirilmeden external volume olarak kullanılır. Compose container adlarının
+  RotaChat olarak değişmesi veriyi değiştirmez.
+- Containerlar arası entegrasyon sınırı `rotachat_network` ağıdır. Başka bir
+  container RotaChat işlevlerini kullanacaksa doğrudan PostgreSQL volume'unu
+  paylaşmak yerine bu ağa katılıp RotaChat API'yi kullanmalıdır.
 - `main` her zaman çalışabilir tutulur. Kısa ömürlü feature branch kullanılır ve
   pull request'ler squash merge ile birleştirilir. Kalıcı `develop` veya kişisel
   branch kullanılmaz.
