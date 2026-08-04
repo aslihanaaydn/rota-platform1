@@ -1,0 +1,119 @@
+export const WORK_ORDER_OPERATORS = [
+  'turkcell_mobile',
+  'vodafone_mobile',
+  'turkcell_fixed',
+  'vodafone_fixed',
+] as const;
+
+export type WorkOrderOperator = (typeof WORK_ORDER_OPERATORS)[number];
+
+export const WORK_ORDER_TYPES = [
+  'fuel_supply',
+  'fault_response',
+  'periodic_maintenance',
+  'site_inspection',
+] as const;
+
+export type WorkOrderType = (typeof WORK_ORDER_TYPES)[number];
+
+export const WORK_ORDER_STATUSES = [
+  'pending',
+  'accepted',
+  'en_route',
+  'on_site',
+  'paused',
+  'completed_pending_approval',
+  'completed',
+  'cancelled',
+] as const;
+
+export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
+
+export interface WorkOrderAssignment {
+  personnelId: string;
+  claimedAt: string;
+  releasedAt?: string;
+  releaseReason?: 'paused' | 'cancelled' | 'completed' | 'reapproval_rejected';
+}
+
+export interface WorkOrderAuditEntry {
+  id: string;
+  action: 'created' | 'updated' | 'declined' | 'reapproval_accepted' | 'reapproval_rejected' | 'status_changed';
+  actorId: string;
+  actorRole: string;
+  createdAt: string;
+  changes?: Record<string, { previous: unknown; next: unknown }>;
+}
+
+export interface WorkOrder {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  operator: WorkOrderOperator;
+  workType: WorkOrderType;
+  region: string;
+  province: string;
+  siteId: string;
+  mapPinCode: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  requiredPersonnelCount: number;
+  vehicleRequired: boolean;
+  status: WorkOrderStatus;
+  createdBy: string;
+  currentPersonnelId?: string;
+  declinedPersonnelIds: string[];
+  assignments: WorkOrderAssignment[];
+  requiresReapproval: boolean;
+  reapprovalRequestedAt?: string;
+  auditTrail: WorkOrderAuditEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateWorkOrderInput {
+  code: string;
+  title: string;
+  description: string;
+  operator: WorkOrderOperator;
+  workType: WorkOrderType;
+  region: string;
+  province: string;
+  siteId: string;
+  mapPinCode: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  requiredPersonnelCount?: number;
+  vehicleRequired?: boolean;
+  createdBy: string;
+}
+
+export interface ClaimWorkOrderInput {
+  personnelId: string;
+}
+
+export interface UpdateWorkOrderStatusInput {
+  status: WorkOrderStatus;
+}
+
+export interface UpdateWorkOrderInput {
+  code?: string;
+  title?: string;
+  description?: string;
+  region?: string;
+  province?: string;
+  siteId?: string;
+  mapPinCode?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  requiredPersonnelCount?: number;
+  vehicleRequired?: boolean;
+}
+
+export interface RespondToReapprovalInput {
+  approved: boolean;
+}

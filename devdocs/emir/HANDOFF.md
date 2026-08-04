@@ -24,10 +24,11 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/emir-central-prisma-ownership`
+- Güncel çalışma dalı: `codex/emir-integrate-glsimayy-rotatakip`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
+- Merkezi Prisma sahipliği PR #4 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -115,23 +116,28 @@ migration kararı olmadan topluca yeniden adlandırılmaz.
 - Global adminler bot grubundan çıkarılamaz, rolleri düşürülemez veya gruptan
   ayrılamaz. Bildirimleri varsayılan sessizdir; etiketler bildirim üretir ve
   manuel bildirim tercihi otomasyon retry'larında korunur.
+- `glsimayy-rotatakip` dalındaki JWT auth, bölgesel roller, personel, araç, iş
+  emri ve audit akışları ile operasyon paneli güncel platforma birleştirildi.
+- RotaTakip API'nin 14 testi, RotaChat istemcisinin 2 testi, API/web build ve
+  superadmin girişinden sonraki dashboard render'ı doğrulandı.
 
 ## 4. Güncel Uygulama Yapısı
 
 ```text
 apps/
-  rotatakip-api/       # İş emri API temeli, port 3100
-  rotatakip-web/       # Operasyon dashboard prototipi, port 5174
+  rotatakip-api/       # Bellek depolu iş emri/personel/araç API'si, port 3100
+  rotatakip-web/       # API'ye bağlı operasyon dashboard'u, port 5174
   rotachat-api/        # Çalışan sohbet API'si, port 3000
   rotachat-web/        # Çalışan sohbet arayüzü, port 5173
 packages/
   contracts/           # Ortak TypeScript kontratları
-  database/            # Gelecekteki tek Prisma migration sahibi
+  database/            # Tek Prisma schema ve migration sahibi
   shared-config/
 ```
 
-RotaTakip henüz mock verilerle çalışan foundation aşamasındadır. RotaChat ise
-ellO'nun çalışan özelliklerini koruyan mevcut sohbet uygulamasıdır.
+RotaTakip frontend'i gerçek API'ye bağlıdır; API depoları bu aşamada bellekte
+tutulur ve süreç yeniden başladığında sıfırlanır. RotaChat ise ellO'nun çalışan
+özelliklerini koruyan mevcut sohbet uygulamasıdır.
 
 ## 5. Laptop Kurulumu ve Çalıştırma
 
@@ -260,17 +266,23 @@ ellO -> RotaChat dönüşümü PR #1 ile `main`e alındı. RotaTakip bağlantıs
 `@rota/rotachat-client` paketi eklendi. Paket grup oluşturma, üye/rol yönetimi,
 bot mesajları, arşivleme ve read-only iframe token/URL işlemlerini kapsar.
 
-Canlı RotaChat sözleşme testi `main`e alındı. `codex/emir-central-prisma-ownership`
-dalında mevcut schema ve 16 migration, SQL içerikleri değiştirilmeden
-`packages/database/prisma` altına taşındı. Git blob karşılaştırmasında 18 dosyanın
-tamamı birebir eşleşti. Bu yeni bir database oluşturmaz; RotaChat ve RotaTakip
-aynı PostgreSQL ve aynı `_prisma_migrations` geçmişini kullanır.
+Canlı RotaChat sözleşme testi ve merkezi Prisma sahipliği `main`e alındı. Mevcut
+schema ve 16 migration, SQL içerikleri değiştirilmeden
+`packages/database/prisma` altına taşındı. Bu yeni bir database oluşturmaz;
+RotaChat ve RotaTakip aynı PostgreSQL ve aynı `_prisma_migrations` geçmişini
+kullanır.
 
 Merkezi schema validate/generate, RotaChat 60 unit + 17 E2E, canlı istemci
 sözleşmesi, RotaTakip build/test, Compose config ve `migrate`/`rotachat-api`
 Docker build'leri geçti. Ayrı geçici PostgreSQL'de 16 migration deploy edildi;
 55 index ve 27 foreign key audit'i ile güncel migration status doğrulandı ve
 container silindi. Desktop PostgreSQL kapalı olduğu için mevcut database'e
-hiçbir işlem yapılmadı. Sıradaki iş bu dalı `main`e almak, ardından diğer
-geliştiricinin gerçek RotaTakip iş emri olaylarını istemciye bağlamasıdır.
-Bağlantı rehberi `docs/rotatakip-rotachat-integration.md` dosyasındadır.
+hiçbir işlem yapılmadı.
+
+`glsimayy-rotatakip` dalı `codex/emir-integrate-glsimayy-rotatakip` üzerinde
+güncel platformla birleştirildi. Merge sırasında RotaTakip'in eski küçük
+iskeleti yerine yeni API/web uygulaması alındı; ortak RotaChat istemcisi ve
+merkezi database sahipliği korundu. Sıradaki iş bu dalı CI ile `main`e almak,
+sonra bellek depolarını PostgreSQL'e taşımak ve iş emri yaşam döngüsünü
+`@rota/rotachat-client` paketine bağlamaktır. Bağlantı rehberi
+`docs/rotatakip-rotachat-integration.md` dosyasındadır.
