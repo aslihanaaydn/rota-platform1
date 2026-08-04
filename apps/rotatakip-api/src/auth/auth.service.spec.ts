@@ -1,0 +1,32 @@
+import { JwtService } from '@nestjs/jwt';
+import { AuthService } from './auth.service';
+
+describe('AuthService', () => {
+  const originalEmail = process.env.AUTH_BOOTSTRAP_EMAIL;
+  const originalPassword = process.env.AUTH_BOOTSTRAP_PASSWORD;
+  let service: AuthService;
+
+  beforeEach(async () => {
+    process.env.AUTH_BOOTSTRAP_EMAIL = 'admin@example.com';
+    process.env.AUTH_BOOTSTRAP_PASSWORD = 'strong-password';
+    service = new AuthService(new JwtService({ secret: 'test-secret' }));
+    await service.onModuleInit();
+  });
+
+  afterAll(() => {
+    process.env.AUTH_BOOTSTRAP_EMAIL = originalEmail;
+    process.env.AUTH_BOOTSTRAP_PASSWORD = originalPassword;
+  });
+
+  it('authenticates the bootstrap superadmin and returns a JWT', async () => {
+    const result = await service.login({
+      email: 'admin@example.com',
+      password: 'strong-password',
+    });
+
+    expect(result.user.role).toBe('superadmin');
+    expect(await service.verifyAccessToken(result.accessToken)).toMatchObject({
+      email: 'admin@example.com',
+    });
+  });
+});
