@@ -24,9 +24,10 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/emir-rotachat-live-contract`
+- Güncel çalışma dalı: `codex/emir-central-prisma-ownership`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
+- Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -259,10 +260,17 @@ ellO -> RotaChat dönüşümü PR #1 ile `main`e alındı. RotaTakip bağlantıs
 `@rota/rotachat-client` paketi eklendi. Paket grup oluşturma, üye/rol yönetimi,
 bot mesajları, arşivleme ve read-only iframe token/URL işlemlerini kapsar.
 
-`codex/emir-rotachat-live-contract` dalında istemcinin gerçek RotaChat API'ye
-karşı çalışan in-memory sözleşme testi ve CI adımı hazırlanmıştır. Test mevcut
-PostgreSQL verisini kullanmaz. Sıradaki iş bu dalı `main`e almak, ardından diğer
-geliştiricinin gerçek RotaTakip iş emri olaylarını istemciye bağlamaktır. İş emri
-modeli hazır değilken ikinci bir geçici model veya migration zinciri
-oluşturulmamalıdır. Bağlantı rehberi
-`docs/rotatakip-rotachat-integration.md` dosyasındadır.
+Canlı RotaChat sözleşme testi `main`e alındı. `codex/emir-central-prisma-ownership`
+dalında mevcut schema ve 16 migration, SQL içerikleri değiştirilmeden
+`packages/database/prisma` altına taşındı. Git blob karşılaştırmasında 18 dosyanın
+tamamı birebir eşleşti. Bu yeni bir database oluşturmaz; RotaChat ve RotaTakip
+aynı PostgreSQL ve aynı `_prisma_migrations` geçmişini kullanır.
+
+Merkezi schema validate/generate, RotaChat 60 unit + 17 E2E, canlı istemci
+sözleşmesi, RotaTakip build/test, Compose config ve `migrate`/`rotachat-api`
+Docker build'leri geçti. Ayrı geçici PostgreSQL'de 16 migration deploy edildi;
+55 index ve 27 foreign key audit'i ile güncel migration status doğrulandı ve
+container silindi. Desktop PostgreSQL kapalı olduğu için mevcut database'e
+hiçbir işlem yapılmadı. Sıradaki iş bu dalı `main`e almak, ardından diğer
+geliştiricinin gerçek RotaTakip iş emri olaylarını istemciye bağlamasıdır.
+Bağlantı rehberi `docs/rotatakip-rotachat-integration.md` dosyasındadır.

@@ -6,11 +6,13 @@ on:
       - ".github/workflows/rotachat-web-ci.yml"
       - "apps/rotachat-api/**"
       - "apps/rotachat-web/**"
+      - "packages/database/**"
   pull_request:
     paths:
       - ".github/workflows/rotachat-web-ci.yml"
       - "apps/rotachat-api/**"
       - "apps/rotachat-web/**"
+      - "packages/database/**"
 
 permissions:
   contents: read

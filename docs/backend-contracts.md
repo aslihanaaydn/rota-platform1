@@ -50,6 +50,12 @@ npm run test:smoke
 npm run test:load
 ```
 
+Merkezi Prisma semasini repo root klasorunde dogrulamak icin:
+
+```bash
+npm run database:validate
+```
+
 `test:smoke` server acikken auth, direct chat, pagination, Socket.IO, presence,
 reconnect sync, tekrar mesaj korumasi, bot group ve group rename akislarini
 kontrol eder. `test:load` varsayilan olarak 5 socket ile 50 mesaj gonderir ve
@@ -1101,7 +1107,7 @@ Backend PostgreSQL ve Prisma ile kalici calisir. Uygulanan model, iliskiler,
 indeksler ve migration akisi icin `docs/database-data-model.md` dosyasina;
 lokal kurulum icin `docs/database-setup.md` dosyasina bakilmalidir.
 
-Prisma semasinin tek teknik kaynagi `apps/rotachat-api/prisma/schema.prisma` dosyasidir.
+Prisma semasinin tek teknik kaynagi `packages/database/prisma/schema.prisma` dosyasidir.
 Dokuman ile sema arasindaki farklar
 `npm --prefix apps/rotachat-api run db:audit` komutuyla denetlenir.
 

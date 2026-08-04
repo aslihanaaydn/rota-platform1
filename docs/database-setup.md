@@ -21,24 +21,24 @@ Ayni deger `apps/rotachat-api/.env.example` icinde bulunur. Yerel calismada bu d
 
 ## Migration Uygulama
 
-PostgreSQL ayaktayken backend klasorunde:
+PostgreSQL ayaktayken repo root klasorunde:
 
 ```bash
-npx prisma migrate deploy
-npm run prisma:generate
+npm run database:migrate:deploy
+npm run database:generate
 ```
 
 Semayi veritabanina baglanmadan kontrol etmek icin:
 
 ```bash
-npm run prisma:validate
+npm run database:validate
 ```
 
 Migration sonrasinda beklenen index ve foreign key kurallarini kontrol etmek
 icin:
 
 ```bash
-npm run db:audit
+npm --prefix apps/rotachat-api run db:audit
 ```
 
 Backend `DATABASE_URL` tanimliysa kullanicilari, konusmalari, katilimcilari,
@@ -137,8 +137,8 @@ Remove-Item Env:CONFIRM_DATABASE_RESTORE
 Restore sonrasinda:
 
 ```powershell
-npx prisma migrate deploy
-npm run db:audit
+npm run database:migrate:deploy
+npm --prefix apps/rotachat-api run db:audit
 ```
 
 Ardindan backend baslatilir; ADMIN login, kullanici sayisi, grup sayisi ve son
@@ -161,7 +161,7 @@ mesajlar uygulama API'sinden kontrol edilir.
 1. Yazma trafigini durdurun ve backend'i bakim moduna alin.
 2. Mevcut bozuk durumun ayri bir forensic backup'ini alin.
 3. Son saglam backup'i yeni ve bos bir recovery database'ine restore edin.
-4. `npx prisma migrate deploy` ve `npm run db:audit` calistirin.
+4. `npm run database:migrate:deploy` ve `npm --prefix apps/rotachat-api run db:audit` calistirin.
 5. Kullanici, conversation, participant ve message sayilarini eski sistemle
    karsilastirin; ADMIN login ve son mesajlari kontrol edin.
 6. Uygulamanin `DATABASE_URL` degerini recovery database'ine yonlendirin.

@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/rotachat-api-ci.yml"
       - "apps/rotachat-api/**"
+      - "packages/database/**"
       - "docs/backend-contracts.md"
       - "docs/postman/**"
       - "README.md"
@@ -12,6 +13,7 @@ on:
     paths:
       - ".github/workflows/rotachat-api-ci.yml"
       - "apps/rotachat-api/**"
+      - "packages/database/**"
       - "docs/backend-contracts.md"
       - "docs/postman/**"
       - "README.md"
@@ -71,9 +73,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify centralized Prisma ownership
+        run: node ../../packages/database/scripts/check-ownership.js
+
       - name: Apply PostgreSQL migrations
         run: |
-          npx prisma migrate deploy
+          npx prisma migrate deploy --schema ../../packages/database/prisma/schema.prisma
           npm run prisma:generate
           npm run db:audit
 

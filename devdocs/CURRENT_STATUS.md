@@ -229,7 +229,6 @@ güncellenmelidir.
   bağlanması
 - RotaTakip iş detayında istemcinin ürettiği read-only RotaChat iframe URL'sinin
   gösterilmesi
-- Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
 - Büyük frontend JS/CSS bundle'ının route-level code splitting ile küçültülmesi
@@ -242,12 +241,14 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-ellO -> RotaChat dönüşümü ve tipli RotaTakip entegrasyon istemcisi `main`e alındı.
-`codex/emir-rotachat-live-contract` dalında istemcinin gerçek RotaChat API'yi
-in-memory çalıştıran sözleşme testi ve CI adımı hazırlandı. Sıradaki işlem bu dalı
-inceleyip `main`e almak ve diğer geliştiricinin gerçek RotaTakip iş emri servisinde
-olayları istemci metotlarına bağlamaktır. Mevcut veriler silinmemeli ve iki
-backend bağımsız Prisma migration üretmemelidir.
+ellO -> RotaChat dönüşümü, tipli RotaTakip entegrasyon istemcisi ve canlı API
+sözleşme testi `main`e alındı. `codex/emir-central-prisma-ownership` dalında
+mevcut schema ile 16 migration içerikleri değiştirilmeden
+`packages/database/prisma` altına taşındı. Merkezi sahiplik koruması, schema
+validate/generate, API testleri, izole PostgreSQL deploy/status/audit ve Docker
+build geçti. Sıradaki işlem bu dalı `main`e almak, ardından diğer geliştiricinin
+gerçek RotaTakip iş emri servisinde olayları istemci metotlarına bağlamaktır.
+Mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

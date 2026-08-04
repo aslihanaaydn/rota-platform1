@@ -2,7 +2,7 @@
 
 Güncelleme tarihi: 04.08.2026
 
-Kaynak: `apps/rotachat-api/prisma/schema.prisma`
+Kaynak: `packages/database/prisma/schema.prisma`
 
 > Bu dosya `scripts/generate-database-model-report.py` tarafından üretilir. Şema değiştiğinde betiği yeniden çalıştırın.
 

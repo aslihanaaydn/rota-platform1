@@ -102,10 +102,10 @@ PostgreSQL veri volume'u baska bir database container'iyla paylasilmamalidir.
 
 ## Veritabani Kurali
 
-Iki backend ayni PostgreSQL veritabanini kullanacak, ancak migration ureten tek
-bir paket olacak. Ilk RotaTakip migration'i tasarlanana kadar ellO semasi ve
-migration gecmisi `apps/rotachat-api/prisma` altinda korunur. Iki API'den bagimsiz Prisma
-migration'i olusturulmaz.
+Iki backend ayni PostgreSQL veritabanini kullanir ve migration ureten tek kaynak
+`packages/database/prisma` klasorudur. Mevcut RotaChat migration gecmisi isim ve
+SQL icerigi degistirilmeden merkezi pakete tasinmistir. Iki API icinde bagimsiz
+Prisma migration'i olusturulmaz.
 
 ## Git Akisi
 

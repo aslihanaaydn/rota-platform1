@@ -30,7 +30,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "apps" / "rotachat-api" / "prisma" / "schema.prisma"
+SCHEMA_PATH = ROOT / "packages" / "database" / "prisma" / "schema.prisma"
 MARKDOWN_PATH = ROOT / "docs" / "database-data-model.md"
 PDF_PATH = ROOT / "output" / "pdf" / "rotachat-veri-modeli.pdf"
 
@@ -297,7 +297,7 @@ def generate_markdown(
         "",
         f"Güncelleme tarihi: {today}",
         "",
-        "Kaynak: `apps/rotachat-api/prisma/schema.prisma`",
+        "Kaynak: `packages/database/prisma/schema.prisma`",
         "",
         "> Bu dosya `scripts/generate-database-model-report.py` tarafından "
         "üretilir. Şema değiştiğinde betiği yeniden çalıştırın.",
@@ -1131,13 +1131,13 @@ def build_pdf(
                 "<font name='Courier'>"
                 "python scripts/generate-database-model-report.py"
                 "</font><br/><br/>"
-                "Komut güncel apps/rotachat-api/prisma/schema.prisma dosyasını okuyarak hem "
+                "Komut güncel packages/database/prisma/schema.prisma dosyasını okuyarak hem "
                 "docs/database-data-model.md kaynağını hem de bu PDF'yi üretir.",
                 styles["body"],
             ),
             Spacer(1, 8 * mm),
             Paragraph(
-                "Kaynak şema: apps/rotachat-api/prisma/schema.prisma<br/>"
+                "Kaynak şema: packages/database/prisma/schema.prisma<br/>"
                 "Teknik denetim: docs/database-constraint-index-audit.md",
                 styles["small"],
             ),

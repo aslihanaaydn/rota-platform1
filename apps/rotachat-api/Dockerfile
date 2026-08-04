@@ -2,15 +2,15 @@
 
 FROM node:22-alpine AS dependencies
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY apps/rotachat-api/package.json apps/rotachat-api/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM dependencies AS build
-COPY prisma ./prisma
-RUN npm run prisma:generate
-COPY nest-cli.json tsconfig.json tsconfig.build.json ./
-COPY src ./src
-COPY scripts ./scripts
+COPY packages/database/prisma ./prisma
+RUN npx prisma generate --schema ./prisma/schema.prisma
+COPY apps/rotachat-api/nest-cli.json apps/rotachat-api/tsconfig.json apps/rotachat-api/tsconfig.build.json ./
+COPY apps/rotachat-api/src ./src
+COPY apps/rotachat-api/scripts ./scripts
 RUN npm run build
 
 FROM build AS migration
