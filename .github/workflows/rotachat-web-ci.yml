@@ -6,11 +6,13 @@ on:
       - ".github/workflows/rotachat-web-ci.yml"
       - "apps/rotachat-api/**"
       - "apps/rotachat-web/**"
+      - "packages/database/**"
   pull_request:
     paths:
       - ".github/workflows/rotachat-web-ci.yml"
       - "apps/rotachat-api/**"
       - "apps/rotachat-web/**"
+      - "packages/database/**"
 
 permissions:
   contents: read
@@ -31,15 +33,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            apps/rotachat-api/package-lock.json
-            apps/rotachat-web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Install RotaChat API dependencies
-        run: npm ci --prefix ../rotachat-api
+        working-directory: .
 
       - name: Typecheck RotaChat web
         run: npm run typecheck
@@ -52,7 +50,7 @@ jobs:
 
       - name: Build RotaChat API for browser tests
         run: |
-          npm run prisma:generate --prefix ../rotachat-api
+          npm run database:generate --prefix ../..
           npm run build --prefix ../rotachat-api
 
       - name: Install Playwright Chromium

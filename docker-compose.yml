@@ -3,7 +3,8 @@ name: rotachat
 x-rotachat-tools: &rotachat-tools
   image: rotachat-tools:local
   build:
-    context: ./apps/rotachat-api
+    context: .
+    dockerfile: apps/rotachat-api/Dockerfile
     target: migration
 
 services:
@@ -46,7 +47,8 @@ services:
   rotachat-api:
     image: rotachat-api:local
     build:
-      context: ./apps/rotachat-api
+      context: .
+      dockerfile: apps/rotachat-api/Dockerfile
       target: runtime
     restart: unless-stopped
     environment:
