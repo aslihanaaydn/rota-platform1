@@ -6,6 +6,7 @@ on:
       - ".github/workflows/rotatakip-ci.yml"
       - "apps/rotatakip-api/**"
       - "apps/rotatakip-web/**"
+      - "apps/rotachat-api/**"
       - "packages/contracts/**"
       - "packages/rotachat-client/**"
       - "package.json"
@@ -15,6 +16,7 @@ on:
       - ".github/workflows/rotatakip-ci.yml"
       - "apps/rotatakip-api/**"
       - "apps/rotatakip-web/**"
+      - "apps/rotachat-api/**"
       - "packages/contracts/**"
       - "packages/rotachat-client/**"
       - "package.json"
@@ -46,3 +48,6 @@ jobs:
 
       - name: Test RotaTakip and RotaChat client
         run: npm run test:rotatakip
+
+      - name: Test client against the real RotaChat API
+        run: npm run test:rotachat-client:integration

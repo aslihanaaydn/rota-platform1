@@ -242,12 +242,12 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-ellO -> RotaChat dönüşümü `main`e alındı. `codex/emir-rotatakip-integration`
-dalında ortak RotaChat sözleşmeleri, tipli backend istemcisi, sahte iş emri yaşam
-döngüsü testi ve entegrasyon rehberi hazırlandı. Sıradaki işlem bu dalı inceleyip
-`main`e almak ve diğer geliştiricinin gerçek RotaTakip iş emri servisinde olayları
-istemci metotlarına bağlamaktır. Mevcut veriler silinmemeli ve iki backend
-bağımsız Prisma migration üretmemelidir.
+ellO -> RotaChat dönüşümü ve tipli RotaTakip entegrasyon istemcisi `main`e alındı.
+`codex/emir-rotachat-live-contract` dalında istemcinin gerçek RotaChat API'yi
+in-memory çalıştıran sözleşme testi ve CI adımı hazırlandı. Sıradaki işlem bu dalı
+inceleyip `main`e almak ve diğer geliştiricinin gerçek RotaTakip iş emri servisinde
+olayları istemci metotlarına bağlamaktır. Mevcut veriler silinmemeli ve iki
+backend bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.
