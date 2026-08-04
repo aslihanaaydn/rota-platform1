@@ -523,6 +523,12 @@ olması gerekir.
 Manager yalnızca normal member çıkarabilir. Owner çıkarılamaz; önce ownership
 devredilmelidir. Automation bot manager yapılamaz.
 
+Bu JWT route'ları yalnızca normal gruplarda değişiklik yapar. Bot tarafından
+yönetilen gruplarda üyelik ekleme/çıkarma, participant rolü ve global grup
+durumu RotaTakip otomasyonuna aittir; JWT ile yapılan girişimler kullanıcı admin
+olsa bile `403 Forbidden` döner. Kullanıcının kendi sohbet listesindeki kişisel
+arşiv tercihi global grup durumundan bağımsızdır.
+
 Katılımcı değişiklikleri `participant:added`, `participant:removed`,
 `participant:left` ve çıkarılan kullanıcı için `conversation:left` olaylarını
 üretir.
@@ -908,6 +914,8 @@ tekilleştirme anahtarıdır.
   manager/member.
 
 Bu endpointler yalnızca `isBotManaged=true` conversation kabul eder.
+Bot grubunun üyelik, participant rolü ve `active`/`closed`/`archived` yaşam
+döngüsü yalnızca bu bot endpointleriyle yönetilir.
 
 <!-- pagebreak -->
 

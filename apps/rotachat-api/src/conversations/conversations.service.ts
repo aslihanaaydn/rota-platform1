@@ -576,6 +576,7 @@ export class ConversationsService implements OnModuleInit {
       botUserId,
       UserRole.Admin,
       targetUserId,
+      true,
     );
   }
 
@@ -618,6 +619,7 @@ export class ConversationsService implements OnModuleInit {
       botUserId,
       UserRole.Admin,
       dto,
+      true,
     );
   }
 
@@ -634,6 +636,7 @@ export class ConversationsService implements OnModuleInit {
       UserRole.Admin,
       targetUserId,
       dto,
+      true,
     );
   }
 
@@ -642,6 +645,7 @@ export class ConversationsService implements OnModuleInit {
     currentUserId: string,
     currentUserRole: UserRole,
     dto: UpdateGroupConversationDto,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
@@ -649,6 +653,16 @@ export class ConversationsService implements OnModuleInit {
     );
     this.ensureGroupConversation(conversation);
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
+
+    if (
+      conversation.isBotManaged &&
+      dto.status !== undefined &&
+      !automationRequest
+    ) {
+      throw new ForbiddenException(
+        "Automation group status is managed by the bot API",
+      );
+    }
     const settingsChanged =
       dto.memberCanSendMessages !== undefined ||
       dto.membersCanLeave !== undefined ||
@@ -833,12 +847,20 @@ export class ConversationsService implements OnModuleInit {
     currentUserRole: UserRole,
     targetUserId: string,
     dto: UpdateParticipantRoleDto,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged && !automationRequest) {
+      throw new ForbiddenException(
+        "Automation group roles are managed by the bot API",
+      );
+    }
+
     this.ensureCanChangeGroupSettings(
       conversation,
       currentUserId,
@@ -1701,6 +1723,13 @@ export class ConversationsService implements OnModuleInit {
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged) {
+      throw new ForbiddenException(
+        "Automation group membership is managed by the bot API",
+      );
+    }
+
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
 
     const user = await this.usersService.findById(dto.userId);
@@ -1773,12 +1802,20 @@ export class ConversationsService implements OnModuleInit {
     currentUserId: string,
     currentUserRole: UserRole,
     targetUserId: string,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged && !automationRequest) {
+      throw new ForbiddenException(
+        "Automation group membership is managed by the bot API",
+      );
+    }
+
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
 
     const participant = conversation.participants.find(

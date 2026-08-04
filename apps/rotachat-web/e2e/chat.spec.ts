@@ -2557,6 +2557,24 @@ test("group management actions are visible, authorized, and realtime", async ({
       admin.page.getByText("3 online", { exact: true }),
     ).toBeVisible();
     await expect(
+      admin.page.getByText(
+        "Work status and archiving are controlled by RotaTakip automation.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(admin.page.getByLabel("Group status")).toHaveCount(0);
+    await expect(
+      admin.page.getByRole("button", { name: /^Remove / }),
+    ).toHaveCount(0);
+    await expect(
+      admin.page.getByRole("button", { name: /^Make .* manager$/ }),
+    ).toHaveCount(0);
+    await expect(
+      admin.page.getByRole("button", {
+        name: /^Remove .* from managers$/,
+      }),
+    ).toHaveCount(0);
+    await expect(
       user1Page.getByRole("button", {
         name: "Save group details",
         exact: true,

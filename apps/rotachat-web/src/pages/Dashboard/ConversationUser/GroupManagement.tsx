@@ -92,6 +92,7 @@ const GroupManagement = ({
   const isOwner = currentParticipant?.role === "owner";
   const isManager = currentParticipant?.role === "manager";
   const canManageMembers = isGlobalAdmin || isOwner || isManager;
+  const canManageMembership = canManageMembers && !conversation.isBotManaged;
   const canChangeSettings = isGlobalAdmin || isOwner;
   const isBotUser = (userId: string) =>
     Boolean(users.find(user => user.id === userId)?.isBot);
@@ -467,7 +468,7 @@ const GroupManagement = ({
             const isCurrentUser = participant.userId === currentUser?.id;
             const canOpenDirect = !bot && !isCurrentUser;
             const canRemove =
-              canManageMembers &&
+              canManageMembership &&
               !isCurrentUser &&
               participant.role !== "owner" &&
               !bot &&
@@ -542,6 +543,7 @@ const GroupManagement = ({
                     </Badge>
                   )}
                   {canChangeSettings &&
+                    !conversation.isBotManaged &&
                     participant.role !== "owner" &&
                     !bot && (
                       <Button
@@ -595,7 +597,7 @@ const GroupManagement = ({
           })}
         </ul>
 
-        {canManageMembers && availableUsers.length > 0 && (
+        {canManageMembership && availableUsers.length > 0 && (
           <div className="input-group mt-3">
             <Input
               type="select"
@@ -660,24 +662,34 @@ const GroupManagement = ({
               {t("groupManagement.membersCanLeavePolicy")}
             </Label>
           </div>
-          <Label
-            className="form-label font-size-12"
-            htmlFor="group-status-input"
-          >
-            {t("groupManagement.groupStatus")}
-          </Label>
-          <Input
-            id="group-status-input"
-            type="select"
-            aria-label={t("groupManagement.groupStatus")}
-            value={status}
-            disabled={loading}
-            onChange={event => void updateGroupStatus(event.target.value)}
-          >
-            <option value="active">{t("groupManagement.active")}</option>
-            <option value="closed">{t("groupManagement.closed")}</option>
-            <option value="archived">{t("groupManagement.archived")}</option>
-          </Input>
+          {conversation.isBotManaged ? (
+            <p className="text-muted small mb-0">
+              {t("groupManagement.statusManagedByAutomation")}
+            </p>
+          ) : (
+            <>
+              <Label
+                className="form-label font-size-12"
+                htmlFor="group-status-input"
+              >
+                {t("groupManagement.groupStatus")}
+              </Label>
+              <Input
+                id="group-status-input"
+                type="select"
+                aria-label={t("groupManagement.groupStatus")}
+                value={status}
+                disabled={loading}
+                onChange={event => void updateGroupStatus(event.target.value)}
+              >
+                <option value="active">{t("groupManagement.active")}</option>
+                <option value="closed">{t("groupManagement.closed")}</option>
+                <option value="archived">
+                  {t("groupManagement.archived")}
+                </option>
+              </Input>
+            </>
+          )}
           <p className="text-muted small mb-0 mt-3">
             {t("groupManagement.policiesAutoSave")}
           </p>

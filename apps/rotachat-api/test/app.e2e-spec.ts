@@ -1159,6 +1159,30 @@ describe("App e2e", () => {
     );
 
     await request(app.getHttpServer())
+      .post(`/api/conversations/${created.body.data.id}/participants`)
+      .set("authorization", `Bearer ${admin.accessToken}`)
+      .send({ userId: laterMember.id })
+      .expect(403);
+    await request(app.getHttpServer())
+      .patch(
+        `/api/conversations/${created.body.data.id}/participants/${member.user.id}/role`,
+      )
+      .set("authorization", `Bearer ${admin.accessToken}`)
+      .send({ role: "manager" })
+      .expect(403);
+    await request(app.getHttpServer())
+      .delete(
+        `/api/conversations/${created.body.data.id}/participants/${member.user.id}`,
+      )
+      .set("authorization", `Bearer ${admin.accessToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .patch(`/api/conversations/${created.body.data.id}`)
+      .set("authorization", `Bearer ${admin.accessToken}`)
+      .send({ status: "archived" })
+      .expect(403);
+
+    await request(app.getHttpServer())
       .post(`/api/conversations/${created.body.data.id}/messages`)
       .set("authorization", `Bearer ${member.accessToken}`)
       .send({ content: "BOT group members are locked by default" })
@@ -1332,7 +1356,7 @@ describe("App e2e", () => {
         `/api/conversations/${created.body.data.id}/participants/${botUser.id}`,
       )
       .set("authorization", `Bearer ${admin.accessToken}`)
-      .expect(400);
+      .expect(403);
     await request(app.getHttpServer())
       .delete(
         `/api/bot/groups/${created.body.data.id}/participants/${botUser.id}`,
@@ -1340,11 +1364,13 @@ describe("App e2e", () => {
       .set("x-bot-secret", secret)
       .expect(400);
 
-    const regularGroupData =
-      await conversationsService.createGroupConversation(admin.user.id, {
+    const regularGroupData = await conversationsService.createGroupConversation(
+      admin.user.id,
+      {
         name: "Regular Group",
         participantIds: [member.user.id],
-      });
+      },
+    );
     const regularGroup = { body: { data: regularGroupData } };
 
     await request(app.getHttpServer())

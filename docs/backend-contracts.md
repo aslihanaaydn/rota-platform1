@@ -437,6 +437,12 @@ cikarilan kullaniciya `conversation:left` eventini ve bir sistem mesajini yayinl
 Owner veya global admin bir uyeyi manager yapabilir ya da member rolune
 dondurebilir.
 
+Bu JWT endpointleri yalnizca normal gruplarda uye ve rol yonetimi yapar.
+`isBotManaged=true` olan gruplarda uye ekleme/cikarma ve rol degisikligi `403`
+doner; bu islemler yalnizca `/api/bot/groups/{conversationId}/participants`
+endpointleri uzerinden RotaTakip otomasyonu tarafindan yapilir. Otomasyon
+grubunun global `status` alani da JWT ile degistirilemez.
+
 ```json
 {
   "role": "manager"
@@ -661,6 +667,12 @@ duzenleyebilir/silebilir. Degisiklikler acik istemcilere realtime yansir.
 `PATCH /api/bot/groups/{conversationId}` grup politikasini, aciklamasini veya
 durumunu degistirir. `PATCH /api/bot/groups/{conversationId}/participants/{userId}/role`
 ise bir kullaniciyi manager/member yapar.
+
+Otomasyon grubunun uye listesi, participant rolleri ve global yasam dongusu
+(`active`, `closed`, `archived`) bot API'sine aittir. Normal kullanici JWT'siyle
+ayni alanlari degistirme girisimleri, kullanici grup yoneticisi veya global admin
+olsa bile `403 Forbidden` doner. Kullanicinin kendi sohbet listesindeki arsivleme
+tercihi bu global durumdan ayridir.
 
 Tum endpointlerin sirali PowerShell ornekleri `docs/bot-api-examples.md`
 dosyasindadir.

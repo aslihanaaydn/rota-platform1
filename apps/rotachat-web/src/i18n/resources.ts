@@ -584,6 +584,8 @@ export const en = {
     membersCanMessage: "Members can message",
     membersCanLeavePolicy: "Members can leave",
     groupStatus: "Group status",
+    statusManagedByAutomation:
+      "Work status and archiving are controlled by RotaTakip automation.",
     policiesAutoSave: "Policy changes are saved automatically.",
     transferOwnership: "Transfer ownership",
     selectNewOwner: "Select new owner...",
@@ -1465,6 +1467,8 @@ export const tr = {
     membersCanMessage: "Üyeler mesaj gönderebilir",
     membersCanLeavePolicy: "Üyeler ayrılabilir",
     groupStatus: "Grup durumu",
+    statusManagedByAutomation:
+      "İş durumu ve arşivleme RotaTakip otomasyonu tarafından yönetilir.",
     policiesAutoSave: "İlke değişiklikleri otomatik kaydedilir.",
     transferOwnership: "Sahipliği aktar",
     selectNewOwner: "Yeni sahibi seç...",
