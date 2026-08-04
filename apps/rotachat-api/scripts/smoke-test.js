@@ -546,9 +546,41 @@ async function main() {
     "Group rename failed",
   );
 
-  const ownerLeaveStatus = await requestExpectError(
+  const botMemberLeaveStatus = await requestExpectError(
     "POST",
     `/conversations/${botGroup.id}/leave`,
+    undefined,
+    { token: alpha.accessToken },
+  );
+  assert(
+    botMemberLeaveStatus === 403,
+    "BOT group members must not leave when membersCanLeave is disabled",
+  );
+
+  const botOwnershipTransferStatus = await requestExpectError(
+    "PATCH",
+    `/conversations/${botGroup.id}/owner`,
+    { userId: beta.user.id },
+    { token: alpha.accessToken },
+  );
+  assert(
+    botOwnershipTransferStatus === 400,
+    "BOT groups must reject ownership transfer",
+  );
+
+  const ownershipGroup = await request(
+    "POST",
+    "/conversations/groups",
+    {
+      name: "Smoke Ownership Group",
+      participantIds: [beta.user.id],
+    },
+    { token: alpha.accessToken },
+  );
+
+  const ownerLeaveStatus = await requestExpectError(
+    "POST",
+    `/conversations/${ownershipGroup.id}/leave`,
     undefined,
     { token: alpha.accessToken },
   );
@@ -556,7 +588,7 @@ async function main() {
 
   const ownershipTransferred = await request(
     "PATCH",
-    `/conversations/${botGroup.id}/owner`,
+    `/conversations/${ownershipGroup.id}/owner`,
     { userId: beta.user.id },
     { token: alpha.accessToken },
   );
@@ -570,7 +602,7 @@ async function main() {
 
   const leftGroup = await request(
     "POST",
-    `/conversations/${botGroup.id}/leave`,
+    `/conversations/${ownershipGroup.id}/leave`,
     undefined,
     { token: alpha.accessToken },
   );
@@ -607,6 +639,7 @@ async function main() {
           "socket presence",
           "idempotent bot group create",
           "group rename",
+          "bot group ownerless membership guards",
           "group owner transfer",
           "group leave",
         ],

@@ -241,6 +241,34 @@ def generate_schema_catalog(openapi: dict) -> str:
     return "\n".join(lines).rstrip()
 
 
+def update_contract_summary(markdown: str, openapi: dict) -> str:
+    paths = openapi.get("paths", {})
+    path_count = len(paths)
+    operation_count = sum(
+        1
+        for path_item in paths.values()
+        for method in path_item
+        if method in HTTP_METHODS
+    )
+    schema_count = len(openapi.get("components", {}).get("schemas", {}))
+
+    replacements = [
+        (
+            r"(\| OpenAPI path / operasyon \| )\d+ path / \d+ operasyon( \|)",
+            rf"\g<1>{path_count} path / {operation_count} operasyon\g<2>",
+        ),
+        (
+            r"(\| OpenAPI component şeması \| )\d+( \|)",
+            rf"\g<1>{schema_count}\g<2>",
+        ),
+    ]
+    for pattern, replacement in replacements:
+        markdown, count = re.subn(pattern, replacement, markdown, count=1)
+        if count != 1:
+            raise RuntimeError(f"Contract summary row not found: {pattern}")
+    return markdown
+
+
 def markdown_escape(value: str) -> str:
     return value.replace("|", r"\|").replace("\n", " ")
 
@@ -264,6 +292,7 @@ def replace_generated_section(
 
 def update_markdown(openapi: dict) -> str:
     markdown = MARKDOWN_PATH.read_text(encoding="utf-8")
+    markdown = update_contract_summary(markdown, openapi)
     markdown = replace_generated_section(
         markdown,
         "<!-- OPENAPI_ENDPOINTS_START -->",

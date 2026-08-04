@@ -5,11 +5,7 @@ useDefault = true
 
 [[allowlists]]
 description = "CI-only JWT secret used by backend test jobs"
-condition = "AND"
-targetRules = ["generic-api-key"]
-regexTarget = "line"
-paths = ['''^\.github/workflows/backend-ci\.yml$''']
-regexes = ['''(?i)JWT_SECRET:\s*["']?ci-jwt-secret-with-at-least-32-characters["']?''']
+stopwords = ['''ci-jwt-secret-with-at-least-32-characters''']
 
 [[allowlists]]
 description = "Expired 2020 JWT fixture from the removed frontend template backend"

@@ -45,8 +45,8 @@ controller, DTO, service ve gateway kodudur.
 | OpenAPI JSON | `http://localhost:3000/api/docs-json` |
 | Socket.IO | `http://localhost:3000/chat` |
 | Java webhook | `http://localhost:8080` |
-| OpenAPI path / operasyon | 47 path / 61 operasyon |
-| OpenAPI component şeması | 57 |
+| OpenAPI path / operasyon | 56 path / 70 operasyon |
+| OpenAPI component şeması | 70 |
 | Client -> server socket olayı | 20 |
 | Kalıcı veritabanı | PostgreSQL 16 + Prisma |
 

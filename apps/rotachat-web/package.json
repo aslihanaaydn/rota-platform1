@@ -2,6 +2,7 @@
   "name": "rotachat-web",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "dependencies": {
     "@hookform/resolvers": "^3.3.2",
     "@testing-library/jest-dom": "^6.1.5",
