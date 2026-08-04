@@ -1,15 +1,16 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 3 Ağustos 2026
+Son güncelleme: 4 Ağustos 2026
 
 ## 1. Repo Bilgisi
 
 - GitHub: <https://github.com/Emoviro/rota-platform>
 - Görünürlük: Private
-- Yerel konum: `C:\Users\WİN11\Documents\RotaPlatform`
+- Emir laptop yerel konumu:
+  `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Handoff hazırlama dalı: `codex/emir-handoff`
+- Güncel çalışma dalı: `codex/emir-rotachat-scope`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -29,6 +30,19 @@ Rota Platform aynı repoda dört uygulamadan oluşur:
 RotaChat aktarımı mevcut endpoint sözleşmelerini, Prisma şemasını, migration
 geçmişini, Socket.IO mesajlaşmayı, bot API'lerini, WebRTC sesli aramayı ve demo
 verilerini bozmayacak şekilde yapılmıştır.
+
+RotaChat artık grup ağırlıklı Rota Platform kullanımına hazırdır: normal
+kullanıcılar grup açamaz; otomasyon gruplarının üyelik, rol ve yaşam döngüsü bot
+API'sine aittir. Kısa ömürlü token kullanan read-only iframe görünümü ve
+RotaTakip'in grup ayrıntısı/üye/mesaj/durum işlemlerinde kullanacağı bot
+endpointleri tamamlanmıştır.
+
+Global adminler bütün otomasyon gruplarına otomatik `manager` eklenir. Bu kural
+grup oluşturma ve bot senkronizasyonuna ek olarak yeni admin oluşturulduğunda ve
+API yeniden başladığında eski gruplara da uygulanır. Global adminler otomasyon
+grubundan çıkarılamaz, rolleri düşürülemez ve gruptan ayrılamaz. Bu grupların
+bildirimleri adminler için varsayılan sessizdir; `@username` etiketleri bildirim
+üretmeye devam eder ve kullanıcının manuel tercihi retry sırasında korunur.
 
 Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
 pushlanmıştır.
@@ -50,6 +64,14 @@ pushlanmıştır.
 - Docker Compose build context'leri ve servis bağlantıları yeni RotaChat
   dizinlerine geçirildi.
 - Compose servis adları `rotachat-api` ve `rotachat-web` oldu.
+- Compose uygulama adı `rotachat` olarak sabitlendi; Docker Desktop bütün
+  RotaChat servislerini tek grup altında gösteriyor.
+- Migration ve yerleşik kullanıcı bootstrap işleri aynı
+  `rotachat-tools:local` image'ını farklı komutlarla kullanıyor.
+- API, web ve Java webhook image'ları sırasıyla `rotachat-api:local`,
+  `rotachat-web:local` ve `rotachat-java-webhook:local` adlarıyla build ediliyor.
+- Varsayılan Compose ağı `rotachat_network` adıyla sabitlendi. Başka containerlar
+  bu ağa katılarak RotaChat API'ye `http://rotachat-api:3000` üzerinden erişebilir.
 - Nginx, Java webhook, Playwright ve geçici Cloudflare script yolları
   güncellendi.
 - Backend ve frontend CI iş akışları RotaChat adı ve yeni çalışma dizinleriyle
@@ -57,8 +79,10 @@ pushlanmıştır.
 - Teknik dokümanlardaki çalıştırılabilir eski `backend`/`frontend` yolları
   güncellendi.
 
-Mevcut PostgreSQL verisini korumak için Compose veritabanı adı, container adı ve
-volume adı değiştirilmedi.
+Mevcut PostgreSQL verisini korumak için veritabanı ve
+`chat-app-demo_postgres_data` volume adı değiştirilmedi. Volume Compose'a
+`external` olarak bağlanır; containerlar ise `rotachat` uygulama grubu altında
+yeniden oluşturulur.
 
 ### Marka ve uyumluluk
 
@@ -66,6 +90,9 @@ volume adı değiştirilmedi.
   RotaChat oldu.
 - API health çıktısı `rotachat-api`, Swagger başlığı `RotaChat API` olarak
   güncellendi.
+- Java webhook package kökü `com.rotaplatform.rotachat.webhook`, Maven artifact'ı
+  ve uygulama adı `rotachat-java-webhook`, dahili property namespace'i ise
+  `rotachat.*` olarak güncellendi.
 - Otomasyon botunun görünen adı `RotaChat Automation Bot` oldu. Mevcut bot
   kaydı bulunduğunda kimliği ve mesaj geçmişi korunarak adı güncellenir.
 - Mevcut demo kullanıcı e-postaları (`@ello.com`), otomasyon botu e-postası ve
@@ -105,6 +132,19 @@ npm install
 npm run dev:rotachat
 ```
 
+PostgreSQL, migration, bootstrap, RotaChat API/web ve Java webhook servislerini
+tek Docker uygulaması olarak açmak için gerçek secret'ları içeren ve Git'e
+eklenmeyen kök `.env` hazırlandıktan sonra:
+
+```powershell
+docker volume create chat-app-demo_postgres_data
+docker compose up -d --build
+docker compose down
+```
+
+`docker volume create` mevcut volume varsa veriyi değiştirmez. `docker compose
+down` external volume'u silmez; yine de veri komutlarında `-v` kullanılmamalıdır.
+
 Adresler:
 
 - RotaChat web: `http://127.0.0.1:5173`
@@ -127,26 +167,55 @@ RotaChat geçişinden sonra:
 - RotaChat API typecheck ve test typecheck: geçti
 - RotaChat API unit testleri: 13 suite, 60 test geçti
 - RotaChat API E2E testleri: 1 suite, 17 test geçti
-- RotaChat web testleri: 15 suite, 49 test geçti
+- RotaChat web testleri: 16 suite, 52 test geçti
+- Java webhook: 20 test geçti; canlı health servisi `rotachat-java-webhook`
 - Prisma generate ve schema validate: geçti
+- Veritabanı audit: 55 indeks ve 27 foreign key geçti
+- OpenAPI snapshot: canlı `RotaChat API v0.1.0` kaynağından 56 path, 70 operasyon
+  ve 70 şemayla yenilendi
+- Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
 - RotaTakip testleri: 1 test geçti
 - Docker Compose config doğrulaması: geçti
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
 
-Docker imaj build'i Docker Desktop motoru kapalı olduğu için çalıştırılamadı.
-Motor açıldıktan sonra şu komut yeniden denenmelidir:
+4 Ağustos laptop Docker geçişinde:
 
-```powershell
-docker compose --env-file .env.compose.example build rotachat-api rotachat-web
-```
+- Docker Engine `29.6.1` çalışır durumda doğrulandı ve yaklaşık `18.54 GB`
+  kullanılmayan build cache temizlendi.
+- RotaChat API, web, Java webhook ve ortak tools image'ları bu repodan başarıyla
+  build edildi; Java image build'i içinde 20 test geçti.
+- Geçiş öncesinde PostgreSQL custom-format yedeği alındı.
+- Eski `chat-app-demo` containerları volume silinmeden kapatıldı ve yeni
+  `rotachat` Compose uygulaması aynı volume üzerinde başlatıldı.
+- Migration ve bootstrap containerları `Exited (0)`; PostgreSQL, API, Java
+  webhook ve web servisleri healthy durumda doğrulandı.
+- Web yanıtı `200`, sayfa başlığı `RotaChat`, API health servisi `rotachat-api`
+  olarak doğrulandı.
+- Geçiş öncesi ve sonrası veri sayıları aynı kaldı: 7 kullanıcı, 18 sohbet,
+  67 mesaj ve 3 ek.
+- Tam `docker compose down` / `up -d` döngüsünden sonra volume ve veri kalıcılığı
+  yeniden doğrulandı.
+- Ayrı bir geçici container `rotachat_network` üzerinden RotaChat API health
+  endpoint'ine başarıyla ulaştı.
+- Cutover ve yeniden başlatma doğrulamasından sonra kullanılmayan eski
+  `chat-app-demo-*` ve `ello-java-webhook:0.1-test` image etiketleri kaldırıldı.
+  Docker'da RotaChat için yalnızca API, web, Java webhook ve ortak tools
+  image'ları tutuluyor.
 
-Kök npm audit sonucu `0 critical`, `16 high`, `7 moderate`, `9 low` olarak
-raporlandı. Bulguların çoğu eski Create React App/`react-scripts` build ve test
-zincirinden geliyor. `npm audit fix --force` geçersiz veya kırıcı bir
-`react-scripts` sürümüne yöneldiği için uygulanmadı; bu borç kontrollü frontend
-toolchain migration'ıyla ele alınmalıdır.
+RotaChat web toolchain'i Create React App/`react-scripts` yerine Vite 8 ve
+Vitest 4'e taşındı. Typecheck, 52 birim testi, production build, 38 Playwright
+E2E senaryosu ve nginx production Docker image build'i başarılıdır. Eski CRA
+bağımlılık zinciri kaldırıldı.
+
+Kök production npm audit sonucu `0 critical`, `2 high`, `0 moderate`, `0 low`dur.
+İki kayıt aynı React Router RSC-mode CSRF advisory'sinden gelir. RotaChat
+BrowserRouter kullanır ve RSC mode kullanmaz. Yayımlanmış güvenli bir 7.x kesişimi
+henüz yoktur: 7.12+ bu advisory'de, 7.17 ve öncesi ise ayrı open-redirect/XSS
+advisory'sinde yer alır. Bu nedenle `react-router-dom` 7.18.2'ye exact pinlidir;
+`npm audit fix --force` uygulanmamalı ve yamalı sürüm yayımlandığında pin
+güncellenmelidir.
 
 ## 7. Henüz Yapılmayanlar
 
@@ -156,28 +225,26 @@ toolchain migration'ıyla ele alınmalıdır.
 - Araç, konum, claim ve atama geçmişi
 - Audit/değişiklik geçmişi
 - RotaTakip API ile web arasındaki gerçek veri bağlantısı
-- İş emrinden RotaChat bot grubu oluşturma ve üyelik güncelleme
-- Kısa ömürlü iframe token ve read-only sohbet görünümü
+- RotaTakip iş emri akışının hazır RotaChat bot endpointlerine bağlanması
+- RotaTakip iş detayının hazır read-only RotaChat iframe görünümünü açması
 - Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
-- CRA/Sass bağımlılık zincirinin güncellenmesi
+- Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
+- Büyük frontend JS/CSS bundle'ının route-level code splitting ile küçültülmesi
 
 ## 8. Önerilen Sıradaki İş
 
-Bir sonraki geliştirme adımı merkezi veritabanı ve entegrasyon sınırıdır:
+Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut önceliği
+ellO -> RotaChat dönüşümünü tamamlamaktır; ardından diğer Rota Platform işleri
+ekip önceliğine göre ele alınır. Güncel sıra için
+[`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
+`Next Work` listesi izlenir.
 
-1. `apps/rotachat-api/prisma` şema ve migration zincirini inceleyip
-   `packages/database` sahipliğine veri kaybetmeden geçiş planı hazırlamak.
-2. RotaTakip için bölge, il, saha, iş kodu ve rol kapsamını eklemeli modellerle
-   tasarlamak.
-3. İş emri, katılımcı, personel durumu, araç ve audit tablolarını gelecekte çoklu
-   personele açılabilecek şekilde modellemek.
-4. İlk gerçek RotaTakip API'sini bölgesel bekleyen iş listesiyle web'e bağlamak.
-5. İş emri oluşturulunca RotaChat bot API'sinden grup açan idempotent entegrasyon
-   akışını eklemek.
-
-Bu aşamada mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration
-üretmemelidir.
+ellO -> RotaChat dönüşüm audit'i, grup odaklı ürün kuralları, bot yaşam döngüsü,
+read-only iframe ve superadmin senkronizasyonu tamamlandı. Sıradaki işlem bu
+çalışma dalını inceleyip `main`e almak; sonrasında RotaTakip bağlantısı veya
+merkezi veritabanı işi ayrı branchte yürütülmelidir. Mevcut veriler silinmemeli
+ve iki backend bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

@@ -56,12 +56,13 @@ interface ConversationPreferenceRecord {
   isBookmarked: boolean;
   isArchived: boolean;
   isDeleted: boolean;
+  isMuted: boolean;
 }
 
 type ConversationPreferenceUpdates = Partial<
   Pick<
     ConversationPreferenceRecord,
-    "isBookmarked" | "isArchived" | "isDeleted"
+    "isBookmarked" | "isArchived" | "isDeleted" | "isMuted"
   >
 >;
 
@@ -565,17 +566,78 @@ export class ConversationsService implements OnModuleInit {
     return this.findParticipants(conversationId, botUserId);
   }
 
+  async initializeExternalAdminNotificationDefaults(
+    conversationId: string,
+    botUserId: string,
+    adminIds: string[],
+  ) {
+    const conversation = this.findAutomationGroup(conversationId, botUserId);
+    const activeUserIds = new Set(
+      conversation.participants
+        .filter((participant) => !participant.leftAt)
+        .map((participant) => participant.userId),
+    );
+
+    await Promise.all(
+      adminIds
+        .filter((userId) => activeUserIds.has(userId))
+        .filter(
+          (userId) =>
+            !this.conversationPreferences.has(
+              this.conversationPreferenceKey(userId, conversationId),
+            ),
+        )
+        .map((userId) =>
+          this.setConversationPreference(conversationId, userId, {
+            isMuted: true,
+          }),
+        ),
+    );
+  }
+
+  async synchronizeExternalAdmins(botUserId: string, adminIds: string[]) {
+    const automationGroups = Array.from(this.conversations.values()).filter(
+      (conversation) =>
+        conversation.type === ConversationType.Group &&
+        conversation.isBotManaged &&
+        this.isParticipant(conversation, botUserId),
+    );
+
+    for (const conversation of automationGroups) {
+      await this.addExternalParticipants(
+        conversation.id,
+        botUserId,
+        adminIds,
+        adminIds,
+      );
+      await this.initializeExternalAdminNotificationDefaults(
+        conversation.id,
+        botUserId,
+        adminIds,
+      );
+    }
+
+    return { synchronizedGroups: automationGroups.length };
+  }
+
   async removeExternalParticipant(
     conversationId: string,
     botUserId: string,
     targetUserId: string,
   ) {
     this.findAutomationGroup(conversationId, botUserId);
+    const targetUser = await this.usersService.findById(targetUserId);
+    if (targetUser?.role === UserRole.Admin) {
+      throw new BadRequestException(
+        "Superadmins cannot be removed from automation groups",
+      );
+    }
     return this.removeParticipant(
       conversationId,
       botUserId,
       UserRole.Admin,
       targetUserId,
+      true,
     );
   }
 
@@ -618,6 +680,7 @@ export class ConversationsService implements OnModuleInit {
       botUserId,
       UserRole.Admin,
       dto,
+      true,
     );
   }
 
@@ -628,12 +691,22 @@ export class ConversationsService implements OnModuleInit {
     dto: UpdateParticipantRoleDto,
   ) {
     this.findAutomationGroup(conversationId, botUserId);
+    const targetUser = await this.usersService.findById(targetUserId);
+    if (
+      targetUser?.role === UserRole.Admin &&
+      dto.role !== ParticipantRole.Manager
+    ) {
+      throw new BadRequestException(
+        "Superadmins must remain managers in automation groups",
+      );
+    }
     return this.updateParticipantRole(
       conversationId,
       botUserId,
       UserRole.Admin,
       targetUserId,
       dto,
+      true,
     );
   }
 
@@ -642,6 +715,7 @@ export class ConversationsService implements OnModuleInit {
     currentUserId: string,
     currentUserRole: UserRole,
     dto: UpdateGroupConversationDto,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
@@ -649,6 +723,16 @@ export class ConversationsService implements OnModuleInit {
     );
     this.ensureGroupConversation(conversation);
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
+
+    if (
+      conversation.isBotManaged &&
+      dto.status !== undefined &&
+      !automationRequest
+    ) {
+      throw new ForbiddenException(
+        "Automation group status is managed by the bot API",
+      );
+    }
     const settingsChanged =
       dto.memberCanSendMessages !== undefined ||
       dto.membersCanLeave !== undefined ||
@@ -833,12 +917,20 @@ export class ConversationsService implements OnModuleInit {
     currentUserRole: UserRole,
     targetUserId: string,
     dto: UpdateParticipantRoleDto,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged && !automationRequest) {
+      throw new ForbiddenException(
+        "Automation group roles are managed by the bot API",
+      );
+    }
+
     this.ensureCanChangeGroupSettings(
       conversation,
       currentUserId,
@@ -1104,6 +1196,20 @@ export class ConversationsService implements OnModuleInit {
     const current = this.getConversationPreference(conversationId, userId);
     await this.setConversationPreference(conversationId, userId, {
       isArchived: !current.isArchived,
+      isDeleted: false,
+    });
+
+    return this.withConversationPreference(conversation, userId);
+  }
+
+  async toggleConversationMute(conversationId: string, userId: string) {
+    const conversation = this.findConversationRecordForUser(
+      conversationId,
+      userId,
+    );
+    const current = this.getConversationPreference(conversationId, userId);
+    await this.setConversationPreference(conversationId, userId, {
+      isMuted: !current.isMuted,
       isDeleted: false,
     });
 
@@ -1644,6 +1750,13 @@ export class ConversationsService implements OnModuleInit {
     );
     this.ensureGroupConversation(conversation);
 
+    const user = await this.usersService.findById(userId);
+    if (conversation.isBotManaged && user?.role === UserRole.Admin) {
+      throw new ForbiddenException(
+        "Superadmins cannot leave automation groups",
+      );
+    }
+
     const participant = conversation.participants.find(
       (item) => item.userId === userId && !item.leftAt,
     );
@@ -1660,7 +1773,6 @@ export class ConversationsService implements OnModuleInit {
       throw new ForbiddenException("Members cannot leave this group");
     }
 
-    const user = await this.usersService.findById(userId);
     const now = new Date();
     participant.leftAt = now;
     conversation.updatedAt = now;
@@ -1701,6 +1813,13 @@ export class ConversationsService implements OnModuleInit {
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged) {
+      throw new ForbiddenException(
+        "Automation group membership is managed by the bot API",
+      );
+    }
+
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
 
     const user = await this.usersService.findById(dto.userId);
@@ -1773,12 +1892,20 @@ export class ConversationsService implements OnModuleInit {
     currentUserId: string,
     currentUserRole: UserRole,
     targetUserId: string,
+    automationRequest = false,
   ) {
     const conversation = this.findConversationRecordForUser(
       conversationId,
       currentUserId,
     );
     this.ensureGroupConversation(conversation);
+
+    if (conversation.isBotManaged && !automationRequest) {
+      throw new ForbiddenException(
+        "Automation group membership is managed by the bot API",
+      );
+    }
+
     this.ensureCanManageGroup(conversation, currentUserId, currentUserRole);
 
     const participant = conversation.participants.find(
@@ -2671,6 +2798,7 @@ export class ConversationsService implements OnModuleInit {
         isBookmarked: false,
         isArchived: false,
         isDeleted: false,
+        isMuted: false,
       }
     );
   }
@@ -2685,6 +2813,7 @@ export class ConversationsService implements OnModuleInit {
       ...conversation,
       isBookmarked: preference.isBookmarked,
       isArchived: preference.isArchived,
+      isMuted: preference.isMuted,
     };
   }
 

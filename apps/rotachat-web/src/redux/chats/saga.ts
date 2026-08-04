@@ -9,7 +9,6 @@ import {
   getDirectMessages as getDirectMessagesApi,
   getChannels as getChannelsApi,
   addContacts as addContactsApi,
-  createChannel as createChannelApi,
   getChatUserDetails as getChatUserDetailsApi,
   getChatUserConversations as getChatUserConversationsApi,
   sendMessage,
@@ -82,19 +81,6 @@ function* addContacts({ payload: contacts }: any) {
     yield put(chatsApiResponseError(ChatsActionTypes.ADD_CONTACTS, error));
   }
 }
-function* createChannel({ payload: channelData }: any) {
-  try {
-    const response: Promise<any> = yield call(createChannelApi, channelData);
-    yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.CREATE_CHANNEL, response)
-    );
-    yield call(showSuccessNotification, response + "");
-  } catch (error: any) {
-    yield call(showErrorNotification, error);
-    yield put(chatsApiResponseError(ChatsActionTypes.CREATE_CHANNEL, error));
-  }
-}
-
 function* getChatUserDetails({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(getChatUserDetailsApi, id);
@@ -315,9 +301,6 @@ export function* watchGetChannels() {
 export function* watchAddContacts() {
   yield takeEvery(ChatsActionTypes.ADD_CONTACTS, addContacts);
 }
-export function* watchCreateChannel() {
-  yield takeEvery(ChatsActionTypes.CREATE_CHANNEL, createChannel);
-}
 export function* watchGetChatUserDetails() {
   yield takeEvery(ChatsActionTypes.GET_CHAT_USER_DETAILS, getChatUserDetails);
 }
@@ -382,7 +365,6 @@ function* chatsSaga() {
     fork(watchGetDirectMessages),
     fork(watchGetChannels),
     fork(watchAddContacts),
-    fork(watchCreateChannel),
     fork(watchGetChatUserDetails),
     fork(watchGetChatUserConversations),
     fork(watchOnSendMessage),

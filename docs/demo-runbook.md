@@ -1,4 +1,4 @@
-# ellO Presentation And Demo Runbook
+# RotaChat Presentation And Demo Runbook
 
 This runbook is for the v0.1 technical presentation and live demo. It avoids
 destructive resets and keeps recovery steps short enough to use during a
@@ -26,7 +26,7 @@ Open and keep these pages ready:
 
 - Application: `http://localhost:5173`
 - Swagger: `http://localhost:3000/api/docs`
-- Technical report: `output/pdf/ello-teknik-dokumani.pdf`
+- Technical report: `output/pdf/rotachat-teknik-dokumani.pdf`
 
 Use separate browser origins for two independent local sessions:
 
@@ -253,7 +253,7 @@ The frontend itself is `http://localhost:5173`.
 Stop a temporary public tunnel immediately:
 
 ```powershell
-docker stop ello-quick-tunnel
+docker stop rotachat-quick-tunnel
 ```
 
 The normal Docker stack may remain running for local testing. To stop it

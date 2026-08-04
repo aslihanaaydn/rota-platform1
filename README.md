@@ -76,6 +76,30 @@ PostgreSQL, RotaChat, Java webhook ve web uygulamasinin production benzeri
 ortami `docker-compose.yml` ile calisir. RotaTakip servisleri veri modeli
 netlestirildikten sonra ayni stack'e eklenecek.
 
+Kok `.env` dosyasini `.env.compose.example` uzerinden hazirlayip ornek secret
+degerlerini degistirdikten sonra butun RotaChat altyapisini tek Docker Desktop
+grubu olarak baslatmak icin:
+
+```powershell
+docker volume create chat-app-demo_postgres_data
+docker compose up -d --build
+```
+
+Docker Desktop'ta uygulama `rotachat` adiyla gorunur. Kapatmak icin:
+
+```powershell
+docker compose down
+```
+
+PostgreSQL verisi external `chat-app-demo_postgres_data` volume'unda tutulur ve
+`docker compose down` ile silinmez. Veri temizligi amaclanmiyorsa volume elle
+silinmemeli ve Compose komutlarinda `-v` kullanilmamalidir.
+
+Migration ve yerlesik kullanici bootstrap islemleri ayni `rotachat-tools`
+image'ini kullanir. Baska bir container RotaChat API'yi kullanacaksa
+`rotachat_network` agina katilip `http://rotachat-api:3000` adresine erisebilir;
+PostgreSQL veri volume'u baska bir database container'iyla paylasilmamalidir.
+
 ## Veritabani Kurali
 
 Iki backend ayni PostgreSQL veritabanini kullanacak, ancak migration ureten tek

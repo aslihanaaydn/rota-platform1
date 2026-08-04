@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import java.time.Instant;
 import java.util.Map;
@@ -20,7 +20,7 @@ public class HealthController {
     public Map<String, Object> health() {
         return Map.of(
                 "status", "ok",
-                "service", "ello-java-webhook",
+                "service", "rotachat-java-webhook",
                 "timestamp", Instant.now().toString());
     }
 
@@ -29,7 +29,7 @@ public class HealthController {
         boolean backendReady = nestChatClient.isBackendReady();
         ReadinessResponse response = new ReadinessResponse(
                 backendReady ? "ready" : "not_ready",
-                "ello-java-webhook",
+                "rotachat-java-webhook",
                 Map.of("chatBackend", new DependencyStatus(backendReady ? "up" : "down")),
                 Instant.now());
 

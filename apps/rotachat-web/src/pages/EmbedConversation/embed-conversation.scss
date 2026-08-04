@@ -1,0 +1,340 @@
+.embed-conversation {
+  --embed-green: #087a43;
+  --embed-green-soft: #e8f5ee;
+  --embed-ink: #1f2933;
+  --embed-muted: #66727f;
+  --embed-border: #dce3e8;
+  min-height: 100vh;
+  background: #f4f6f7;
+  color: var(--embed-ink);
+  display: flex;
+  flex-direction: column;
+  letter-spacing: 0;
+}
+
+.embed-conversation--centered {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+
+  h1 {
+    margin: 0;
+    font-size: 22px;
+  }
+
+  p {
+    max-width: 520px;
+    margin: 0;
+    color: var(--embed-muted);
+  }
+}
+
+.embed-conversation__error-icon {
+  color: #b42318;
+  font-size: 38px;
+}
+
+.embed-conversation__header {
+  min-height: 76px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--embed-border);
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.embed-conversation__identity,
+.embed-conversation__actions,
+.embed-conversation__meta,
+.embed-message__author {
+  display: flex;
+  align-items: center;
+}
+
+.embed-conversation__identity {
+  min-width: 0;
+  gap: 12px;
+}
+
+.embed-conversation__mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 8px;
+  background: var(--embed-green);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.embed-conversation__title {
+  min-width: 0;
+
+  h1 {
+    overflow: hidden;
+    margin: 0 0 5px;
+    font-size: 17px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.embed-conversation__meta {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--embed-muted);
+  font-size: 12px;
+}
+
+.embed-conversation__status {
+  color: var(--embed-green);
+  font-weight: 600;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    display: inline-block;
+  }
+
+  &.is-closed {
+    color: #b54708;
+  }
+
+  &.is-archived {
+    color: #667085;
+  }
+}
+
+.embed-conversation__actions {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.embed-conversation__readonly {
+  color: var(--embed-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.embed-conversation__refresh {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--embed-border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--embed-ink);
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+
+  &:hover {
+    border-color: var(--embed-green);
+    color: var(--embed-green);
+  }
+}
+
+.embed-conversation__description {
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--embed-border);
+  background: #ffffff;
+  color: var(--embed-muted);
+  font-size: 12px;
+}
+
+.embed-conversation__messages {
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding: 24px clamp(14px, 4vw, 38px) 36px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.embed-conversation__older {
+  align-self: center;
+  padding: 7px 11px;
+  border: 1px solid var(--embed-border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--embed-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.embed-conversation__empty {
+  margin: auto;
+  color: var(--embed-muted);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+
+  i {
+    font-size: 32px;
+  }
+}
+
+.embed-conversation__system {
+  align-self: center;
+  color: var(--embed-muted);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  text-align: center;
+
+  time {
+    font-size: 10px;
+  }
+}
+
+.embed-message {
+  width: min(82%, 680px);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+
+  &.is-own {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+
+    .embed-message__author {
+      justify-content: flex-end;
+    }
+
+    .embed-message__bubble {
+      border-color: #cce5d7;
+      background: var(--embed-green-soft);
+    }
+  }
+}
+
+.embed-message__avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  overflow: hidden;
+  border: 1px solid var(--embed-border);
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--embed-green);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.embed-message__body {
+  min-width: 0;
+}
+
+.embed-message__author {
+  min-height: 18px;
+  margin: 0 4px 3px;
+  gap: 7px;
+  color: var(--embed-muted);
+  font-size: 11px;
+
+  strong {
+    overflow-wrap: anywhere;
+    color: var(--embed-ink);
+    font-size: 12px;
+  }
+
+  span {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #e7eef3;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+}
+
+.embed-message__bubble {
+  padding: 9px 11px;
+  border: 1px solid var(--embed-border);
+  border-radius: 6px;
+  background: #ffffff;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  small {
+    margin-left: 8px;
+    color: var(--embed-muted);
+    font-size: 9px;
+  }
+}
+
+.embed-message__attachments {
+  margin: 8px 0 0;
+  padding: 7px 0 0;
+  border-top: 1px solid var(--embed-border);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+  }
+}
+
+.embed-conversation__notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid #fecdca;
+  border-radius: 6px;
+  background: #fff4f2;
+  color: #b42318;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .embed-conversation__header {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .embed-conversation__readonly {
+    display: none;
+  }
+
+  .embed-conversation__mark {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+
+  .embed-message {
+    width: 94%;
+  }
+}

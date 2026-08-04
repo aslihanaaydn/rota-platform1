@@ -1417,7 +1417,7 @@ const MessageTable = ({
               <td>{formatDate(message.createdAt, i18n.resolvedLanguage)}</td>
               <td>
                 <strong>
-                  {message.sender?.username || t("admin.elloSystem")}
+                  {message.sender?.username || t("admin.rotachatSystem")}
                 </strong>
                 <small>{message.sender?.email || t("admin.systemEvent")}</small>
               </td>
@@ -1550,7 +1550,7 @@ const AuditRow = ({ audit }: { audit: AdminMessageAccessAudit }) => {
       </td>
       <td>
         <strong>{conversation}</strong>
-        <small>{audit.message.sender?.username || t("admin.elloSystem")}</small>
+        <small>{audit.message.sender?.username || t("admin.rotachatSystem")}</small>
       </td>
       <td>
         <Badge color="secondary">{t(REASON_LABEL_KEYS[audit.reason])}</Badge>

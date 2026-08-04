@@ -33,6 +33,8 @@ import { BotService } from "./bot.service";
 import { AddBotGroupParticipantsDto } from "./dto/add-bot-group-participants.dto";
 import { CreateBotGroupDto } from "./dto/create-bot-group.dto";
 import { CreateBotMessageDto } from "./dto/create-bot-message.dto";
+import { CreateEmbedTokenDto } from "../embed/dto/create-embed-token.dto";
+import { EmbedService } from "../embed/embed.service";
 
 const createGroupExamples = {
   supportTicket: {
@@ -85,7 +87,10 @@ const updateGroupExamples = {
 })
 @ApiUnauthorizedResponse({ description: "Bot secret is missing or invalid" })
 export class BotController {
-  constructor(private readonly botService: BotService) {}
+  constructor(
+    private readonly botService: BotService,
+    private readonly embedService: EmbedService,
+  ) {}
 
   @Post("groups")
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -140,6 +145,30 @@ export class BotController {
     @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
   ) {
     return this.botService.findParticipants(conversationId);
+  }
+
+  @Post("groups/:conversationId/embed-tokens")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: "Issue a short-lived read-only iframe token" })
+  @ApiParam({ name: "conversationId", format: "uuid" })
+  @ApiBody({
+    type: CreateEmbedTokenDto,
+    examples: {
+      builtInUser: {
+        summary: "Create a five-minute token for a built-in user",
+        value: { userId: "4", ttlSeconds: 300 },
+      },
+    },
+  })
+  issueEmbedToken(
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Body() dto: CreateEmbedTokenDto,
+  ) {
+    return this.embedService.issueToken(
+      conversationId,
+      dto.userId,
+      dto.ttlSeconds,
+    );
   }
 
   @Post("groups/:conversationId/participants")

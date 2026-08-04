@@ -160,24 +160,10 @@ Sadece local/dev kullanım içindir. In-memory user, conversation ve message ver
 }
 ```
 
-`POST /api/conversations/groups`
-
-Bu endpoint admin kullanici ister.
-
-```json
-{
-  "name": "Staj Proje Ekibi",
-  "description": "Release koordinasyon grubu",
-  "participantIds": ["user-uuid-1", "user-uuid-2"],
-  "managerIds": ["user-uuid-1"],
-  "memberCanSendMessages": false,
-  "membersCanLeave": true
-}
-```
-
-Yeni gruplarda `memberCanSendMessages` varsayilan olarak `false` olur.
-Olusturan admin manuel grubun owner'idir; `managerIds` icindeki kullanicilar
-gruba otomatik olarak manager rolunde eklenir.
+RotaChat kullanicilari, admin ve superadmin dahil, manuel grup olusturamaz.
+Gruplarin tek olusturma yolu RotaTakip gibi guvenilir otomasyonlarin kullandigi
+`POST /api/bot/groups` endpoint'idir. Eski `POST /api/conversations/groups`
+route'u yayinlanmaz.
 
 `GET /api/conversations`
 
@@ -218,7 +204,7 @@ Konusma listesini `updatedAt` alanina gore yeniden eskiye sirali dondurur. Her i
 `GET /api/conversations/{conversationId}`
 
 Conversation listesi ve detay cevabi mevcut JWT kullanicisina ozel
-`isBookmarked` ve `isArchived` alanlarini icerir.
+`isBookmarked`, `isArchived` ve `isMuted` alanlarini icerir.
 
 `PATCH /api/conversations/{conversationId}/bookmark`
 
@@ -229,6 +215,12 @@ diger katilimcilarin listesine yansimaz ve PostgreSQL restartinda korunur.
 
 Mevcut kullanici icin archive durumunu degistirir. Arsivleme sohbeti veya diger
 katilimcilarin erisimini silmez.
+
+`PATCH /api/conversations/{conversationId}/mute`
+
+Mevcut kullanicinin sohbet bildirimlerini sessize alma tercihini degistirir.
+Sessiz sohbette kullanici adi `@username` biciminde etiketlenirse bildirim yine
+gosterilir. Tercih kullaniciya ozeldir ve PostgreSQL restartinda korunur.
 
 `DELETE /api/conversations/{conversationId}`
 
@@ -451,6 +443,12 @@ cikarilan kullaniciya `conversation:left` eventini ve bir sistem mesajini yayinl
 Owner veya global admin bir uyeyi manager yapabilir ya da member rolune
 dondurebilir.
 
+Bu JWT endpointleri yalnizca normal gruplarda uye ve rol yonetimi yapar.
+`isBotManaged=true` olan gruplarda uye ekleme/cikarma ve rol degisikligi `403`
+doner; bu islemler yalnizca `/api/bot/groups/{conversationId}/participants`
+endpointleri uzerinden RotaTakip otomasyonu tarafindan yapilir. Otomasyon
+grubunun global `status` alani da JWT ile degistirilemez.
+
 ```json
 {
   "role": "manager"
@@ -589,10 +587,19 @@ Alanlar:
 - Tekrarlanan istekteki farkli grup alanlari mevcut gruba uygulanmaz. Mevcut
   otomasyon grubunu degistirmek icin ilgili `PATCH /api/bot/groups/{id}`
   endpoint'i kullanilir.
-- `initialBotMessage`: Grup acildiktan sonra `ellO Automation Bot` adina gonderilir.
+- `initialBotMessage`: Grup acildiktan sonra `RotaChat Automation Bot` adina gonderilir.
 - Eski Java payloadlari icin `initialSystemMessage` alani da desteklenir.
 - Bot servis hesabi gruba otomatik eklenir. Parolasi disariya acilmaz ve normal
   kullanici oturumu icin kullanilmaz.
+- Tum global adminler payload'da yer almasalar bile otomatik olarak aktif
+  `manager` katilimci yapilir. Otomasyon gruplari bu adminler icin varsayilan
+  olarak sessizdir; admin arayuzden bildirimleri actiginda sonraki idempotent
+  bot istegi bu tercihi ezmez.
+- Yeni bir global admin olusturuldugunda mevcut otomasyon gruplari aninda
+  tamamlanir. API acilisinda da kalici gruplar taranarak servis kapaliyken
+  eklenmis adminler geriye donuk olarak `manager` yapilir.
+- Global admin otomasyon grubundan cikarilamaz, `member` rolune dusurulemez ve
+  kendi istegiyle gruptan ayrilamaz.
 
 Beklenen basarili response:
 
@@ -639,7 +646,8 @@ Aktif grup uyelerini okumak ve cikarmak icin:
 - `DELETE /api/bot/groups/{conversationId}/participants/{userId}`
 
 `userId` normal kullanicilar icin UUID, built-in demo kullanicilari icin `1`
-ile `6` arasindaki kisa ID olabilir. Otomasyon botu gruptan cikarilamaz.
+ile `6` arasindaki kisa ID olabilir. Otomasyon botu ve global adminler gruptan
+cikarilamaz; global adminlerin manager rolu kaldirilamaz.
 
 ### Bot adina mesaj gonderme
 
@@ -676,8 +684,65 @@ duzenleyebilir/silebilir. Degisiklikler acik istemcilere realtime yansir.
 durumunu degistirir. `PATCH /api/bot/groups/{conversationId}/participants/{userId}/role`
 ise bir kullaniciyi manager/member yapar.
 
+Otomasyon grubunun uye listesi, participant rolleri ve global yasam dongusu
+(`active`, `closed`, `archived`) bot API'sine aittir. Normal kullanici JWT'siyle
+ayni alanlari degistirme girisimleri, kullanici grup yoneticisi veya global admin
+olsa bile `403 Forbidden` doner. Kullanicinin kendi sohbet listesindeki arsivleme
+tercihi bu global durumdan ayridir.
+
 Tum endpointlerin sirali PowerShell ornekleri `docs/bot-api-examples.md`
 dosyasindadir.
+
+### RotaTakip iframe erisimi
+
+`POST /api/bot/groups/{conversationId}/embed-tokens`
+
+```json
+{
+  "userId": "4",
+  "ttlSeconds": 300
+}
+```
+
+Endpoint `x-bot-secret` ister ve yalnizca otomasyon grubunun aktif
+katilimcilari icin token uretir. `ttlSeconds` 60-900 araligindadir.
+
+```json
+{
+  "token": "<signed-token>",
+  "tokenType": "Embed",
+  "conversationId": "conversation-uuid",
+  "userId": "user-uuid",
+  "issuedAt": "2026-08-04T20:00:00.000Z",
+  "expiresAt": "2026-08-04T20:05:00.000Z"
+}
+```
+
+Frontend iframe adresi:
+
+```text
+https://<rotachat-web>/embed/conversations/{conversationId}#token=<token>
+```
+
+Iframe ekrani tokeni su salt okunur API isteginde kullanir:
+
+```http
+GET /api/embed/conversations/{conversationId}?limit=100
+Authorization: Embed <token>
+```
+
+Response grup detayini, mesaj sayfasini, katilimcilarin sinirli gorunum
+bilgilerini ve `readOnly: true` alanini dondurur. Token tek kullanici ve tek
+conversation icin gecerlidir. Kullanici gruptan cikarildiginda veya hesabi
+askiya alindiginda token suresi dolmamis olsa da erisim kesilir. Iframe tokeni
+URL query yerine fragmentte tasinir; boylece ilk sayfa istegine ve web sunucusu
+loglarina girmez.
+
+Production web sunucusunda iframe kaynaklari CSP ile sinirlanmalidir. Ornek:
+
+```http
+Content-Security-Policy: frame-ancestors 'self' https://rotatakip.example.com
+```
 
 Postman koleksiyonu calistirildiginda uygulamada su ornekler olusur:
 

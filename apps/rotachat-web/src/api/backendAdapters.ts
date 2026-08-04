@@ -100,6 +100,7 @@ export const mapConversationToListItem = (
       status: conversation.status || "active",
       isBookmarked: Boolean(conversation.isBookmarked),
       isArchived: Boolean(conversation.isArchived),
+      isMuted: Boolean(conversation.isMuted),
       meta: {
         unRead: conversation.unreadCount || 0,
       },
@@ -120,6 +121,7 @@ export const mapConversationToListItem = (
     participantId: otherParticipant?.userId,
     isBookmarked: Boolean(conversation.isBookmarked),
     isArchived: Boolean(conversation.isArchived),
+    isMuted: Boolean(conversation.isMuted),
     meta: {
       unRead: conversation.unreadCount || 0,
       status: STATUS_TYPES.OFFLINE,
@@ -180,6 +182,7 @@ export const mapConversationDetails = (
     parentConversationId: conversation?.parentConversationId || null,
     isBookmarked: Boolean(conversation?.isBookmarked),
     isArchived: Boolean(conversation?.isArchived),
+    isMuted: Boolean(conversation?.isMuted),
   };
 };
 

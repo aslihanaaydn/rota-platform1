@@ -1,6 +1,6 @@
 # Emir Laptop Handoff
 
-Son güncelleme: 3 Ağustos 2026
+Son güncelleme: 4 Ağustos 2026
 
 Bu belge desktop'tan laptop'a geçerken Rota Platform çalışmasını kaldığı yerden
 devam ettirmek içindir. Önce bu dosya, ardından
@@ -15,7 +15,8 @@ devdocs/emir/HANDOFF.md, devdocs/PRODUCT_DECISIONS.md ve
 devdocs/CURRENT_STATUS.md dosyalarını oku.
 Git, Node/npm ve Docker durumunu doğrula; .env değerlerini gösterme.
 Mevcut PostgreSQL verisini silme ve ello:* uyumluluk anahtarlarını topluca
-yeniden adlandırma. Next Work bölümünden devam et.
+yeniden adlandırma. Emir Çalışma Kapsamı bölümünü esas al ve Next Work
+bölümünden devam et.
 ```
 
 ## 1. Repo ve Git Durumu
@@ -23,7 +24,8 @@ yeniden adlandırma. Next Work bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat geçiş commit'i: `e4a2908`
-- RotaChat geçiş dalı: `codex/rotachat-migration`
+- Güncel çalışma dalı: `codex/emir-rotachat-scope`
+- Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
   GitHub repo ayarlarından kontrol edilmelidir.
@@ -42,7 +44,39 @@ Yeni çalışma için doğrudan `main` üzerinde değişiklik yapılmamalıdır:
 git switch -c codex/<kisa-is-adi>
 ```
 
-## 2. Tamamlanan İşler
+## 2. Emir Çalışma Kapsamı
+
+Bu handoff kapsamındaki sorumluluk, ellO v0.1 sohbet uygulamasını Rota Platform
+içinde **RotaChat** olarak çalışır, doğrulanmış ve sürdürülebilir hale getirmekle
+sınırlıdır.
+
+Kapsama dahil işler:
+
+- Kullanıcıya görünen ellO marka ve ürün metinlerini RotaChat olarak güncellemek.
+- Sohbet API ve web uygulamasının `apps/rotachat-api` ve `apps/rotachat-web`
+  dizinlerinde doğru çalışmasını sağlamak.
+- Paket, workspace, Docker Compose, Nginx, CI, Playwright, Java webhook ve
+  çalıştırma scriptlerindeki taşıma kaynaklı yol/ad sorunlarını düzeltmek.
+- Mevcut endpoint, Socket.IO, WebRTC, bot API, Prisma şeması, migration geçmişi
+  ve demo verileri bozulmadan dönüşümü doğrulamak.
+- Build, test, typecheck, Prisma ve Docker kontrollerini çalıştırmak; dönüşümden
+  kalan bilinçli uyumluluk borçlarını belgelemek.
+
+Dönüşüm tamamlanana kadar öncelikli olmayan işler:
+
+- RotaTakip için yeni özellik, ekran veya gerçek API geliştirmek.
+- Merkezi Prisma sahipliğini `packages/database` içine taşımak.
+- Bölge, il, saha, rol, iş emri, araç, claim, yeniden onay veya audit modellerini
+  tasarlamak ve migration üretmek.
+- RotaTakip ile RotaChat arasında yeni iş emri/bot/iframe entegrasyonu geliştirmek.
+
+Bu işler ellO -> RotaChat dönüşümü tamamlandıktan ve ekip öncelikleri yeniden
+belirlendikten sonra ayrı görevlerle ele alınmalıdır. `@ello.com`, `ello:*` ve
+`ello://contact` gibi korunan
+uyumluluk değerleri kullanıcıya görünen marka hatası sayılmaz; kontrollü veri
+migration kararı olmadan topluca yeniden adlandırılmaz.
+
+## 3. Tamamlanan İşler
 
 - ellO v0.1'in çalışan sohbet altyapısı yeni Rota Platform reposuna aktarıldı.
 - RotaTakip için ayrı NestJS API ve React/Vite web temeli oluşturuldu.
@@ -56,8 +90,30 @@ git switch -c codex/<kisa-is-adi>
   kullanıcı kimlikleri, bot API'leri, Socket.IO ve WebRTC davranışı korundu.
 - RotaChat geçişi test edildi, commitlendi, remote'a pushlandı ve `main`e
   fast-forward merge edildi.
+- Docker Compose uygulaması `rotachat` adı altında tek grupta toplandı.
+- Migration ve yerleşik kullanıcı bootstrap servisleri aynı
+  `rotachat-tools:local` image'ını kullanacak şekilde birleştirildi.
+- `chat-app-demo_postgres_data` external volume olarak bağlandı; mevcut veriler
+  korunarak eski ellO containerlarından yeni RotaChat containerlarına geçildi.
+- `rotachat_network` sabit ağı eklendi ve başka bir containerın RotaChat API'ye
+  bu ağ üzerinden erişebildiği doğrulandı.
+- Java webhook package, Maven artifact, container kullanıcısı ve property
+  namespace'i RotaChat teknik kimliğine geçirildi.
+- Aktif API/Java dokümanı, OpenAPI snapshot ve veri modeli raporu güncel RotaChat
+  kaynaklarından yeniden üretildi.
+- Normal kullanıcı ve superadminlerin manuel grup oluşturması kapatıldı; bütün
+  iş grupları yalnızca RotaTakip/bot API üzerinden açılır.
+- Bot gruplarının üyelik, rol, mesaj ve `active`/`closed`/`archived` yaşam
+  döngüsü bot API'sine bağlandı ve JWT ile müdahale engellendi.
+- RotaTakip için kısa ömürlü embed token ve read-only grup sohbeti iframe'i
+  eklendi.
+- Global adminler yeni ve eski bütün bot gruplarına otomatik `manager` eklenir;
+  yeni admin oluşturma ve API açılış backfill akışları bu kuralı tamamlar.
+- Global adminler bot grubundan çıkarılamaz, rolleri düşürülemez veya gruptan
+  ayrılamaz. Bildirimleri varsayılan sessizdir; etiketler bildirim üretir ve
+  manuel bildirim tercihi otomasyon retry'larında korunur.
 
-## 3. Güncel Uygulama Yapısı
+## 4. Güncel Uygulama Yapısı
 
 ```text
 apps/
@@ -74,7 +130,7 @@ packages/
 RotaTakip henüz mock verilerle çalışan foundation aşamasındadır. RotaChat ise
 ellO'nun çalışan özelliklerini koruyan mevcut sohbet uygulamasıdır.
 
-## 4. Laptop Kurulumu ve Çalıştırma
+## 5. Laptop Kurulumu ve Çalıştırma
 
 Gereken temel sürümler:
 
@@ -108,19 +164,46 @@ Ortam dosyaları repoya commitlenmemelidir. `.env.example` ve
 `.env.compose.example` kaynak alınmalı, gerçek secret değerleri terminal veya
 Codex çıktısında gösterilmemelidir.
 
-## 5. Son Doğrulama
+Production benzeri bütün RotaChat altyapısını tek Docker grubu olarak açıp
+kapatmak için:
+
+```powershell
+docker volume create chat-app-demo_postgres_data
+docker compose up -d --build
+docker compose down
+```
+
+İlk komut mevcut volume varsa içeriğini değiştirmez. Volume external olduğu için
+`docker compose down` ile silinmez; veri işlemlerinde yine de `-v`
+kullanılmamalıdır.
+
+## 6. Son Doğrulama
 
 RotaChat geçişinde geçen kontroller:
 
 - API unit: 13 suite, 60 test
 - API E2E: 1 suite, 17 test
-- Web: 15 suite, 49 test
+- Web: 16 suite, 52 test
 - API/web production build
 - API ve test typecheck
 - Prisma generate ve schema validate
 - RotaTakip build ve test
 - Docker Compose config doğrulaması
 - Canlı RotaChat health ve Türkçe giriş ekranı
+
+4 Ağustos laptop ortamında Docker Engine `29.6.1` çalışır durumda doğrulandı ve
+yaklaşık `18.54 GB` kullanılmayan build cache temizlendi. RotaChat image'ları bu
+repodan build edildi, Java build'i içindeki 20 test geçti ve eski ellO
+containerlarından yeni `rotachat` Compose grubuna geçiş tamamlandı. API health,
+web `200`/`RotaChat` başlığı, bütün uzun ömürlü servislerin health durumu,
+ortak tools image'ı, dış container ağ erişimi ve tam down/up sonrası veri
+kalıcılığı doğrulandı. Veri sayıları geçişten önce ve sonra 7 kullanıcı,
+18 sohbet, 67 mesaj ve 3 ek olarak aynı kaldı.
+Doğrulama sonrasında kullanılmayan eski `chat-app-demo-*` ve
+`ello-java-webhook:0.1-test` image etiketleri kaldırıldı.
+
+Geçiş öncesi geri dönüş yedeği:
+`C:\Users\emovi\OneDrive\Masaüstü\rotachat-pre-cutover-20260804-145448.dump`
 
 Laptopta hızlı doğrulama:
 
@@ -138,43 +221,39 @@ Docker motoru çalışıyorsa daha önce desktopta tamamlanamayan imaj kontrolü
 docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 ```
 
-## 6. Korunacak Uyumluluk Kararları
+## 7. Korunacak Uyumluluk Kararları
 
 - Mevcut PostgreSQL verileri silinmemelidir.
-- Compose içindeki mevcut database, container ve volume adları veri sürekliliği
-  için şimdilik değiştirilmemelidir.
+- Compose içindeki mevcut database ve `chat-app-demo_postgres_data` volume adı
+  veri sürekliliği için şimdilik değiştirilmemelidir. Container adları RotaChat
+  grubuna geçirilmiştir.
 - Demo kullanıcıların `@ello.com` e-postaları ve otomasyon botu e-postası
   şimdilik korunmalıdır.
 - Tarayıcıdaki `ello:*` event/localStorage anahtarları ve `ello://contact`
   protokolü kontrollü migration olmadan değiştirilmemelidir.
 - RotaTakip ve RotaChat backend'leri ayrı Prisma migration zincirleri
   üretmemelidir.
-- `npm audit fix --force` çalıştırılmamalıdır; eski CRA zincirini kırıcı sürüme
-  yöneltiyor.
+- `npm audit fix --force` çalıştırılmamalıdır; React Router'ı ayrı bir
+  open-redirect/XSS advisory'sinden etkilenen 7.11.0 sürümüne düşürür.
 
-## 7. Bilinen Teknik Borçlar
+## 8. Bilinen Teknik Borçlar
 
-- Mevcut npm audit: `0 critical`, `16 high`, `7 moderate`, `9 low`.
-- Bulguların çoğu RotaChat'in eski Create React App/`react-scripts` zincirinden
-  geliyor.
-- Sass ve React Router geliştirme uyarıları var; build veya testleri bozmuyor.
-- Docker imaj build'i desktopta Docker motoru kapalı olduğu için doğrulanamadı.
-- `java-webhook` içindeki bazı Java package adları hâlâ ellO kökenlidir.
+- RotaChat web Create React App'ten Vite 8/Vitest 4'e taşındı; typecheck, 52 unit
+  test, production build, 38 Playwright E2E ve nginx Docker image build'i geçti.
+- Production npm audit: `0 critical`, `2 high`, `0 moderate`, `0 low`. İki kayıt
+  RotaChat'in kullanmadığı React Router RSC mode için aynı CSRF advisory'sidir.
+  `react-router-dom` 7.18.2 exact pinlidir; yamalı sürüm yayımlandığında
+  güncellenmelidir. 7.11.0'a dönülmemelidir çünkü ayrı open-redirect/XSS
+  advisory'sinden etkilenir.
+- Eski Bootstrap Sass `@import`/fonksiyon uyarıları, Reactstrap tooltip prop
+  uyarıları ve büyük bundle uyarısı var; build veya testleri bozmuyor.
+- Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
+  `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
-## 8. Next Work
+## 9. Next Work
 
-Sıradaki iş merkezi veritabanı sahipliğini güvenli biçimde hazırlamaktır:
-
-1. `apps/rotachat-api/prisma/schema.prisma` ve bütün migration zincirini incele.
-2. Mevcut tabloları, enum'ları, ilişkileri ve olası RotaTakip isim çakışmalarını
-   raporla.
-3. `packages/database` paketinin iki API tarafından nasıl tüketileceğini tasarla.
-4. Bölge, il, saha, iş kodu ve rol kapsamı için eklemeli model taslağı hazırla.
-5. İş emri, katılımcı, personel durumu, araç ve audit modellerini ürün kararlarıyla
-   eşleştir.
-6. Gerçek migration üretmeden önce model ve migration sahipliği planını gözden
-   geçir.
-
-İlk adım analiz ve tasarımdır. Mevcut migration dosyaları taşınmadan, schema
-formatlanmadan veya veritabanına migration uygulanmadan önce plan açıkça
-doğrulanmalıdır.
+ellO -> RotaChat dönüşüm audit'i, Vite/Vitest migration'ı, bot kontrollü grup
+yaşam döngüsü, read-only iframe ve superadmin backfill tamamlandı. Çalışma
+`codex/emir-rotachat-scope` dalında doğrulandı; dal incelenip `main`e alınmalıdır.
+Sonraki ürün işi RotaTakip'in hazır bot/embed sözleşmelerine bağlanması veya
+merkezi Prisma sahipliği arasından seçilip ayrı bir branchte yürütülmelidir.

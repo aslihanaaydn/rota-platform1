@@ -398,27 +398,27 @@
           var(--sidebar);
       }
 
-      .ello-logo {
+      .rotachat-logo {
         display: block;
         width: 30px;
         height: 30px;
       }
 
-      .ello-logo-ring {
+      .rotachat-logo-ring {
         fill: none;
         stroke: var(--accent);
         stroke-width: 4.4;
       }
 
-      .ello-logo-cut {
+      .rotachat-logo-cut {
         fill: #050b16;
       }
 
-      body[data-theme="light"] .ello-logo-cut {
+      body[data-theme="light"] .rotachat-logo-cut {
         fill: var(--sidebar);
       }
 
-      .ello-logo-glint {
+      .rotachat-logo-glint {
         fill: #f8fafc;
         opacity: 0.85;
       }
@@ -669,12 +669,12 @@
     <header>
       <div class="brand">
         <div class="brand-mark" aria-label="RotaChat logo">
-          <svg class="ello-logo" viewBox="0 0 40 40" role="img" aria-hidden="true">
-            <circle class="ello-logo-ring" cx="20" cy="20" r="12" />
-            <rect class="ello-logo-cut" x="14.5" y="12" width="4.6" height="16" rx="2.3" />
-            <rect class="ello-logo-cut" x="20.9" y="12" width="4.6" height="16" rx="2.3" />
-            <rect class="ello-logo-cut" x="16.5" y="17.8" width="7" height="4.4" rx="2.2" />
-            <circle class="ello-logo-glint" cx="25.7" cy="14.5" r="1.6" />
+          <svg class="rotachat-logo" viewBox="0 0 40 40" role="img" aria-hidden="true">
+            <circle class="rotachat-logo-ring" cx="20" cy="20" r="12" />
+            <rect class="rotachat-logo-cut" x="14.5" y="12" width="4.6" height="16" rx="2.3" />
+            <rect class="rotachat-logo-cut" x="20.9" y="12" width="4.6" height="16" rx="2.3" />
+            <rect class="rotachat-logo-cut" x="16.5" y="17.8" width="7" height="4.4" rx="2.2" />
+            <circle class="rotachat-logo-glint" cx="25.7" cy="14.5" r="1.6" />
           </svg>
         </div>
         <div class="brand-copy">
@@ -830,7 +830,6 @@
             <div id="groupUsers" class="list">
               <div class="empty" data-i18n="loadUsersFirst">Once kullanicilari listele.</div>
             </div>
-            <button id="createGroupBtn" data-i18n="createGroup">Group kur</button>
           </div>
 
           <div class="stack">
@@ -1421,26 +1420,6 @@
         log(t("directReady"), conversation);
       }
 
-      async function createGroup() {
-        const participantIds = Array.from(
-          $("groupUsers").querySelectorAll("input[type='checkbox']:checked"),
-        ).map((input) => input.value);
-
-        if (!participantIds.length) {
-          throw new Error(t("groupUserRequired"));
-        }
-
-        const conversation = await api("/conversations/groups", {
-          method: "POST",
-          body: {
-            name: $("groupName").value.trim(),
-            participantIds,
-          },
-        });
-        selectConversation(conversation);
-        log(t("groupReady"), conversation);
-      }
-
       function selectConversation(conversation) {
         state.selectedConversation = conversation;
         const exists = state.conversations.some(
@@ -1696,7 +1675,6 @@
       });
       bind("loadUsersBtn", loadUsers);
       bind("createDirectBtn", createDirect);
-      bind("createGroupBtn", createGroup);
       bind("loadConversationsBtn", loadConversations);
       bind("refreshMessagesBtn", loadMessages);
       bind("sendRestBtn", sendRestMessage);

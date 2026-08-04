@@ -89,7 +89,7 @@ const fallbackIceServers: RTCIceServer[] = [
 ];
 
 const getIceServers = () => {
-  const configured = process.env.REACT_APP_WEBRTC_ICE_SERVERS;
+  const configured = import.meta.env.VITE_WEBRTC_ICE_SERVERS;
   if (!configured) {
     return fallbackIceServers;
   }

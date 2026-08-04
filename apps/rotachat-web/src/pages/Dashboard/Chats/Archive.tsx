@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 // component
 import ChatUser from "./ChatUser";
@@ -14,10 +15,12 @@ const Archive = ({
   selectedChat,
   onSelectChat,
 }: ArchiveProps) => {
+  const { t } = useTranslation();
+
   return (
     <>
       <h5 className="mb-3 px-4 mt-4 font-size-11 text-muted text-uppercase">
-        Archived
+        {t("chat.archived")}
       </h5>
 
       <div className="chat-message-list">

@@ -12,13 +12,13 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn --batch-mode --no-transfer-progress package
 
 FROM eclipse-temurin:17-jre-alpine AS runtime
-RUN addgroup -S ello && adduser -S -G ello ello
+RUN addgroup -S rotachat && adduser -S -G rotachat rotachat
 
 WORKDIR /app
-COPY --from=build --chown=ello:ello \
-    /workspace/target/ello-java-webhook-*.jar /app/app.jar
+COPY --from=build --chown=rotachat:rotachat \
+    /workspace/target/rotachat-java-webhook-*.jar /app/app.jar
 
-USER ello
+USER rotachat
 EXPOSE 8080
 
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

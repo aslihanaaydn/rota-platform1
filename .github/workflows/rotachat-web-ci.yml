@@ -50,6 +50,11 @@ jobs:
       - name: Build RotaChat web
         run: npm run build
 
+      - name: Build RotaChat API for browser tests
+        run: |
+          npm run prisma:generate --prefix ../rotachat-api
+          npm run build --prefix ../rotachat-api
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 

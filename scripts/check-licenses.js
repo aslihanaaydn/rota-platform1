@@ -8,9 +8,7 @@ const permissiveAlternative = /MIT|Apache|BSD|ISC|MPL/i;
 const findings = [];
 let checked = 0;
 
-const legacyLicenses = new Map([
-  ["pause@0.0.1", "MIT"],
-]);
+const legacyLicenses = new Map([["pause@0.0.1", "MIT"]]);
 
 function normalizeLicense(value) {
   if (typeof value === "string") {
@@ -24,27 +22,31 @@ function normalizeLicense(value) {
   return value?.type;
 }
 
-function readPackageLicense(workspace, packagePath, lockEntry) {
+function readPackageLicense(workspace, packagePath, packageName, lockEntry) {
   const lockLicense = normalizeLicense(lockEntry.license);
   if (lockLicense) {
     return lockLicense;
   }
 
-  try {
-    const manifest = JSON.parse(
-      fs.readFileSync(
-        path.join(workspace, packagePath, "package.json"),
-        "utf8",
-      ),
-    );
-    return (
-      normalizeLicense(manifest.license) ||
-      normalizeLicense(manifest.licenses) ||
-      legacyLicenses.get(`${manifest.name}@${manifest.version}`)
-    );
-  } catch {
-    return undefined;
+  const manifestPaths = new Set([
+    path.join(workspace, packagePath, "package.json"),
+    path.join(packagePath, "package.json"),
+  ]);
+  for (const manifestPath of manifestPaths) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      const manifestLicense =
+        normalizeLicense(manifest.license) ||
+        normalizeLicense(manifest.licenses);
+      if (manifestLicense) {
+        return manifestLicense;
+      }
+    } catch {
+      // npm may hoist this package to another workspace level.
+    }
   }
+
+  return legacyLicenses.get(`${packageName}@${lockEntry.version}`);
 }
 
 for (const workspace of workspaces) {
@@ -57,8 +59,13 @@ for (const workspace of workspaces) {
     }
 
     checked += 1;
-    const license = readPackageLicense(workspace, packagePath, entry);
     const packageName = packagePath.replace(/^.*node_modules\//, "");
+    const license = readPackageLicense(
+      workspace,
+      packagePath,
+      packageName,
+      entry,
+    );
 
     if (!license) {
       findings.push(`${workspace}: ${packageName} has no license metadata`);

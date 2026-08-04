@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 public class ChatBackendException extends RuntimeException {
 

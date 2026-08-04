@@ -115,17 +115,6 @@ const addContacts = async (contacts: Array<string | number>) => {
 const createDirectConversation = (participantId: string | number) =>
   api.create("/conversations/direct", { participantId });
 
-const createChannel = (data: any) => {
-  return api.create("/conversations/groups", {
-    name: data.name,
-    participantIds: data.members || data.participantIds || [],
-    managerIds: data.managerIds || [],
-    description: data.description,
-    memberCanSendMessages: data.memberCanSendMessages ?? false,
-    membersCanLeave: data.membersCanLeave ?? true,
-  });
-};
-
 const getConversationParticipants = async (conversationId: string | number) => {
   const participants: any = await api.get(
     `/conversations/${conversationId}/participants`,
@@ -172,6 +161,12 @@ const transferConversationOwner = (
 
 const leaveConversation = (conversationId: string | number) =>
   api.create(`/conversations/${conversationId}/leave`);
+
+const getConversationNotificationState = (conversationId: string | number) =>
+  api.get(`/conversations/${conversationId}`);
+
+const toggleConversationMute = (conversationId: string | number) =>
+  api.patch(`/conversations/${conversationId}/mute`);
 
 const getChatUserDetails = async (id: string | number) => {
   const [users, conversation] = await Promise.all([
@@ -386,7 +381,6 @@ export {
   getChannels,
   addContacts,
   createDirectConversation,
-  createChannel,
   getConversationParticipants,
   addConversationParticipant,
   removeConversationParticipant,
@@ -395,6 +389,8 @@ export {
   getManagementConversation,
   transferConversationOwner,
   leaveConversation,
+  getConversationNotificationState,
+  toggleConversationMute,
   getChatUserDetails,
   getChatUserConversations,
   searchConversationMessages,

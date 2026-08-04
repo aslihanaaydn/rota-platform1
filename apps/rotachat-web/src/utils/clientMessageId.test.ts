@@ -1,11 +1,12 @@
 import { createClientMessageId } from "./clientMessageId";
+import { vi } from "vitest";
 
 describe("createClientMessageId", () => {
   it("uses randomUUID when it is available", () => {
-    const randomUUID = jest.fn(() => "00000000-0000-4000-8000-000000000001");
+    const randomUUID = vi.fn(() => "00000000-0000-4000-8000-000000000001");
     const cryptoProvider = {
       randomUUID,
-      getRandomValues: jest.fn(),
+      getRandomValues: vi.fn(),
     } as unknown as Crypto;
 
     expect(createClientMessageId(cryptoProvider)).toBe(

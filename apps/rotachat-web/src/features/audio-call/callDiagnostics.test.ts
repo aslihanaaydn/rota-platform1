@@ -7,6 +7,7 @@ import {
   AudioTrackDiagnostics,
   RemoteAudioPlaybackState,
 } from "./types";
+import { vi } from "vitest";
 
 const activeTrack: AudioTrackDiagnostics = {
   available: true,
@@ -134,7 +135,7 @@ describe("audio call diagnostics", () => {
       connectionState: "connected",
       iceConnectionState: "connected",
       signalingState: "stable",
-      getStats: jest.fn().mockResolvedValue(reports),
+      getStats: vi.fn().mockResolvedValue(reports),
     } as unknown as RTCPeerConnection;
     const stream = {
       getAudioTracks: () => [

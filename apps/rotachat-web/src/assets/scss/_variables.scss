@@ -1418,7 +1418,8 @@ $accordion-button-focus-box-shadow:       $btn-focus-box-shadow;
 
 $accordion-icon-width:                    .75rem;
 $accordion-icon-color:                    $body-color;
-$accordion-icon-active-color:             $primary-text-emphasis;
+// Keep SVG data URI colors in hex so CRA's optimizer can parse them.
+$accordion-icon-active-color:             #0c2b17;
 $accordion-icon-transition:               transform .2s ease-in-out;
 $accordion-icon-transform:                rotate(-180deg);
 

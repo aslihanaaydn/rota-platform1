@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createSelector } from "reselect";
 import { Button, Form, Input, UncontrolledTooltip } from "reactstrap";
-import { Link } from "react-router-dom";
 // hooks
 import { useRedux } from "../../../hooks/index";
 
@@ -13,7 +12,6 @@ import {
   getDirectMessages,
   getChannels,
   addContacts,
-  createChannel,
   changeSelectedChat,
   getChatUserDetails,
   getChatUserConversations,
@@ -23,12 +21,8 @@ import {
   readConversation,
 } from "../../../redux/actions";
 
-// interfaces
-import { CreateChannelPostData } from "../../../redux/actions";
-
 // components
 import AppSimpleBar from "../../../components/AppSimpleBar";
-import AddGroupModal from "../../../components/AddGroupModal";
 import InviteContactModal from "../../../components/InviteContactModal";
 import AddButton from "../../../components/AddButton";
 import ContactModal from "../../../components/ContactModal";
@@ -38,8 +32,6 @@ import Favourites from "./Favourites";
 import DirectMessages from "./DirectMessages";
 import Chanels from "./Chanels";
 import Archive from "./Archive";
-import { CHATS_TABS } from "../../../constants";
-import { getCurrentAuthUser } from "../../../api/backendAdapters";
 import {
   ContactInvitation,
   getContactInvitations,
@@ -53,6 +45,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 interface IndexProps {}
+type ChatListView = "groups" | "direct" | "archive";
 const Index = (props: IndexProps) => {
   const { t } = useTranslation();
   // global store
@@ -67,7 +60,6 @@ const Index = (props: IndexProps) => {
       directMessages: props.directMessages,
       channels: props.channels,
       isContactsAdded: props.isContactsAdded,
-      isChannelCreated: props.isChannelCreated,
       selectedChat: props.selectedChat,
       isFavouriteContactToggled: props.isFavouriteContactToggled,
       archiveContacts: props.archiveContacts,
@@ -83,16 +75,15 @@ const Index = (props: IndexProps) => {
     directMessages,
     channels,
     isContactsAdded,
-    isChannelCreated,
     selectedChat,
     isFavouriteContactToggled,
     archiveContacts,
     isContactArchiveToggled,
     chatUserDetails,
   } = useAppSelector(errorData);
-  const canCreateChannel = getCurrentAuthUser()?.role === "admin";
   const [invitations, setInvitations] = useState<ContactInvitation[]>([]);
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
+  const [activeView, setActiveView] = useState<ChatListView>("groups");
   const [processingInvitationId, setProcessingInvitationId] = useState<
     string | null
   >(null);
@@ -149,6 +140,9 @@ const Index = (props: IndexProps) => {
       );
       dispatch(getContacts());
       dispatch(getDirectMessages());
+      if (status === "accepted") {
+        setActiveView("direct");
+      }
       showSuccessNotification(
         t(
           status === "accepted"
@@ -230,28 +224,6 @@ const Index = (props: IndexProps) => {
   }, [dispatch, isContactsAdded]);
 
   /*
-  channel creation handeling
-  */
-  const [isOpenCreateChannel, setIsOpenCreateChannel] =
-    useState<boolean>(false);
-  const openCreateChannelModal = () => {
-    dispatch(getContacts());
-    setIsOpenCreateChannel(true);
-  };
-  const closeCreateChannelModal = () => {
-    setIsOpenCreateChannel(false);
-  };
-  const onCreateChannel = (channelData: CreateChannelPostData) => {
-    dispatch(createChannel(channelData));
-  };
-  useEffect(() => {
-    if (isChannelCreated) {
-      setIsOpenCreateChannel(false);
-      dispatch(getChannels());
-    }
-  }, [dispatch, isChannelCreated]);
-
-  /*
   select chat handeling :
     get conversations
     get chat user details
@@ -271,11 +243,6 @@ const Index = (props: IndexProps) => {
   /*
   tab handeling
   */
-  const [active, setActive] = useState(CHATS_TABS.DEFAULT);
-  const onChangeTab = (tab: CHATS_TABS) => {
-    setActive(tab);
-  };
-
   /*
   archive contacts
   */
@@ -298,6 +265,7 @@ const Index = (props: IndexProps) => {
     const inputValue: any = document.getElementById("serachChatUser");
     const filter: any = inputValue.value.toUpperCase();
     const ul: any = document.querySelector(".chat-room-list");
+    if (!ul) return;
     li = ul.getElementsByTagName("li");
     for (i = 0; i < li.length; i++) {
       a = li[i].getElementsByTagName("a")[0];
@@ -373,78 +341,84 @@ const Index = (props: IndexProps) => {
               </Button>
             </div>
           </Form>
+          <div
+            className="chat-view-switcher"
+            role="tablist"
+            aria-label={t("chat.conversationViews")}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "groups"}
+              className={activeView === "groups" ? "active" : ""}
+              onClick={() => setActiveView("groups")}
+            >
+              <i className="bx bx-group" aria-hidden="true" />
+              <span>{t("chat.groups")}</span>
+              <span className="chat-view-count">{channels?.length || 0}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "direct"}
+              className={activeView === "direct" ? "active" : ""}
+              onClick={() => setActiveView("direct")}
+            >
+              <i className="bx bx-user" aria-hidden="true" />
+              <span>{t("chat.direct")}</span>
+              <span className="chat-view-count">
+                {directMessages?.length || 0}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-label={t("chat.archived")}
+              aria-selected={activeView === "archive"}
+              className="chat-view-icon"
+              onClick={() => setActiveView("archive")}
+            >
+              <i className="bx bx-archive" aria-hidden="true" />
+            </button>
+          </div>
         </div>{" "}
         {/* .p-4 */}
         <AppSimpleBar className="chat-room-list">
           {/* Start chat-message-list */}
-          {active === CHATS_TABS.DEFAULT && (
+          {activeView === "groups" && (
+            <Chanels
+              channels={channels}
+              selectedChat={selectedChat}
+              onSelectChat={onSelectChat}
+            />
+          )}
+          {activeView === "direct" && (
             <>
-              {/* favourite */}
               <Favourites
                 users={favourites}
                 selectedChat={selectedChat}
                 onSelectChat={onSelectChat}
               />
-
-              {/* direct messages */}
               <DirectMessages
                 users={directMessages}
                 openAddContact={openAddContactModal}
                 selectedChat={selectedChat}
                 onSelectChat={onSelectChat}
               />
-
-              {/* channels list */}
-              <Chanels
-                channels={channels}
-                canCreateChannel={canCreateChannel}
-                openCreateChannel={openCreateChannelModal}
-                selectedChat={selectedChat}
-                onSelectChat={onSelectChat}
-              />
-              <h5 className="text-center mb-2">
-                <Link
-                  to="#"
-                  className="mb-3 px-4 mt-4 font-size-11 text-primary"
-                  onClick={() => onChangeTab(CHATS_TABS.ARCHIVE)}
-                >
-                  {t("chat.archivedContacts")}{" "}
-                  <i className="bx bxs-archive-in align-middle" />
-                </Link>
-              </h5>
             </>
           )}
-          {active === CHATS_TABS.ARCHIVE && (
-            <>
-              <Archive
-                archiveContacts={archiveContacts}
-                selectedChat={selectedChat}
-                onSelectChat={onSelectChat}
-              />
-              <h5 className="text-center mb-2">
-                <Link
-                  to="#"
-                  className="mb-3 px-4 mt-4 font-size-11 text-primary"
-                  onClick={() => onChangeTab(CHATS_TABS.DEFAULT)}
-                >
-                  {t("chat.title")}{" "}
-                  <i className="bx bxs-archive-out align-middle" />
-                </Link>
-              </h5>
-            </>
+          {activeView === "archive" && (
+            <Archive
+              archiveContacts={archiveContacts}
+              selectedChat={selectedChat}
+              onSelectChat={onSelectChat}
+            />
           )}
 
           {/* End chat-message-list */}
         </AppSimpleBar>
       </div>
       {/* add group Modal */}
-      {canCreateChannel && isOpenCreateChannel && (
-        <AddGroupModal
-          isOpen={isOpenCreateChannel}
-          onClose={closeCreateChannelModal}
-          onCreateChannel={onCreateChannel}
-        />
-      )}
 
       {/* add contact modal */}
       {isOpen && (

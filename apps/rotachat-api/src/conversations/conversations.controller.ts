@@ -24,7 +24,6 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 import { AuthenticatedUser } from "../auth/authenticated-user.interface";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { ApiSuccessResponse } from "../common/swagger/api-success-response.decorator";
 import {
@@ -39,7 +38,6 @@ import {
   ReadStateResponseDto,
   UserResponseDto,
 } from "../common/swagger/backend-response.dto";
-import { UserRole } from "../users/user-role.enum";
 import { ConversationsService } from "./conversations.service";
 import {
   MAX_MESSAGE_ATTACHMENT_BYTES,
@@ -48,7 +46,6 @@ import {
 import { UploadedMessageFile } from "./conversation.types";
 import { AddParticipantDto } from "./dto/add-participant.dto";
 import { CreateDirectConversationDto } from "./dto/create-direct-conversation.dto";
-import { CreateGroupConversationDto } from "./dto/create-group-conversation.dto";
 import { CreateMessageDto } from "./dto/create-message.dto";
 import { CreateMessageWithAttachmentsDto } from "./dto/create-message-with-attachments.dto";
 import { FindConversationsQueryDto } from "./dto/find-conversations-query.dto";
@@ -77,19 +74,6 @@ export class ConversationsController {
     @Body() dto: CreateDirectConversationDto,
   ) {
     return this.conversationsService.createDirectConversation(user.id, dto);
-  }
-
-  @Post("groups")
-  @Roles(UserRole.Admin)
-  @ApiSuccessResponse(ConversationResponseDto, {
-    description: "Group conversation created",
-    status: 201,
-  })
-  createGroupConversation(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: CreateGroupConversationDto,
-  ) {
-    return this.conversationsService.createGroupConversation(user.id, dto);
   }
 
   @Get()
@@ -146,6 +130,20 @@ export class ConversationsController {
     @Param("conversationId") conversationId: string,
   ) {
     return this.conversationsService.toggleConversationArchive(
+      conversationId,
+      user.id,
+    );
+  }
+
+  @Patch(":conversationId/mute")
+  @ApiSuccessResponse(ConversationResponseDto, {
+    description: "Conversation notification mute state toggled for the user",
+  })
+  toggleMute(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conversationId") conversationId: string,
+  ) {
+    return this.conversationsService.toggleConversationMute(
       conversationId,
       user.id,
     );

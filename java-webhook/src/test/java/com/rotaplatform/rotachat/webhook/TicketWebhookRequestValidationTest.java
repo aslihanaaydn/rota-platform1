@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

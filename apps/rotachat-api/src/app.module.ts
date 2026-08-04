@@ -15,6 +15,7 @@ import { ConversationsModule } from "./conversations/conversations.module";
 import { DevModule } from "./dev/dev.module";
 import { DatabaseModule } from "./database/database.module";
 import { HealthModule } from "./health/health.module";
+import { EmbedModule } from "./embed/embed.module";
 import { MetricsModule } from "./metrics/metrics.module";
 import { ModerationModule } from "./moderation/moderation.module";
 import { TicketsModule } from "./tickets/tickets.module";
@@ -46,6 +47,7 @@ import { UsersModule } from "./users/users.module";
     ChatModule,
     BookmarksModule,
     ContactInvitationsModule,
+    EmbedModule,
     BotModule,
     TicketsModule,
     AdminMonitoringModule,

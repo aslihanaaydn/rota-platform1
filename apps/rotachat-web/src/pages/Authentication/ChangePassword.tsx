@@ -75,7 +75,7 @@ const ChangePassword = (props: ChangePasswordProps) => {
   };
 
   const currentUser = getCurrentAuthUser();
-  const username = currentUser?.username || t("auth.elloUser");
+  const username = currentUser?.username || t("auth.rotachatUser");
   const initials = username.slice(0, 2).toUpperCase();
 
   // const { userProfile, loading } = useProfile();

@@ -28,20 +28,6 @@ export const addContacts = (contacts: Array<string | number>) => ({
   payload: contacts,
 });
 
-export interface CreateChannelPostData {
-  id: any;
-  name: string;
-  members: Array<string | number>;
-  managerIds?: Array<string | number>;
-  description?: string;
-  memberCanSendMessages?: boolean;
-  membersCanLeave?: boolean;
-}
-export const createChannel = (channelData: CreateChannelPostData) => ({
-  type: ChatsActionTypes.CREATE_CHANNEL,
-  payload: channelData,
-});
-
 export const changeSelectedChat = (selectedChat: string | number | null) => ({
   type: ChatsActionTypes.CHANGE_SELECTED_CHAT,
   payload: selectedChat,

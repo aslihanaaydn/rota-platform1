@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import tools.jackson.databind.JsonNode;
 import java.time.Duration;
@@ -21,10 +21,10 @@ public class NestChatClient {
 
     public NestChatClient(
             RestClient.Builder restClientBuilder,
-            @Value("${ello.chat.base-url}") String baseUrl,
-            @Value("${ello.chat.bot-secret}") String botSecret,
-            @Value("${ello.chat.max-attempts}") int maxAttempts,
-            @Value("${ello.chat.retry-delay}") Duration retryDelay) {
+            @Value("${rotachat.chat.base-url}") String baseUrl,
+            @Value("${rotachat.chat.bot-secret}") String botSecret,
+            @Value("${rotachat.chat.max-attempts}") int maxAttempts,
+            @Value("${rotachat.chat.retry-delay}") Duration retryDelay) {
         if (baseUrl.isBlank()) {
             throw new IllegalArgumentException("CHAT_BACKEND_BASE_URL must not be blank");
         }

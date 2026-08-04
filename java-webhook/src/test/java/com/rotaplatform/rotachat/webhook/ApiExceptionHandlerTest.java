@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

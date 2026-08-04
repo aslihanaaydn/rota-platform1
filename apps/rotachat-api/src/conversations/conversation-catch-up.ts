@@ -125,6 +125,7 @@ const STOP_WORDS = new Set(
     "www",
     "com",
     "ello",
+    "rotachat",
   ].map((word) => word.toLocaleLowerCase("tr-TR")),
 );
 

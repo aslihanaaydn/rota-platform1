@@ -21,7 +21,8 @@ import {
 } from "../../redux/actions";
 import { getChatSocket } from "../../api/realtime";
 import { getCurrentAuthUser } from "../../api/backendAdapters";
-import { getUsers } from "../../api/chats";
+import { getConversationNotificationState, getUsers } from "../../api/chats";
+import { shouldShowMessageNotification } from "../../utils/conversationNotifications";
 import { AudioCallProvider } from "../../features/audio-call/AudioCallProvider";
 import { PresenceProvider } from "../../features/presence/PresenceProvider";
 import { TABS } from "../../constants";
@@ -71,6 +72,20 @@ const Index = (props: IndexProps) => {
         !document.hidden ||
         !event?.conversationId ||
         event?.senderId === currentUser?.id
+      ) {
+        return;
+      }
+
+      const conversation: any = await getConversationNotificationState(
+        event.conversationId,
+      ).catch(() => null);
+      if (
+        conversation &&
+        !shouldShowMessageNotification({
+          content: event?.content,
+          isMuted: Boolean(conversation.isMuted),
+          username: currentUser?.username,
+        })
       ) {
         return;
       }

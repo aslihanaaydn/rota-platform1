@@ -7,6 +7,7 @@ import {
   getUsers,
   leaveConversation,
   removeConversationParticipant,
+  toggleConversationMute,
   transferConversationOwner,
   updateConversationParticipantRole,
   updateGroupConversation,
@@ -41,6 +42,7 @@ const GroupManagement = ({
   const [memberCanSendMessages, setMemberCanSendMessages] = useState(false);
   const [membersCanLeave, setMembersCanLeave] = useState(true);
   const [status, setStatus] = useState("active");
+  const [isMuted, setIsMuted] = useState(Boolean(conversation.isMuted));
   const [loading, setLoading] = useState(false);
   const [openingUserId, setOpeningUserId] = useState("");
   const [error, setError] = useState("");
@@ -53,6 +55,7 @@ const GroupManagement = ({
     setMemberCanSendMessages(Boolean(conversation.memberCanSendMessages));
     setMembersCanLeave(conversation.membersCanLeave !== false);
     setStatus(conversation.status || "active");
+    setIsMuted(Boolean(conversation.isMuted));
   }, [conversation]);
 
   const load = useCallback(async () => {
@@ -92,6 +95,7 @@ const GroupManagement = ({
   const isOwner = currentParticipant?.role === "owner";
   const isManager = currentParticipant?.role === "manager";
   const canManageMembers = isGlobalAdmin || isOwner || isManager;
+  const canManageMembership = canManageMembers && !conversation.isBotManaged;
   const canChangeSettings = isGlobalAdmin || isOwner;
   const isBotUser = (userId: string) =>
     Boolean(users.find(user => user.id === userId)?.isBot);
@@ -245,6 +249,25 @@ const GroupManagement = ({
 
     if (!succeeded) {
       setStatus(previousValue);
+    }
+  };
+
+  const updateNotificationPreference = async (muted: boolean) => {
+    const previousValue = isMuted;
+    setIsMuted(muted);
+
+    const succeeded = await runAction(
+      async () => {
+        const updated: any = await toggleConversationMute(conversationId);
+        setIsMuted(Boolean(updated?.isMuted));
+      },
+      muted
+        ? t("groupManagement.notificationsMuted")
+        : t("groupManagement.notificationsEnabled"),
+    );
+
+    if (!succeeded) {
+      setIsMuted(previousValue);
     }
   };
 
@@ -467,7 +490,7 @@ const GroupManagement = ({
             const isCurrentUser = participant.userId === currentUser?.id;
             const canOpenDirect = !bot && !isCurrentUser;
             const canRemove =
-              canManageMembers &&
+              canManageMembership &&
               !isCurrentUser &&
               participant.role !== "owner" &&
               !bot &&
@@ -542,6 +565,7 @@ const GroupManagement = ({
                     </Badge>
                   )}
                   {canChangeSettings &&
+                    !conversation.isBotManaged &&
                     participant.role !== "owner" &&
                     !bot && (
                       <Button
@@ -595,7 +619,7 @@ const GroupManagement = ({
           })}
         </ul>
 
-        {canManageMembers && availableUsers.length > 0 && (
+        {canManageMembership && availableUsers.length > 0 && (
           <div className="input-group mt-3">
             <Input
               type="select"
@@ -660,24 +684,34 @@ const GroupManagement = ({
               {t("groupManagement.membersCanLeavePolicy")}
             </Label>
           </div>
-          <Label
-            className="form-label font-size-12"
-            htmlFor="group-status-input"
-          >
-            {t("groupManagement.groupStatus")}
-          </Label>
-          <Input
-            id="group-status-input"
-            type="select"
-            aria-label={t("groupManagement.groupStatus")}
-            value={status}
-            disabled={loading}
-            onChange={event => void updateGroupStatus(event.target.value)}
-          >
-            <option value="active">{t("groupManagement.active")}</option>
-            <option value="closed">{t("groupManagement.closed")}</option>
-            <option value="archived">{t("groupManagement.archived")}</option>
-          </Input>
+          {conversation.isBotManaged ? (
+            <p className="text-muted small mb-0">
+              {t("groupManagement.statusManagedByAutomation")}
+            </p>
+          ) : (
+            <>
+              <Label
+                className="form-label font-size-12"
+                htmlFor="group-status-input"
+              >
+                {t("groupManagement.groupStatus")}
+              </Label>
+              <Input
+                id="group-status-input"
+                type="select"
+                aria-label={t("groupManagement.groupStatus")}
+                value={status}
+                disabled={loading}
+                onChange={event => void updateGroupStatus(event.target.value)}
+              >
+                <option value="active">{t("groupManagement.active")}</option>
+                <option value="closed">{t("groupManagement.closed")}</option>
+                <option value="archived">
+                  {t("groupManagement.archived")}
+                </option>
+              </Input>
+            </>
+          )}
           <p className="text-muted small mb-0 mt-3">
             {t("groupManagement.policiesAutoSave")}
           </p>
@@ -734,6 +768,31 @@ const GroupManagement = ({
               role: t(`groupManagement.role.${currentParticipant.role}`),
             })}
           </p>
+          <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
+            <div>
+              <Label
+                className="form-check-label mb-1"
+                htmlFor="group-notification-mute"
+              >
+                {t("groupManagement.muteNotifications")}
+              </Label>
+              <p className="text-muted font-size-12 mb-0">
+                {t("groupManagement.mentionNotificationsRemain")}
+              </p>
+            </div>
+            <div className="form-check form-switch mb-0">
+              <Input
+                type="switch"
+                id="group-notification-mute"
+                aria-label={t("groupManagement.muteNotifications")}
+                checked={isMuted}
+                disabled={loading}
+                onChange={event =>
+                  void updateNotificationPreference(event.target.checked)
+                }
+              />
+            </div>
+          </div>
           <Button
             outline
             color="danger"

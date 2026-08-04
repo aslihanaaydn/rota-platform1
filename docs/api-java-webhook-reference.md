@@ -1,4 +1,4 @@
-# ellO API ve Java Webhook Teknik Referansı
+# RotaChat API ve Java Webhook Teknik Referansı
 
 Sürüm: v0.1  
 Güncelleme tarihi: 27.07.2026  
@@ -12,7 +12,7 @@ Socket.IO gateway'i ve Spring Boot Java webhook implementation'ı.
 
 ## 1. Belgenin Amacı ve Kapsamı
 
-Bu doküman ellO mesajlaşma uygulamasının dışarıya açılan teknik sözleşmesini
+Bu doküman RotaChat mesajlaşma uygulamasının dışarıya açılan teknik sözleşmesini
 tek yerde toplar. Hedef kitle backend ve frontend geliştiricileri, entegrasyon
 ekipleri, test uzmanları ve servisi çalıştıracak operasyon ekibidir.
 
@@ -45,8 +45,8 @@ controller, DTO, service ve gateway kodudur.
 | OpenAPI JSON | `http://localhost:3000/api/docs-json` |
 | Socket.IO | `http://localhost:3000/chat` |
 | Java webhook | `http://localhost:8080` |
-| OpenAPI path / operasyon | 47 path / 61 operasyon |
-| OpenAPI component şeması | 57 |
+| OpenAPI path / operasyon | 56 path / 70 operasyon |
+| OpenAPI component şeması | 70 |
 | Client -> server socket olayı | 20 |
 | Kalıcı veritabanı | PostgreSQL 16 + Prisma |
 
@@ -62,7 +62,7 @@ controller, DTO, service ve gateway kodudur.
 | Request DTO doğrulamaları | `apps/rotachat-api/src/**/dto/*.ts` |
 | Socket.IO gateway | `apps/rotachat-api/src/chat/chat.gateway.ts` |
 | Socket validation/error | `apps/rotachat-api/src/chat/dto` ve `apps/rotachat-api/src/chat/socket-exception.filter.ts` |
-| Java webhook | `java-webhook/src/main/java/com/ello/webhook` |
+| Java webhook | `java-webhook/src/main/java/com/rotaplatform/rotachat/webhook` |
 | Java yapılandırması | `java-webhook/src/main/resources/application.properties` |
 | Docker topolojisi | `docker-compose.yml` |
 
@@ -118,7 +118,7 @@ NestJS BOT API -> PostgreSQL
     +-> conversation:created
     +-> message:new
     v
-Bağlı ellO istemcileri
+Bağlı RotaChat istemcileri
 ```
 
 Bu akış iki ayrı güven sınırı kullanır:
@@ -383,7 +383,7 @@ ayrıştırılmaz.
   "success": true,
   "data": {
     "status": "ok",
-    "service": "chat-app-backend",
+    "service": "rotachat-api",
     "uptime": 123.45,
     "timestamp": "2026-07-27T10:00:00.000Z"
   }
@@ -442,31 +442,12 @@ Davranış:
 - Yoksa iki katılımcılı yeni direkt sohbet oluşturur.
 - Kişinin kendisiyle sohbet açmasına izin verilmez.
 
-### 7.2. Manuel Grup Oluşturma
+### 7.2. Bot Tarafından Grup Oluşturma
 
-`POST /api/conversations/groups` yalnızca global admin içindir.
-
-```json
-{
-  "name": "Staj Proje Ekibi",
-  "description": "Release koordinasyonu",
-  "participantIds": ["user-uuid-1", "user-uuid-2"],
-  "managerIds": ["user-uuid-1"],
-  "memberCanSendMessages": false,
-  "membersCanLeave": true
-}
-```
-
-Kurallar:
-
-- Grup adı 3-80 karakterdir.
-- Açıklama en fazla 300 karakterdir.
-- participantIds boş olamaz, UUID v4 ve tekil olmalıdır.
-- Oluşturan admin `owner` olur.
-- managerIds içindekiler gruba eklenir ve `manager` rolü alır.
-- Normal üyelerin mesaj izni varsayılan `false` değeridir.
-- Üyelerin ayrılma izni varsayılan `true` değeridir.
-- Grup oluşturma ve ilk sistem mesajı realtime yayınlanır.
+Admin ve superadmin dahil hiçbir kullanıcı manuel grup oluşturamaz. Eski
+`POST /api/conversations/groups` route'u yayınlanmaz. RotaTakip gibi güvenilir
+otomasyonlar, `x-bot-secret` ile korunan `POST /api/bot/groups` endpoint'ini
+kullanır. Ayrıntılı istek örnekleri 13. bölümde yer alır.
 
 ### 7.3. Listeleme ve Pagination
 
@@ -541,6 +522,12 @@ olması gerekir.
 
 Manager yalnızca normal member çıkarabilir. Owner çıkarılamaz; önce ownership
 devredilmelidir. Automation bot manager yapılamaz.
+
+Bu JWT route'ları yalnızca normal gruplarda değişiklik yapar. Bot tarafından
+yönetilen gruplarda üyelik ekleme/çıkarma, participant rolü ve global grup
+durumu RotaTakip otomasyonuna aittir; JWT ile yapılan girişimler kullanıcı admin
+olsa bile `403 Forbidden` döner. Kullanıcının kendi sohbet listesindeki kişisel
+arşiv tercihi global grup durumundan bağımsızdır.
 
 Katılımcı değişiklikleri `participant:added`, `participant:removed`,
 `participant:left` ve çıkarılan kullanıcı için `conversation:left` olaylarını
@@ -711,7 +698,7 @@ mesajı tekrar bookmark etmek duplicate oluşturmaz.
 ```json
 {
   "email": "user@example.com",
-  "message": "ellO üzerinden bağlantı kuralım."
+  "message": "RotaChat üzerinden bağlantı kuralım."
 }
 ```
 
@@ -863,7 +850,7 @@ Participant ve manager referansları:
   gönderilebilir.
 - Manager listesinde olup participant listesinde olmayan kişi otomatik
   katılımcı olur.
-- ellO Automation Bot gruba otomatik eklenir.
+- RotaChat Automation Bot gruba otomatik eklenir.
 
 ### 10.3. externalRef İdempotency
 
@@ -927,6 +914,35 @@ tekilleştirme anahtarıdır.
   manager/member.
 
 Bu endpointler yalnızca `isBotManaged=true` conversation kabul eder.
+Bot grubunun üyelik, participant rolü ve `active`/`closed`/`archived` yaşam
+döngüsü yalnızca bu bot endpointleriyle yönetilir.
+
+### 10.7. Salt Okunur Iframe Tokenı
+
+`POST /api/bot/groups/{conversationId}/embed-tokens`
+
+```json
+{
+  "userId": "4",
+  "ttlSeconds": 300
+}
+```
+
+`x-bot-secret` ile çağrılır. Kullanıcının otomasyon grubunda aktif katılımcı
+olması gerekir. Token 60-900 saniye arasında geçerli olabilir ve yalnızca
+istenen kullanıcı ile conversation için çalışır.
+
+RotaTakip iframe adresini aşağıdaki biçimde kurar:
+
+```text
+https://<rotachat-web>/embed/conversations/{conversationId}#token=<token>
+```
+
+Iframe tokenı `Authorization: Embed <token>` header'ıyla
+`GET /api/embed/conversations/{conversationId}` endpointine gönderir. Response
+grup detayını, sayfalı mesaj geçmişini ve sınırlı katılımcı görünümünü içerir;
+mesaj gönderme endpointi sunulmaz. Token süresi dolduğunda, kullanıcı askıya
+alındığında veya gruptan çıkarıldığında erişim kesilir.
 
 <!-- pagebreak -->
 
@@ -1165,7 +1181,7 @@ Kabulde arayana `call:accepted`, alıcının diğer sekmelerine
 
 ### 13.1. Amaç
 
-Java servisi dış ticket sistemini ellO BOT API'ye bağlayan doğrulamalı bir
+Java servisi dış ticket sistemini RotaChat BOT API'ye bağlayan doğrulamalı bir
 adaptördür. Veritabanına doğrudan erişmez, Socket.IO bağlantısı kurmaz ve
 mesajlaşma iş kurallarını kopyalamaz.
 
@@ -1187,7 +1203,7 @@ Tek sorumluluğu:
 | Validation | Jakarta Bean Validation |
 | Build | Maven Wrapper |
 | Artifact | Executable JAR |
-| Container user | Non-root `ello` |
+| Container user | Non-root `rotachat` |
 | Varsayılan port | 8080 |
 
 ### 13.3. Liveness
@@ -1197,7 +1213,7 @@ Tek sorumluluğu:
 ```json
 {
   "status": "ok",
-  "service": "ello-java-webhook",
+  "service": "rotachat-java-webhook",
   "timestamp": "2026-07-27T10:47:47.814Z"
 }
 ```
@@ -1214,7 +1230,7 @@ Hazır:
 ```json
 {
   "status": "ready",
-  "service": "ello-java-webhook",
+  "service": "rotachat-java-webhook",
   "dependencies": {
     "chatBackend": {
       "status": "up"
@@ -1229,7 +1245,7 @@ NestJS health çağrısı başarısız:
 ```json
 {
   "status": "not_ready",
-  "service": "ello-java-webhook",
+  "service": "rotachat-java-webhook",
   "dependencies": {
     "chatBackend": {
       "status": "down"
@@ -1366,7 +1382,7 @@ Multi-stage Dockerfile:
 1. Maven/Temurin build katmanı dependency indirir ve test/package çalıştırır.
 2. Runtime yalnızca Temurin 17 JRE ve JAR içerir.
 3. Kaynak kod, Maven cache ve build araçları runtime'a taşınmaz.
-4. Process non-root `ello` kullanıcısıyla çalışır; JVM
+4. Process non-root `rotachat` kullanıcısıyla çalışır; JVM
    `MaxRAMPercentage=75.0` ayarıyla container belleğini sınırlar.
 
 ## 14. Uçtan Uca İstek Örnekleri
@@ -1690,7 +1706,6 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `GET` | `/api/conversations` | Bearer JWT | `-` | 200 | Current user's conversations |
 | `GET` | `/api/conversations/contacts` | Bearer JWT | `-` | 200 | Users related through an active direct conversation |
 | `POST` | `/api/conversations/direct` | Bearer JWT | `CreateDirectConversationDto` | 201 | Direct conversation created or returned |
-| `POST` | `/api/conversations/groups` | Bearer JWT | `CreateGroupConversationDto` | 201 | Group conversation created |
 | `DELETE` | `/api/conversations/{conversationId}` | Bearer JWT | `-` | 200 | API operation |
 | `GET` | `/api/conversations/{conversationId}` | Bearer JWT | `-` | 200 | Conversation detail |
 | `PATCH` | `/api/conversations/{conversationId}` | Bearer JWT | `UpdateGroupConversationDto` | 200 | Group conversation updated |
@@ -1702,6 +1717,7 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `GET` | `/api/conversations/{conversationId}/messages` | Bearer JWT | `-` | 200 | Conversation messages |
 | `POST` | `/api/conversations/{conversationId}/messages` | Bearer JWT | `CreateMessageDto` | 201 | Message created |
 | `POST` | `/api/conversations/{conversationId}/messages/attachments` | Bearer JWT | `multipart/form-data` | 201 | Message with persistent attachments created |
+| `GET` | `/api/conversations/{conversationId}/messages/catch-up` | Bearer JWT | `-` | 200 | Deterministic conversation activity summary |
 | `GET` | `/api/conversations/{conversationId}/messages/search` | Bearer JWT | `-` | 200 | Search messages in conversation |
 | `DELETE` | `/api/conversations/{conversationId}/messages/{messageId}` | Bearer JWT | `-` | 200 | Message deleted |
 | `PATCH` | `/api/conversations/{conversationId}/messages/{messageId}` | Bearer JWT | `UpdateMessageDto` | 200 | Message updated |
@@ -1712,6 +1728,7 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `DELETE` | `/api/conversations/{conversationId}/participants/{userId}` | Bearer JWT | `-` | 200 | Participant removed |
 | `PATCH` | `/api/conversations/{conversationId}/participants/{userId}/role` | Bearer JWT | `UpdateParticipantRoleDto` | 200 | Participant group role updated |
 | `PATCH` | `/api/conversations/{conversationId}/read` | Bearer JWT | `-` | 200 | Conversation marked as read |
+| `PATCH` | `/api/conversations/{conversationId}/mute` | Bearer JWT | `-` | 200 | Toggle the current user's notification mute preference |
 
 ### Calls
 
@@ -1762,12 +1779,42 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `POST` | `/api/bot/groups/{conversationId}/participants` | x-bot-secret | `AddBotGroupParticipantsDto` | 201 | Add users to an automation group |
 | `DELETE` | `/api/bot/groups/{conversationId}/participants/{userId}` | x-bot-secret | `-` | 200 | Remove a user from an automation group |
 | `PATCH` | `/api/bot/groups/{conversationId}/participants/{userId}/role` | x-bot-secret | `UpdateParticipantRoleDto` | 200 | Promote or demote an automation group manager |
+| `POST` | `/api/bot/groups/{conversationId}/embed-tokens` | x-bot-secret | `CreateEmbedTokenDto` | 201 | Issue a short-lived read-only iframe token |
+
+### Embed
+
+| Method | Path | Auth | Request | Success | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/embed/conversations/{conversationId}` | `Authorization: Embed <token>` | `FindMessagesQueryDto` | 200 | Read an automation conversation without a RotaChat login |
 
 ### Dev
 
 | Method | Path | Auth | Request | Success | Purpose |
 | --- | --- | --- | --- | --- | --- |
 | `POST` | `/api/dev/reset` | x-dev-secret | `-` | 200 | Development-only data reset |
+
+### Admin Moderation
+
+| Method | Path | Auth | Request | Success | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/admin/moderation/reports` | Bearer JWT | `-` | 200 | List masked message reports for moderation |
+| `PATCH` | `/api/admin/moderation/reports/{reportId}/resolve` | Bearer JWT | `ResolveMessageReportDto` | 200 | Resolve a report using evidence covered by an admin access audit |
+
+### Admin Monitoring
+
+| Method | Path | Auth | Request | Success | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/admin/message-access-audits` | Bearer JWT | `-` | 200 | List the audit trail for administrative message access |
+| `GET` | `/api/admin/messages` | Bearer JWT | `-` | 200 | List message metadata without returning message contents |
+| `GET` | `/api/admin/messages/{messageId}/attachments/{attachmentId}` | Bearer JWT | `-` | 200 | Read an attachment covered by a matching message access audit |
+| `POST` | `/api/admin/messages/{messageId}/reveal` | Bearer JWT | `RevealAdminMessageDto` | 200 | Reveal one message after recording reason and justification |
+| `GET` | `/api/admin/overview` | Bearer JWT | `-` | 200 | Get operational totals, recent activity and runtime metrics |
+
+### Message Reports
+
+| Method | Path | Auth | Request | Success | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/message-reports` | Bearer JWT | `CreateMessageReportDto` | 201 | Report a visible message for moderator review |
 <!-- OPENAPI_ENDPOINTS_END -->
 
 <!-- pagebreak -->
@@ -2072,6 +2119,55 @@ dayanır.
 | `items` | `array<MessageResponseDto>` | Yes | - |
 | `pageInfo` | `MessageSearchPageInfoResponseDto` | Yes | - |
 
+#### ConversationCatchUpParticipantResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `userId` | `string` | Yes | format=uuid |
+| `username` | `string` | Yes | - |
+| `messageCount` | `number` | Yes | - |
+
+#### ConversationCatchUpTopicResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `label` | `string` | Yes | - |
+| `count` | `number` | Yes | - |
+
+#### ConversationCatchUpMomentResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `messageId` | `string` | Yes | format=uuid |
+| `kind` | `string` | Yes | enum=decision, action, highlight |
+| `senderId` | `string` | Yes | format=uuid |
+| `senderUsername` | `string` | Yes | - |
+| `preview` | `string` | Yes | - |
+| `createdAt` | `string` | Yes | format=date-time |
+| `replyCount` | `number` | Yes | - |
+| `attachmentCount` | `number` | Yes | - |
+
+#### ConversationCatchUpResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `conversationId` | `string` | Yes | format=uuid |
+| `window` | `string` | Yes | enum=2h, 24h, 7d |
+| `startAt` | `string` | Yes | format=date-time |
+| `endAt` | `string` | Yes | format=date-time |
+| `generatedAt` | `string` | Yes | format=date-time |
+| `summary` | `string` | Yes | - |
+| `messageCount` | `number` | Yes | - |
+| `participantCount` | `number` | Yes | - |
+| `replyCount` | `number` | Yes | - |
+| `attachmentCount` | `number` | Yes | - |
+| `systemEventCount` | `number` | Yes | - |
+| `analyzedMessageCount` | `number` | Yes | - |
+| `truncated` | `boolean` | Yes | - |
+| `activeParticipants` | `array<ConversationCatchUpParticipantResponseDto>` | Yes | - |
+| `topics` | `array<ConversationCatchUpTopicResponseDto>` | Yes | - |
+| `keyMoments` | `array<ConversationCatchUpMomentResponseDto>` | Yes | - |
+
 #### UpdateMessageDto
 
 | Field | Type | Required | Rules / Description |
@@ -2332,10 +2428,82 @@ dayanır.
 | `adminId` | `object \| null` | Yes | format=uuid |
 | `expectedVersion` | `number` | Yes | minimum=1 |
 
+#### AdminOverviewResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `totals` | `object` | Yes | - |
+| `activity24h` | `object` | Yes | - |
+| `runtime` | `object` | Yes | - |
+| `collectedAt` | `string` | Yes | format=date-time |
+
+#### AdminMessageListResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `items` | `array<object>` | Yes | - |
+| `pageInfo` | `object` | Yes | - |
+
+#### AdminMessageRevealResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `auditId` | `string` | Yes | - |
+| `messageId` | `string` | Yes | - |
+| `content` | `string` | Yes | - |
+| `attachments` | `array<object>` | Yes | - |
+| `revealedAt` | `string` | Yes | format=date-time |
+
+#### RevealAdminMessageDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `reason` | `string` | Yes | enum=support_request, abuse_investigation, security_incident, system_test, other |
+| `justification` | `string` | Yes | minLength=5; maxLength=500; Case-specific explanation recorded in the immutable access audit |
+
+#### AdminAccessAuditListResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `items` | `array<object>` | Yes | - |
+| `pageInfo` | `object` | Yes | - |
+
+#### MessageReportResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `id` | `string` | Yes | format=uuid |
+| `status` | `string` | Yes | - |
+
+#### CreateMessageReportDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `messageId` | `string` | Yes | format=uuid |
+| `reason` | `string` | Yes | enum=harassment, sexual_content, violence_or_threat, spam, impersonation, other |
+| `details` | `string` | No | maxLength=500 |
+
+#### MessageReportListResponseDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `items` | `array<object>` | Yes | - |
+| `pageInfo` | `object` | Yes | - |
+
+#### ResolveMessageReportDto
+
+| Field | Type | Required | Rules / Description |
+| --- | --- | --- | --- |
+| `action` | `string` | Yes | enum=dismiss, delete_message, warn_user, suspend_user |
+| `note` | `string` | Yes | minLength=5; maxLength=500; Decision rationale stored with the moderation record |
+| `evidenceAuditId` | `string` | Yes | format=uuid; Matching content access audit created by this administrator for the reported message |
+| `suspensionHours` | `number` | No | minimum=1; maximum=720; default=24; Temporary suspension duration, used only by suspend_user |
+
 #### DevResetResponseDto
 
 | Field | Type | Required | Rules / Description |
 | --- | --- | --- | --- |
+| `adminMonitoring` | `object` | Yes | - |
 | `bookmarks` | `object` | Yes | - |
 | `calls` | `object` | Yes | - |
 | `contactInvitations` | `object` | Yes | - |
@@ -2365,13 +2533,13 @@ python scripts/generate-api-webhook-report.py
 Çıktılar:
 
 - `docs/api-java-webhook-reference.md`
-- `output/pdf/ello-api-java-webhook-dokumani.pdf`
+- `output/pdf/rotachat-api-java-webhook-dokumani.pdf`
 
 Genel teknik doküman:
 
-- `output/pdf/ello-teknik-dokumani.pdf`
+- `output/pdf/rotachat-teknik-dokumani.pdf`
 
 Veri modeli:
 
 - `docs/database-data-model.md`
-- `output/pdf/ellodb-veri-modeli.pdf`
+- `output/pdf/rotachat-veri-modeli.pdf`
