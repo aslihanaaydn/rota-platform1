@@ -225,8 +225,10 @@ güncellenmelidir.
 - Araç, konum, claim ve atama geçmişi
 - Audit/değişiklik geçmişi
 - RotaTakip API ile web arasındaki gerçek veri bağlantısı
-- RotaTakip iş emri akışının hazır RotaChat bot endpointlerine bağlanması
-- RotaTakip iş detayının hazır read-only RotaChat iframe görünümünü açması
+- RotaTakip'in gerçek iş emri olaylarının hazır `@rota/rotachat-client` paketine
+  bağlanması
+- RotaTakip iş detayında istemcinin ürettiği read-only RotaChat iframe URL'sinin
+  gösterilmesi
 - Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
@@ -240,11 +242,12 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-ellO -> RotaChat dönüşüm audit'i, grup odaklı ürün kuralları, bot yaşam döngüsü,
-read-only iframe ve superadmin senkronizasyonu tamamlandı. Sıradaki işlem bu
-çalışma dalını inceleyip `main`e almak; sonrasında RotaTakip bağlantısı veya
-merkezi veritabanı işi ayrı branchte yürütülmelidir. Mevcut veriler silinmemeli
-ve iki backend bağımsız Prisma migration üretmemelidir.
+ellO -> RotaChat dönüşümü `main`e alındı. `codex/emir-rotatakip-integration`
+dalında ortak RotaChat sözleşmeleri, tipli backend istemcisi, sahte iş emri yaşam
+döngüsü testi ve entegrasyon rehberi hazırlandı. Sıradaki işlem bu dalı inceleyip
+`main`e almak ve diğer geliştiricinin gerçek RotaTakip iş emri servisinde olayları
+istemci metotlarına bağlamaktır. Mevcut veriler silinmemeli ve iki backend
+bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

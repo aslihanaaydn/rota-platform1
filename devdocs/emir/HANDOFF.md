@@ -1,6 +1,6 @@
 # Emir Laptop Handoff
 
-Son güncelleme: 4 Ağustos 2026
+Son güncelleme: 5 Ağustos 2026
 
 Bu belge desktop'tan laptop'a geçerken Rota Platform çalışmasını kaldığı yerden
 devam ettirmek içindir. Önce bu dosya, ardından
@@ -23,8 +23,9 @@ bölümünden devam et.
 
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
-- RotaChat geçiş commit'i: `e4a2908`
-- Güncel çalışma dalı: `codex/emir-rotachat-scope`
+- RotaChat temelinin `main` merge commit'i: `f145725`
+- Güncel çalışma dalı: `codex/emir-rotatakip-integration`
+- RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -239,7 +240,7 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 ## 8. Bilinen Teknik Borçlar
 
 - RotaChat web Create React App'ten Vite 8/Vitest 4'e taşındı; typecheck, 52 unit
-  test, production build, 38 Playwright E2E ve nginx Docker image build'i geçti.
+  test, production build, 39 Playwright E2E ve nginx Docker image build'i geçti.
 - Production npm audit: `0 critical`, `2 high`, `0 moderate`, `0 low`. İki kayıt
   RotaChat'in kullanmadığı React Router RSC mode için aynı CSRF advisory'sidir.
   `react-router-dom` 7.18.2 exact pinlidir; yamalı sürüm yayımlandığında
@@ -252,8 +253,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 9. Next Work
 
-ellO -> RotaChat dönüşüm audit'i, Vite/Vitest migration'ı, bot kontrollü grup
-yaşam döngüsü, read-only iframe ve superadmin backfill tamamlandı. Çalışma
-`codex/emir-rotachat-scope` dalında doğrulandı; dal incelenip `main`e alınmalıdır.
-Sonraki ürün işi RotaTakip'in hazır bot/embed sözleşmelerine bağlanması veya
-merkezi Prisma sahipliği arasından seçilip ayrı bir branchte yürütülmelidir.
+ellO -> RotaChat dönüşümü PR #1 ile `main`e alındı. RotaTakip bağlantısı için
+`codex/emir-rotatakip-integration` dalında ortak sözleşme tipleri ve backend-only
+`@rota/rotachat-client` paketi eklendi. Paket grup oluşturma, üye/rol yönetimi,
+bot mesajları, arşivleme ve read-only iframe token/URL işlemlerini kapsar.
+
+Sıradaki iş bu dalı inceleyip `main`e almak, ardından diğer geliştiricinin gerçek
+RotaTakip iş emri olaylarını istemciye bağlamaktır. İş emri modeli hazır değilken
+ikinci bir geçici model veya migration zinciri oluşturulmamalıdır. Bağlantı
+rehberi `docs/rotatakip-rotachat-integration.md` dosyasındadır.
