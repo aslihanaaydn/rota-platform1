@@ -97,6 +97,10 @@ migration kararı olmadan topluca yeniden adlandırılmaz.
   korunarak eski ellO containerlarından yeni RotaChat containerlarına geçildi.
 - `rotachat_network` sabit ağı eklendi ve başka bir containerın RotaChat API'ye
   bu ağ üzerinden erişebildiği doğrulandı.
+- Java webhook package, Maven artifact, container kullanıcısı ve property
+  namespace'i RotaChat teknik kimliğine geçirildi.
+- Aktif API/Java dokümanı, OpenAPI snapshot ve veri modeli raporu güncel RotaChat
+  kaynaklarından yeniden üretildi.
 
 ## 4. Güncel Uygulama Yapısı
 
@@ -227,25 +231,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 - Bulguların çoğu RotaChat'in eski Create React App/`react-scripts` zincirinden
   geliyor.
 - Sass ve React Router geliştirme uyarıları var; build veya testleri bozmuyor.
-- `java-webhook` içindeki bazı Java package adları hâlâ ellO kökenlidir.
+- Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
+  `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
 ## 9. Next Work
 
-Sıradaki iş ellO -> RotaChat dönüşümünün kalan noktalarını denetlemek ve
-tamamlamaktır:
-
-1. Repo genelindeki `ellO`, `ello` ve eski `backend`/`frontend` referanslarını
-   tarayıp kullanıcıya görünen marka, teknik uyumluluk değeri ve eski yol olarak
-   sınıflandır.
-2. Kullanıcıya görünen eski marka kalıntılarını RotaChat olarak düzelt; korunan
-   e-posta, veri kimliği, protokol ve tarayıcı anahtarlarına dokunma.
-3. Workspace komutları, Nginx, CI, Playwright, geçici sunucu scriptleri ve Java
-   webhook yollarının yalnızca yeni RotaChat dizinlerini kullandığını doğrula.
-4. RotaChat API/web tam test, typecheck ve Prisma doğrulama komutlarını yeniden
-   çalıştır.
-5. Swagger, giriş ve temel mesajlaşma akışını canlı doğrula.
-6. Bilerek korunan ellO uyumluluk değerlerini ve kalan dönüşüm borçlarını
-   `CURRENT_STATUS.md` içinde açıkça belgeleyerek kapsamı kapat.
-
-Bu liste tamamlandıktan sonra RotaTakip işleri ekip önceliğine göre yeniden
-sıralanır ve ayrı görevlerle devam eder.
+ellO -> RotaChat dönüşüm audit'i tamamlandı. Bu dal için kalan işlem diff'i
+inceleyip commit/PR ile `main`e almaktır. Sonraki ürün işi RotaTakip, merkezi
+veritabanı veya RotaChat özellikleri arasından ekip önceliğiyle seçilip ayrı bir
+branchte yürütülmelidir.

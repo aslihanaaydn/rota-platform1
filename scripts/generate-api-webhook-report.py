@@ -32,7 +32,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 ROOT = Path(__file__).resolve().parents[1]
 MARKDOWN_PATH = ROOT / "docs" / "api-java-webhook-reference.md"
 OPENAPI_PATH = ROOT / "docs" / "openapi.snapshot.json"
-PDF_PATH = ROOT / "output" / "pdf" / "ello-api-java-webhook-dokumani.pdf"
+PDF_PATH = ROOT / "output" / "pdf" / "rotachat-api-java-webhook-dokumani.pdf"
 
 PAGE_WIDTH, PAGE_HEIGHT = A4
 MARGIN_X = 17 * mm
@@ -285,13 +285,13 @@ def register_fonts() -> tuple[str, str]:
     bold = Path("C:/Windows/Fonts/arialbd.ttf")
     mono = Path("C:/Windows/Fonts/consola.ttf")
     if regular.exists() and bold.exists():
-        pdfmetrics.registerFont(TTFont("ElloSans", str(regular)))
-        pdfmetrics.registerFont(TTFont("ElloSans-Bold", str(bold)))
+        pdfmetrics.registerFont(TTFont("RotaChatSans", str(regular)))
+        pdfmetrics.registerFont(TTFont("RotaChatSans-Bold", str(bold)))
         pdfmetrics.registerFont(
-            TTFont("ElloMono", str(mono if mono.exists() else regular))
+            TTFont("RotaChatMono", str(mono if mono.exists() else regular))
         )
-        return "ElloSans", "ElloSans-Bold"
-    pdfmetrics.registerFont(TTFont("ElloMono", str(mono))) if mono.exists() else None
+        return "RotaChatSans", "RotaChatSans-Bold"
+    pdfmetrics.registerFont(TTFont("RotaChatMono", str(mono))) if mono.exists() else None
     return "Helvetica", "Helvetica-Bold"
 
 
@@ -429,7 +429,7 @@ def make_styles(font_name: str, bold_font: str):
         "code": ParagraphStyle(
             "Code",
             parent=sample["Code"],
-            fontName="ElloMono" if "ElloMono" in pdfmetrics.getRegisteredFontNames() else font_name,
+            fontName="RotaChatMono" if "RotaChatMono" in pdfmetrics.getRegisteredFontNames() else font_name,
             fontSize=6.8,
             leading=9.3,
             textColor=colors.HexColor("#1E2D38"),
@@ -468,7 +468,7 @@ def inline_markup(value: str) -> str:
 
     def stash_code(match):
         placeholders.append(
-            f"<font name='ElloMono' color='#17324D'>{html.escape(match.group(1))}</font>"
+            f"<font name='RotaChatMono' color='#17324D'>{html.escape(match.group(1))}</font>"
         )
         return f"@@CODE{len(placeholders) - 1}@@"
 
@@ -696,10 +696,10 @@ def page_chrome(canvas, doc):
         return
     canvas.saveState()
     canvas.setFillColor(NAVY)
-    canvas.setFont("ElloSans-Bold", 8.1)
-    canvas.drawString(MARGIN_X, PAGE_HEIGHT - 10.5 * mm, "ellO / API + Java Webhook")
+    canvas.setFont("RotaChatSans-Bold", 8.1)
+    canvas.drawString(MARGIN_X, PAGE_HEIGHT - 10.5 * mm, "RotaChat / API + Java Webhook")
     canvas.setFillColor(MUTED)
-    canvas.setFont("ElloSans", 7.6)
+    canvas.setFont("RotaChatSans", 7.6)
     canvas.drawRightString(
         PAGE_WIDTH - MARGIN_X,
         PAGE_HEIGHT - 10.5 * mm,
@@ -708,7 +708,7 @@ def page_chrome(canvas, doc):
     canvas.setStrokeColor(LINE_COLOR)
     canvas.line(MARGIN_X, PAGE_HEIGHT - 13.5 * mm, PAGE_WIDTH - MARGIN_X, PAGE_HEIGHT - 13.5 * mm)
     canvas.line(MARGIN_X, 12 * mm, PAGE_WIDTH - MARGIN_X, 12 * mm)
-    canvas.setFont("ElloSans", 7.6)
+    canvas.setFont("RotaChatSans", 7.6)
     canvas.drawString(MARGIN_X, 7.7 * mm, "Kaynak: OpenAPI + uygulama kodu")
     canvas.drawRightString(
         PAGE_WIDTH - MARGIN_X,
@@ -739,8 +739,8 @@ def build_pdf(markdown: str, openapi: dict):
         rightMargin=MARGIN_X,
         topMargin=MARGIN_TOP,
         bottomMargin=MARGIN_BOTTOM,
-        title="ellO API ve Java Webhook Teknik Referansı",
-        author="ellO",
+        title="RotaChat API ve Java Webhook Teknik Referansı",
+        author="RotaChat",
         subject="NestJS REST, Socket.IO ve Spring Boot webhook sözleşmesi",
     )
     doc.addPageTemplates([PageTemplate(id="content", frames=[frame], onPage=page_chrome)])
@@ -757,7 +757,7 @@ def build_pdf(markdown: str, openapi: dict):
         Spacer(1, 22 * mm),
         SectionLabel("Teknik Entegrasyon Referansı", bold_font),
         Spacer(1, 10 * mm),
-        Paragraph("ellO API ve Java Webhook", styles["cover_title"]),
+        Paragraph("RotaChat API ve Java Webhook", styles["cover_title"]),
         Paragraph(
             "REST · Socket.IO · WebRTC Signaling · Spring Boot Adapter",
             styles["cover_subtitle"],

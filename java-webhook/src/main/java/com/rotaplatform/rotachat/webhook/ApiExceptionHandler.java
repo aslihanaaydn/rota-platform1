@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import java.time.Instant;
 import org.springframework.http.HttpStatus;

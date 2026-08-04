@@ -1,4 +1,4 @@
-title = "ellO Gitleaks configuration"
+title = "RotaChat Gitleaks configuration"
 
 [extend]
 useDefault = true
@@ -16,5 +16,5 @@ description = "Expired 2020 JWT fixture from the removed frontend template backe
 condition = "AND"
 targetRules = ["jwt"]
 regexTarget = "line"
-paths = ['''^frontend/src/helpers/(jwt-token-access/accessToken\.js|fakeBackend\.ts)$''']
+paths = ['''^apps/rotachat-web/src/helpers/(jwt-token-access/accessToken\.js|fakeBackend\.ts)$''']
 regexes = ['''Bearer\s+eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+''']

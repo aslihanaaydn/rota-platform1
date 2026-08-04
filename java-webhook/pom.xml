@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.ello</groupId>
-    <artifactId>ello-java-webhook</artifactId>
+    <groupId>com.rotaplatform.rotachat</groupId>
+    <artifactId>rotachat-java-webhook</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <name>ello-java-webhook</name>
-    <description>Validated webhook adapter for the ellO chat backend</description>
+    <name>rotachat-java-webhook</name>
+    <description>Validated webhook adapter for the RotaChat backend</description>
 
     <properties>
         <java.version>17</java.version>

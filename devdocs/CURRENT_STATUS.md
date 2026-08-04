@@ -77,6 +77,9 @@ yeniden oluşturulur.
   RotaChat oldu.
 - API health çıktısı `rotachat-api`, Swagger başlığı `RotaChat API` olarak
   güncellendi.
+- Java webhook package kökü `com.rotaplatform.rotachat.webhook`, Maven artifact'ı
+  ve uygulama adı `rotachat-java-webhook`, dahili property namespace'i ise
+  `rotachat.*` olarak güncellendi.
 - Otomasyon botunun görünen adı `RotaChat Automation Bot` oldu. Mevcut bot
   kaydı bulunduğunda kimliği ve mesaj geçmişi korunarak adı güncellenir.
 - Mevcut demo kullanıcı e-postaları (`@ello.com`), otomasyon botu e-postası ve
@@ -152,7 +155,12 @@ RotaChat geçişinden sonra:
 - RotaChat API unit testleri: 13 suite, 60 test geçti
 - RotaChat API E2E testleri: 1 suite, 17 test geçti
 - RotaChat web testleri: 15 suite, 49 test geçti
+- Java webhook: 20 test geçti; canlı health servisi `rotachat-java-webhook`
 - Prisma generate ve schema validate: geçti
+- Veritabanı audit: 55 indeks ve 27 foreign key geçti
+- OpenAPI snapshot: canlı `RotaChat API v0.1.0` kaynağından 56 path, 70 operasyon
+  ve 70 şemayla yenilendi
+- Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
 - RotaTakip testleri: 1 test geçti
 - Docker Compose config doğrulaması: geçti
@@ -211,20 +219,10 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-Bir sonraki geliştirme adımı merkezi veritabanı ve entegrasyon sınırıdır:
-
-1. `apps/rotachat-api/prisma` şema ve migration zincirini inceleyip
-   `packages/database` sahipliğine veri kaybetmeden geçiş planı hazırlamak.
-2. RotaTakip için bölge, il, saha, iş kodu ve rol kapsamını eklemeli modellerle
-   tasarlamak.
-3. İş emri, katılımcı, personel durumu, araç ve audit tablolarını gelecekte çoklu
-   personele açılabilecek şekilde modellemek.
-4. İlk gerçek RotaTakip API'sini bölgesel bekleyen iş listesiyle web'e bağlamak.
-5. İş emri oluşturulunca RotaChat bot API'sinden grup açan idempotent entegrasyon
-   akışını eklemek.
-
-Bu aşamada mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration
-üretmemelidir.
+ellO -> RotaChat dönüşüm audit'i tamamlandı. Sıradaki işlem bu çalışma dalını
+inceleyip `main`e almak; sonrasında RotaTakip, merkezi veritabanı veya yeni ürün
+özellikleri ekip önceliğiyle ayrı branchlerde planlanmalıdır. Mevcut veriler
+silinmemeli ve iki backend bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

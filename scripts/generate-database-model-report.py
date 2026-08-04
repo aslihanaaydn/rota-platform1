@@ -32,7 +32,7 @@ from reportlab.pdfgen.canvas import Canvas
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "apps" / "rotachat-api" / "prisma" / "schema.prisma"
 MARKDOWN_PATH = ROOT / "docs" / "database-data-model.md"
-PDF_PATH = ROOT / "output" / "pdf" / "ellodb-veri-modeli.pdf"
+PDF_PATH = ROOT / "output" / "pdf" / "rotachat-veri-modeli.pdf"
 
 PAGE_WIDTH, PAGE_HEIGHT = A4
 MARGIN_X = 18 * mm
@@ -70,6 +70,8 @@ MODEL_DESCRIPTIONS = {
     "Conversation": "Direkt, grup ve yalnızca yöneticilere açık yönetim sohbetlerini tek yapıda temsil eder.",
     "ConversationParticipant": "Kullanıcı ile sohbet arasındaki üyelik, rol, okuma ve ayrılma durumunu tutar.",
     "Message": "Mesaj içeriğini, reply bağını, forward bilgisini ve yumuşak silme durumunu saklar.",
+    "AdminMessageAccessAudit": "Bir yöneticinin maskeli mesaj içeriğini hangi gerekçe ve amaçla açtığını denetlenebilir biçimde kaydeder.",
+    "MessageReport": "Kullanıcı mesaj şikayetlerini, inceleme durumunu, moderasyon kararını ve kararı veren yöneticiyi saklar.",
     "MessageBookmark": "Bir kullanıcının belirli bir mesajı kişisel olarak kaydetmesini sağlar.",
     "ConversationPreference": "Kullanıcıya özel sohbet kaydetme, arşivleme ve gizleme tercihlerini tutar.",
     "CallRecord": "Birebir sesli aramaların arayan, alıcı, durum ve zaman bilgisini kaydeder.",
@@ -81,6 +83,7 @@ MODEL_GROUPS = [
     ("Destek sistemi", ["SupportTicket", "SupportTicketActivity"]),
     ("Sohbet çekirdeği", ["Conversation", "ConversationParticipant"]),
     ("Mesajlaşma", ["Message", "MessageAttachment"]),
+    ("Moderasyon ve denetim", ["AdminMessageAccessAudit", "MessageReport"]),
     ("Kişisel durum ve çağrı", ["MessageBookmark", "ConversationPreference", "CallRecord"]),
 ]
 
@@ -213,14 +216,14 @@ def parse_schema() -> tuple[list[Model], dict[str, list[str]], list[Relation]]:
                 )
             )
 
-    if len(models) != 11:
+    if len(models) != 13:
         raise RuntimeError(
-            f"Beklenen 11 Prisma modeli yerine {len(models)} model bulundu. "
+            f"Beklenen 13 Prisma modeli yerine {len(models)} model bulundu. "
             "Rapor açıklamalarını gözden geçirin."
         )
-    if len(enums) != 10:
+    if len(enums) != 14:
         raise RuntimeError(
-            f"Beklenen 10 enum yerine {len(enums)} enum bulundu. "
+            f"Beklenen 14 enum yerine {len(enums)} enum bulundu. "
             "Rapor açıklamalarını gözden geçirin."
         )
     return models, enums, relations
@@ -290,7 +293,7 @@ def generate_markdown(
     enum_names = set(enums)
     today = date.today().strftime("%d.%m.%Y")
     lines = [
-        "# ElloDB Güncel Veri Modeli",
+        "# RotaChat Güncel Veri Modeli",
         "",
         f"Güncelleme tarihi: {today}",
         "",
@@ -301,11 +304,11 @@ def generate_markdown(
         "",
         "## Genel Bakış",
         "",
-        "ellO, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir "
+        "RotaChat, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir "
         "mesajlaşma uygulamasıdır. Güncel şema kullanıcı, iletişim daveti, "
         "destek talebi, direkt/grup/yönetim sohbeti, mesaj, reply, bookmark, "
-        "kişisel sohbet tercihi, çağrı geçmişi ve kalıcı mesaj eki akışlarını "
-        "kapsar.",
+        "moderasyon raporu, yönetici içerik erişim denetimi, kişisel sohbet "
+        "tercihi, çağrı geçmişi ve kalıcı mesaj eki akışlarını kapsar.",
         "",
         f"- {len(models)} fiziksel tablo",
         f"- {len(enums)} enum",
@@ -413,6 +416,10 @@ def generate_markdown(
             "korunur.",
             "- Dosyalar yalnızca URL olarak değil, `MessageAttachment.data` "
             "alanında `Bytes` olarak kalıcı saklanır.",
+            "- Yönetici mesaj içeriği erişimleri gerekçe ve amaçla "
+            "`AdminMessageAccessAudit` tablosunda denetlenir.",
+            "- Mesaj şikayetlerinde aynı kullanıcının aynı mesajı tekrar "
+            "şikayet etmesi birleşik unique kuralıyla engellenir.",
             "- Eski SQL Server raporundaki grup oluşturma trigger'ı güncel "
             "Prisma şemasında yoktur; yetkilendirme uygulama katmanındadır.",
             "- Direkt sohbet çifti için database-level unique pair key yoktur; "
@@ -435,9 +442,9 @@ def register_fonts() -> tuple[str, str]:
     regular = Path("C:/Windows/Fonts/arial.ttf")
     bold = Path("C:/Windows/Fonts/arialbd.ttf")
     if regular.exists() and bold.exists():
-        pdfmetrics.registerFont(TTFont("ElloSans", str(regular)))
-        pdfmetrics.registerFont(TTFont("ElloSans-Bold", str(bold)))
-        return "ElloSans", "ElloSans-Bold"
+        pdfmetrics.registerFont(TTFont("RotaChatSans", str(regular)))
+        pdfmetrics.registerFont(TTFont("RotaChatSans-Bold", str(bold)))
+        return "RotaChatSans", "RotaChatSans-Bold"
     return "Helvetica", "Helvetica-Bold"
 
 
@@ -458,8 +465,8 @@ class PageNumberCanvas(Canvas):
                 self.setStrokeColor(LINE_COLOR)
                 self.line(MARGIN_X, 12 * mm, PAGE_WIDTH - MARGIN_X, 12 * mm)
                 self.setFillColor(MUTED)
-                self.setFont("ElloSans", 8)
-                self.drawString(MARGIN_X, 7.8 * mm, "ElloDB Veri Modeli")
+                self.setFont("RotaChatSans", 8)
+                self.drawString(MARGIN_X, 7.8 * mm, "RotaChat Veri Modeli")
                 self.drawRightString(
                     PAGE_WIDTH - MARGIN_X,
                     7.8 * mm,
@@ -655,7 +662,7 @@ def styled_table(
             [
                 ("BACKGROUND", (0, 0), (-1, 0), NAVY),
                 ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-                ("FONTNAME", (0, 0), (-1, 0), "ElloSans-Bold"),
+                ("FONTNAME", (0, 0), (-1, 0), "RotaChatSans-Bold"),
                 ("FONTNAME", (0, 1), (-1, -1), font_name),
                 ("FONTSIZE", (0, 0), (-1, 0), 7.4),
                 ("FONTSIZE", (0, 1), (-1, -1), body_size),
@@ -732,10 +739,10 @@ def draw_later_page(canvas: Canvas, doc):
         return
     canvas.saveState()
     canvas.setFillColor(NAVY)
-    canvas.setFont("ElloSans-Bold", 8.2)
-    canvas.drawString(MARGIN_X, PAGE_HEIGHT - 11 * mm, "ellO / ElloDB")
+    canvas.setFont("RotaChatSans-Bold", 8.2)
+    canvas.drawString(MARGIN_X, PAGE_HEIGHT - 11 * mm, "RotaChat / Veri Modeli")
     canvas.setFillColor(MUTED)
-    canvas.setFont("ElloSans", 7.8)
+    canvas.setFont("RotaChatSans", 7.8)
     canvas.drawRightString(
         PAGE_WIDTH - MARGIN_X,
         PAGE_HEIGHT - 11 * mm,
@@ -771,8 +778,8 @@ def build_pdf(
         rightMargin=MARGIN_X,
         topMargin=MARGIN_TOP,
         bottomMargin=MARGIN_BOTTOM,
-        title="ElloDB Güncel Veri Modeli",
-        author="ellO",
+        title="RotaChat Güncel Veri Modeli",
+        author="RotaChat",
         subject="PostgreSQL ve Prisma veritabanı şema analizi",
     )
     doc.addPageTemplates(
@@ -787,9 +794,9 @@ def build_pdf(
             Spacer(1, 24 * mm),
             SectionLabel("Veri Modeli Raporu", bold_font),
             Spacer(1, 10 * mm),
-            Paragraph("ElloDB", styles["title"]),
+            Paragraph("RotaChat Veri Modeli", styles["title"]),
             Paragraph(
-                "ellO Mesajlaşma Uygulaması - Güncel Veritabanı Şema Analizi",
+                "RotaChat Mesajlaşma Uygulaması - Güncel Veritabanı Şema Analizi",
                 styles["subtitle"],
             ),
             Spacer(1, 17 * mm),
@@ -832,7 +839,7 @@ def build_pdf(
         [
             Paragraph("1. Genel Bakış", styles["h1"]),
             Paragraph(
-                "ElloDB; kullanıcı yönetimi, iletişim davetleri, destek talepleri, "
+                "RotaChat veritabanı; kullanıcı yönetimi, iletişim davetleri, destek talepleri, "
                 "direkt/grup/yönetim sohbetleri, gerçek zamanlı mesajlar, reply ve "
                 "bookmark kayıtları, kişisel sohbet tercihleri, çağrı geçmişi ve "
                 "kalıcı dosya eklerini kapsayan PostgreSQL veritabanıdır. Prisma "
@@ -899,8 +906,8 @@ def build_pdf(
     story.append(Paragraph(f"{section_number}. ER Diyagramları", styles["h1"]))
     story.append(
         Paragraph(
-            "Diyagramlar okunabilirlik için mesajlaşma çekirdeği ve destek/iletişim "
-            "modülleri olarak ikiye ayrılmıştır. Çizgiler açık foreign-key "
+            "Diyagramlar okunabilirlik için mesajlaşma çekirdeği, destek/iletişim "
+            "ve moderasyon modülleri olarak ayrılmıştır. Çizgiler açık foreign-key "
             "bağlantılarını gösterir.",
             styles["body"],
         )
@@ -958,6 +965,30 @@ def build_pdf(
                 "Destek, iletişim ve çağrı modülleri",
                 auxiliary_nodes,
                 auxiliary_edges,
+                font_name,
+                bold_font,
+            ),
+            PageBreak(),
+        ]
+    )
+    moderation_nodes = {
+        "User": (7 * mm, 59 * mm, 40 * mm, 18 * mm),
+        "Message": (65 * mm, 59 * mm, 40 * mm, 18 * mm),
+        "AdminMessageAccessAudit": (119 * mm, 69 * mm, 52 * mm, 18 * mm),
+        "MessageReport": (119 * mm, 29 * mm, 46 * mm, 18 * mm),
+    }
+    moderation_edges = [
+        ("AdminMessageAccessAudit", "User"),
+        ("AdminMessageAccessAudit", "Message"),
+        ("MessageReport", "User"),
+        ("MessageReport", "Message"),
+    ]
+    story.extend(
+        [
+            SchemaDiagram(
+                "Moderasyon ve içerik erişim denetimi",
+                moderation_nodes,
+                moderation_edges,
                 font_name,
                 bold_font,
             ),
@@ -1049,7 +1080,7 @@ def build_pdf(
                 "için indekslidir.<br/>"
                 "• ticket durum/öncelik ve atanmış admin sorguları bileşik indekslerle "
                 "desteklenir.<br/>"
-                "• Şema denetimi 46 beklenen indeks ve 22 foreign-key silme kuralını "
+                "• Şema denetimi 55 beklenen indeks ve 27 foreign-key silme kuralını "
                 "otomatik kontrol eder.",
                 styles["body"],
             ),
@@ -1072,6 +1103,10 @@ def build_pdf(
                 "• Bot gruplarında externalRef tekildir; farklı externalRef değerleri "
                 "birden fazla bot grubuna izin verir.<br/>"
                 "• Grup başına isteğe bağlı tek bir management sohbeti bulunabilir.<br/>"
+                "• Yönetici içerik açma işlemleri gerekçe ve amaçla ayrı denetim "
+                "tablosuna yazılır.<br/>"
+                "• Mesaj şikayetleri yaşam döngüsü ve moderasyon kararıyla kalıcı "
+                "olarak izlenir.<br/>"
                 "• Eski SQL Server trigger'ı kaldırılmıştır; grup yetkilendirmesi "
                 "uygulama katmanındadır.",
                 styles["body"],

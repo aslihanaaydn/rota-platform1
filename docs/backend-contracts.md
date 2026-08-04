@@ -589,7 +589,7 @@ Alanlar:
 - Tekrarlanan istekteki farkli grup alanlari mevcut gruba uygulanmaz. Mevcut
   otomasyon grubunu degistirmek icin ilgili `PATCH /api/bot/groups/{id}`
   endpoint'i kullanilir.
-- `initialBotMessage`: Grup acildiktan sonra `ellO Automation Bot` adina gonderilir.
+- `initialBotMessage`: Grup acildiktan sonra `RotaChat Automation Bot` adina gonderilir.
 - Eski Java payloadlari icin `initialSystemMessage` alani da desteklenir.
 - Bot servis hesabi gruba otomatik eklenir. Parolasi disariya acilmaz ve normal
   kullanici oturumu icin kullanilmaz.

@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;

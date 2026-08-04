@@ -1,6 +1,6 @@
-# ElloDB Güncel Veri Modeli
+# RotaChat Güncel Veri Modeli
 
-Güncelleme tarihi: 27.07.2026
+Güncelleme tarihi: 04.08.2026
 
 Kaynak: `apps/rotachat-api/prisma/schema.prisma`
 
@@ -8,11 +8,11 @@ Kaynak: `apps/rotachat-api/prisma/schema.prisma`
 
 ## Genel Bakış
 
-ellO, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir mesajlaşma uygulamasıdır. Güncel şema kullanıcı, iletişim daveti, destek talebi, direkt/grup/yönetim sohbeti, mesaj, reply, bookmark, kişisel sohbet tercihi, çağrı geçmişi ve kalıcı mesaj eki akışlarını kapsar.
+RotaChat, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir mesajlaşma uygulamasıdır. Güncel şema kullanıcı, iletişim daveti, destek talebi, direkt/grup/yönetim sohbeti, mesaj, reply, bookmark, moderasyon raporu, yönetici içerik erişim denetimi, kişisel sohbet tercihi, çağrı geçmişi ve kalıcı mesaj eki akışlarını kapsar.
 
-- 11 fiziksel tablo
-- 10 enum
-- 22 açık foreign-key ilişkisi
+- 13 fiziksel tablo
+- 14 enum
+- 27 açık foreign-key ilişkisi
 - UUID tabanlı anahtarlar ve PostgreSQL
 - Mesaj retry idempotency, soft delete ve kullanıcıya özel tercihler
 
@@ -20,13 +20,15 @@ ellO, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir mesajlaşma 
 
 | Prisma modeli | PostgreSQL tablosu | Fiziksel alan | Açıklama |
 | --- | --- | ---: | --- |
-| `User` | `users` | 11 | Kimlik doğrulama, rol, profil ve kullanıcıya bağlı tüm iş kayıtlarının merkezidir. |
+| `User` | `users` | 14 | Kimlik doğrulama, rol, profil ve kullanıcıya bağlı tüm iş kayıtlarının merkezidir. |
 | `ContactInvitation` | `contact_invitations` | 8 | Kullanıcılar arasındaki bekleyen, kabul edilen veya reddedilen iletişim davetlerini tutar. |
 | `SupportTicket` | `support_tickets` | 12 | Kullanıcının açtığı destek talebini, atanan admini, önceliği ve yaşam döngüsünü saklar. |
 | `SupportTicketActivity` | `support_ticket_activities` | 7 | Destek taleplerindeki atama, durum ve öncelik değişikliklerinin denetim geçmişidir. |
 | `Conversation` | `conversations` | 14 | Direkt, grup ve yalnızca yöneticilere açık yönetim sohbetlerini tek yapıda temsil eder. |
 | `ConversationParticipant` | `conversation_participants` | 6 | Kullanıcı ile sohbet arasındaki üyelik, rol, okuma ve ayrılma durumunu tutar. |
 | `Message` | `messages` | 11 | Mesaj içeriğini, reply bağını, forward bilgisini ve yumuşak silme durumunu saklar. |
+| `AdminMessageAccessAudit` | `admin_message_access_audits` | 6 | Bir yöneticinin maskeli mesaj içeriğini hangi gerekçe ve amaçla açtığını denetlenebilir biçimde kaydeder. |
+| `MessageReport` | `message_reports` | 13 | Kullanıcı mesaj şikayetlerini, inceleme durumunu, moderasyon kararını ve kararı veren yöneticiyi saklar. |
 | `MessageBookmark` | `message_bookmarks` | 5 | Bir kullanıcının belirli bir mesajı kişisel olarak kaydetmesini sağlar. |
 | `ConversationPreference` | `conversation_preferences` | 7 | Kullanıcıya özel sohbet kaydetme, arşivleme ve gizleme tercihlerini tutar. |
 | `CallRecord` | `call_records` | 10 | Birebir sesli aramaların arayan, alıcı, durum ve zaman bilgisini kaydeder. |
@@ -49,6 +51,9 @@ Kimlik doğrulama, rol, profil ve kullanıcıya bağlı tüm iş kayıtlarının
 | `about` | `String?` | Nullable |
 | `location` | `String?` | Nullable |
 | `profileImage` | `String?` | Nullable, Text |
+| `moderationWarningCount` | `Int` | Not null, Default: 0 |
+| `suspendedUntil` | `DateTime?` | Nullable |
+| `suspensionReason` | `String?` | Nullable, Text |
 | `createdAt` | `DateTime` | Not null, Default: now() |
 | `updatedAt` | `DateTime` | Not null, Otomatik güncellenir |
 
@@ -166,6 +171,43 @@ Mesaj içeriğini, reply bağını, forward bilgisini ve yumuşak silme durumunu
 
 Model kuralları: `unique([senderId, clientMessageId])`, `index([conversationId, createdAt])`, `index([senderId])`, `index([replyToMessageId])`, `index([messageType])`, `index([deletedAt])`
 
+### AdminMessageAccessAudit (`admin_message_access_audits`)
+
+Bir yöneticinin maskeli mesaj içeriğini hangi gerekçe ve amaçla açtığını denetlenebilir biçimde kaydeder.
+
+| Alan | Tür | Kural |
+| --- | --- | --- |
+| `id` | `String` | PK, Not null, Default: uuid(), Uuid |
+| `adminId` | `String` | Not null, Uuid |
+| `messageId` | `String` | Not null, Uuid |
+| `reason` | `AdminMessageAccessReason` | Not null |
+| `justification` | `String` | Not null, Text |
+| `createdAt` | `DateTime` | Not null, Default: now() |
+
+Model kuralları: `index([adminId, createdAt])`, `index([messageId, createdAt])`, `index([reason])`
+
+### MessageReport (`message_reports`)
+
+Kullanıcı mesaj şikayetlerini, inceleme durumunu, moderasyon kararını ve kararı veren yöneticiyi saklar.
+
+| Alan | Tür | Kural |
+| --- | --- | --- |
+| `id` | `String` | PK, Not null, Default: uuid(), Uuid |
+| `messageId` | `String` | Not null, Uuid |
+| `reporterId` | `String` | Not null, Uuid |
+| `reason` | `MessageReportReason` | Not null |
+| `details` | `String?` | Nullable, Text |
+| `status` | `MessageReportStatus` | Not null, Default: pending |
+| `resolutionAction` | `ModerationResolutionAction?` | Nullable |
+| `resolutionNote` | `String?` | Nullable, Text |
+| `reviewedByAdminId` | `String?` | Nullable, Uuid |
+| `evidenceAuditId` | `String?` | Nullable, Uuid |
+| `createdAt` | `DateTime` | Not null, Default: now() |
+| `updatedAt` | `DateTime` | Not null, Otomatik güncellenir |
+| `resolvedAt` | `DateTime?` | Nullable |
+
+Model kuralları: `unique([messageId, reporterId])`, `index([status, createdAt])`, `index([reason, status])`, `index([reviewedByAdminId, resolvedAt])`
+
 ### MessageBookmark (`message_bookmarks`)
 
 Bir kullanıcının belirli bir mesajı kişisel olarak kaydetmesini sağlar.
@@ -248,6 +290,11 @@ erDiagram
   Conversation ||--o{ Message : "conversation"
   User o|--o{ Message : "sender"
   Message o|--o{ Message : "replyTo"
+  User ||--o{ AdminMessageAccessAudit : "admin"
+  Message ||--o{ AdminMessageAccessAudit : "message"
+  Message ||--o{ MessageReport : "message"
+  User ||--o{ MessageReport : "reporter"
+  User o|--o{ MessageReport : "reviewedByAdmin"
   User ||--o{ MessageBookmark : "user"
   Message ||--o{ MessageBookmark : "message"
   User ||--o{ ConversationPreference : "user"
@@ -276,6 +323,11 @@ erDiagram
 | `Message` | `Conversation` | `conversationId` | N -> 1 | `Cascade` |
 | `Message` | `User` | `senderId` | N -> 0..1 | `SetNull` |
 | `Message` | `Message` | `replyToMessageId` | N -> 0..1 | `SetNull` |
+| `AdminMessageAccessAudit` | `User` | `adminId` | N -> 1 | `Restrict` |
+| `AdminMessageAccessAudit` | `Message` | `messageId` | N -> 1 | `Cascade` |
+| `MessageReport` | `Message` | `messageId` | N -> 1 | `Cascade` |
+| `MessageReport` | `User` | `reporterId` | N -> 1 | `Cascade` |
+| `MessageReport` | `User` | `reviewedByAdminId` | N -> 0..1 | `SetNull` |
 | `MessageBookmark` | `User` | `userId` | N -> 1 | `Cascade` |
 | `MessageBookmark` | `Message` | `messageId` | N -> 1 | `Cascade` |
 | `ConversationPreference` | `User` | `userId` | N -> 1 | `Cascade` |
@@ -298,6 +350,10 @@ erDiagram
 - `SupportTicketPriority`: `low`, `medium`, `high`
 - `SupportTicketStatus`: `open`, `in_progress`, `resolved`, `closed`
 - `SupportTicketActivityAction`: `created`, `assigned`, `unassigned`, `transferred`, `status_changed`, `priority_changed`, `note_updated`
+- `AdminMessageAccessReason`: `support_request`, `abuse_investigation`, `security_incident`, `system_test`, `other`
+- `MessageReportReason`: `harassment`, `sexual_content`, `violence_or_threat`, `spam`, `impersonation`, `other`
+- `MessageReportStatus`: `pending`, `resolved`, `dismissed`
+- `ModerationResolutionAction`: `dismiss`, `delete_message`, `warn_user`, `suspend_user`
 
 ## Veri Bütünlüğü ve Tasarım Notları
 
@@ -309,6 +365,8 @@ erDiagram
 - Okundu bilgisi ayrı MessageStatus tablosu yerine katılımcının `lastReadAt` alanıyla izlenir.
 - Mesaj reply ilişkisi `replyToMessageId` self-reference alanıyla korunur.
 - Dosyalar yalnızca URL olarak değil, `MessageAttachment.data` alanında `Bytes` olarak kalıcı saklanır.
+- Yönetici mesaj içeriği erişimleri gerekçe ve amaçla `AdminMessageAccessAudit` tablosunda denetlenir.
+- Mesaj şikayetlerinde aynı kullanıcının aynı mesajı tekrar şikayet etmesi birleşik unique kuralıyla engellenir.
 - Eski SQL Server raporundaki grup oluşturma trigger'ı güncel Prisma şemasında yoktur; yetkilendirme uygulama katmanındadır.
 - Direkt sohbet çifti için database-level unique pair key yoktur; tekilleştirme servis katmanında yapılır.
 

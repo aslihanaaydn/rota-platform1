@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import tools.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
@@ -21,7 +21,7 @@ public class WebhookController {
 
     public WebhookController(
             WebhookForwardingService forwardingService,
-            @Value("${ello.webhook.secret}") String webhookSecret) {
+            @Value("${rotachat.webhook.secret}") String webhookSecret) {
         this.forwardingService = forwardingService;
         if (webhookSecret.isBlank()) {
             throw new IllegalArgumentException("WEBHOOK_SECRET must not be blank");

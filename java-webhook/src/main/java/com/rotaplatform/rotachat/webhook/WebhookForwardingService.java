@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;

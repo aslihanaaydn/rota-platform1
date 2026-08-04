@@ -1,4 +1,4 @@
-package com.ello.webhook;
+package com.rotaplatform.rotachat.webhook;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -13,8 +13,8 @@ public class HttpClientConfiguration {
 
     @Bean
     RestClient.Builder restClientBuilder(
-            @Value("${ello.chat.connect-timeout}") Duration connectTimeout,
-            @Value("${ello.chat.read-timeout}") Duration readTimeout) {
+            @Value("${rotachat.chat.connect-timeout}") Duration connectTimeout,
+            @Value("${rotachat.chat.read-timeout}") Duration readTimeout) {
         requirePositive(connectTimeout, "CHAT_BACKEND_CONNECT_TIMEOUT");
         requirePositive(readTimeout, "CHAT_BACKEND_READ_TIMEOUT");
 

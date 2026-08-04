@@ -1,6 +1,7 @@
 # Database package
 
-The existing ellO Prisma schema and migrations remain under `backend/prisma`
+The existing RotaChat Prisma schema and migrations remain under
+`apps/rotachat-api/prisma`
 until the additive RotaTakip migration is designed. This directory will become
 the single migration owner for both APIs before the first shared-schema change.
 
