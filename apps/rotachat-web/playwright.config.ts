@@ -10,7 +10,7 @@ const reuseExistingServer =
 const backendCommand =
   process.env.E2E_BACKEND_COMMAND ||
   (process.env.CI
-    ? "npm --prefix ../rotachat-api run build && npm --prefix ../rotachat-api run start"
+    ? "npm --prefix ../rotachat-api run start"
     : "npm --prefix ../rotachat-api run start:dev");
 
 export default defineConfig({
