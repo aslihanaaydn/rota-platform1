@@ -7,6 +7,11 @@ const frontendPort = new URL(frontendUrl).port || "5273";
 const backendPort = new URL(backendUrl).port || "3100";
 const reuseExistingServer =
   process.env.E2E_REUSE_EXISTING_SERVER === "true";
+const backendCommand =
+  process.env.E2E_BACKEND_COMMAND ||
+  (process.env.CI
+    ? "npm --prefix ../rotachat-api run build && npm --prefix ../rotachat-api run start"
+    : "npm --prefix ../rotachat-api run start:dev");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -37,10 +42,10 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "npm --prefix ../rotachat-api run start:dev",
+      command: backendCommand,
       url: `${backendUrl}/api/health`,
       reuseExistingServer,
-      timeout: 120_000,
+      timeout: process.env.CI ? 180_000 : 120_000,
       env: {
         ...process.env,
         NODE_ENV: "development",

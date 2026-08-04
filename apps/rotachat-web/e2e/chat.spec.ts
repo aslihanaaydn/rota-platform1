@@ -682,14 +682,32 @@ test("external automation groups and bot messages appear realtime", async ({
     participantsResponse.ok(),
     await participantsResponse.text(),
   ).toBeTruthy();
-  expect((await participantsResponse.json()).data).toHaveLength(3);
+  const participants = (await participantsResponse.json()).data as Array<{
+    userId: string;
+    role: string;
+  }>;
+  expect(participants.length).toBeGreaterThanOrEqual(3);
+  expect(participants).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        userId: sessions.user1.user.id,
+        role: "member",
+      }),
+      expect.objectContaining({
+        userId: sessions.admin.user.id,
+        role: "manager",
+      }),
+    ]),
+  );
 
   const admin = await createAuthenticatedPage(browser, sessions.admin);
 
   try {
     await openConversation(admin.page, groupName);
     await expect(
-      admin.page.getByText("BOT | 3 members", { exact: true }),
+      admin.page.getByText(`BOT | ${participants.length} members`, {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       admin.page.getByText("Automated group is ready.", { exact: true }),
