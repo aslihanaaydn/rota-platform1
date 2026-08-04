@@ -289,6 +289,9 @@ export class ConversationResponseDto {
   @ApiProperty({ default: false })
   isArchived!: boolean;
 
+  @ApiProperty({ default: false })
+  isMuted!: boolean;
+
   @ApiPropertyOptional({ format: "uuid", nullable: true })
   parentConversationId!: string | null;
 

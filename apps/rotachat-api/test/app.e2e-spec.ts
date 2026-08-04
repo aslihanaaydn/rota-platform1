@@ -1054,6 +1054,7 @@ describe("App e2e", () => {
   it("executes idempotent external automation flows as the bot", async () => {
     const admin = await register("automation_admin");
     const member = await register("automation_member");
+    const automaticAdmin = await createAuthAdmin("automatic_group_admin");
     const laterMember = await usersService.create({
       username: "automation_later_member",
       email: "automation_later_member@test.local",
@@ -1134,6 +1135,10 @@ describe("App e2e", () => {
           userId: admin.user.id,
           role: "manager",
         }),
+        expect.objectContaining({
+          userId: automaticAdmin.user.id,
+          role: "manager",
+        }),
         expect.objectContaining({ userId: member.user.id }),
         expect.objectContaining({ userId: botUser.id }),
       ]),
@@ -1157,6 +1162,54 @@ describe("App e2e", () => {
     expect(listedParticipants.body.data).toHaveLength(
       created.body.data.participants.length,
     );
+
+    const defaultAdminPreference = await request(app.getHttpServer())
+      .get(`/api/conversations/${created.body.data.id}`)
+      .set("authorization", `Bearer ${automaticAdmin.accessToken}`)
+      .expect(200);
+    expect(defaultAdminPreference.body.data.isMuted).toBe(true);
+
+    const enabledAdminPreference = await request(app.getHttpServer())
+      .patch(`/api/conversations/${created.body.data.id}/mute`)
+      .set("authorization", `Bearer ${automaticAdmin.accessToken}`)
+      .expect(200);
+    expect(enabledAdminPreference.body.data.isMuted).toBe(false);
+
+    await request(app.getHttpServer())
+      .post("/api/bot/groups")
+      .set("x-bot-secret", secret)
+      .send(groupPayload)
+      .expect(201);
+
+    const preservedAdminPreference = await request(app.getHttpServer())
+      .get(`/api/conversations/${created.body.data.id}`)
+      .set("authorization", `Bearer ${automaticAdmin.accessToken}`)
+      .expect(200);
+    expect(preservedAdminPreference.body.data.isMuted).toBe(false);
+
+    await request(app.getHttpServer())
+      .delete(
+        `/api/bot/groups/${created.body.data.id}/participants/${automaticAdmin.user.id}`,
+      )
+      .set("x-bot-secret", secret)
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch(
+        `/api/bot/groups/${created.body.data.id}/participants/${automaticAdmin.user.id}/role`,
+      )
+      .set("x-bot-secret", secret)
+      .send({ role: "member" })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/api/bot/groups/${created.body.data.id}`)
+      .set("x-bot-secret", secret)
+      .send({ membersCanLeave: true })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/api/conversations/${created.body.data.id}/leave`)
+      .set("authorization", `Bearer ${automaticAdmin.accessToken}`)
+      .expect(403);
 
     await request(app.getHttpServer())
       .post(`/api/bot/groups/${created.body.data.id}/embed-tokens`)

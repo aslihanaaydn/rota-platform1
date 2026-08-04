@@ -30,7 +30,7 @@ RotaChat, PostgreSQL üzerinde Prisma ORM kullanan gerçek zamanlı bir mesajla�
 | `AdminMessageAccessAudit` | `admin_message_access_audits` | 6 | Bir yöneticinin maskeli mesaj içeriğini hangi gerekçe ve amaçla açtığını denetlenebilir biçimde kaydeder. |
 | `MessageReport` | `message_reports` | 13 | Kullanıcı mesaj şikayetlerini, inceleme durumunu, moderasyon kararını ve kararı veren yöneticiyi saklar. |
 | `MessageBookmark` | `message_bookmarks` | 5 | Bir kullanıcının belirli bir mesajı kişisel olarak kaydetmesini sağlar. |
-| `ConversationPreference` | `conversation_preferences` | 7 | Kullanıcıya özel sohbet kaydetme, arşivleme ve gizleme tercihlerini tutar. |
+| `ConversationPreference` | `conversation_preferences` | 8 | Kullanıcıya özel sohbet kaydetme, arşivleme, gizleme ve bildirim tercihlerini tutar. |
 | `CallRecord` | `call_records` | 10 | Birebir sesli aramaların arayan, alıcı, durum ve zaman bilgisini kaydeder. |
 | `MessageAttachment` | `message_attachments` | 7 | Mesaj eklerinin dosya adı, MIME türü, boyutu ve ikili verisini PostgreSQL'de saklar. |
 
@@ -224,7 +224,7 @@ Model kuralları: `id([userId, messageId])`, `index([userId, createdAt])`, `inde
 
 ### ConversationPreference (`conversation_preferences`)
 
-Kullanıcıya özel sohbet kaydetme, arşivleme ve gizleme tercihlerini tutar.
+Kullanıcıya özel sohbet kaydetme, arşivleme, gizleme ve bildirim tercihlerini tutar.
 
 | Alan | Tür | Kural |
 | --- | --- | --- |
@@ -233,10 +233,11 @@ Kullanıcıya özel sohbet kaydetme, arşivleme ve gizleme tercihlerini tutar.
 | `isBookmarked` | `Boolean` | Not null, Default: false |
 | `isArchived` | `Boolean` | Not null, Default: false |
 | `isDeleted` | `Boolean` | Not null, Default: false |
+| `isMuted` | `Boolean` | Not null, Default: false |
 | `createdAt` | `DateTime` | Not null, Default: now() |
 | `updatedAt` | `DateTime` | Not null, Otomatik güncellenir |
 
-Model kuralları: `id([userId, conversationId])`, `index([userId, isBookmarked])`, `index([userId, isArchived])`, `index([userId, isDeleted])`
+Model kuralları: `id([userId, conversationId])`, `index([userId, isBookmarked])`, `index([userId, isArchived])`, `index([userId, isDeleted])`, `index([userId, isMuted])`
 
 ### CallRecord (`call_records`)
 

@@ -7,6 +7,7 @@ import {
   getUsers,
   leaveConversation,
   removeConversationParticipant,
+  toggleConversationMute,
   transferConversationOwner,
   updateConversationParticipantRole,
   updateGroupConversation,
@@ -41,6 +42,7 @@ const GroupManagement = ({
   const [memberCanSendMessages, setMemberCanSendMessages] = useState(false);
   const [membersCanLeave, setMembersCanLeave] = useState(true);
   const [status, setStatus] = useState("active");
+  const [isMuted, setIsMuted] = useState(Boolean(conversation.isMuted));
   const [loading, setLoading] = useState(false);
   const [openingUserId, setOpeningUserId] = useState("");
   const [error, setError] = useState("");
@@ -53,6 +55,7 @@ const GroupManagement = ({
     setMemberCanSendMessages(Boolean(conversation.memberCanSendMessages));
     setMembersCanLeave(conversation.membersCanLeave !== false);
     setStatus(conversation.status || "active");
+    setIsMuted(Boolean(conversation.isMuted));
   }, [conversation]);
 
   const load = useCallback(async () => {
@@ -246,6 +249,25 @@ const GroupManagement = ({
 
     if (!succeeded) {
       setStatus(previousValue);
+    }
+  };
+
+  const updateNotificationPreference = async (muted: boolean) => {
+    const previousValue = isMuted;
+    setIsMuted(muted);
+
+    const succeeded = await runAction(
+      async () => {
+        const updated: any = await toggleConversationMute(conversationId);
+        setIsMuted(Boolean(updated?.isMuted));
+      },
+      muted
+        ? t("groupManagement.notificationsMuted")
+        : t("groupManagement.notificationsEnabled"),
+    );
+
+    if (!succeeded) {
+      setIsMuted(previousValue);
     }
   };
 
@@ -746,6 +768,31 @@ const GroupManagement = ({
               role: t(`groupManagement.role.${currentParticipant.role}`),
             })}
           </p>
+          <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
+            <div>
+              <Label
+                className="form-check-label mb-1"
+                htmlFor="group-notification-mute"
+              >
+                {t("groupManagement.muteNotifications")}
+              </Label>
+              <p className="text-muted font-size-12 mb-0">
+                {t("groupManagement.mentionNotificationsRemain")}
+              </p>
+            </div>
+            <div className="form-check form-switch mb-0">
+              <Input
+                type="switch"
+                id="group-notification-mute"
+                aria-label={t("groupManagement.muteNotifications")}
+                checked={isMuted}
+                disabled={loading}
+                onChange={event =>
+                  void updateNotificationPreference(event.target.checked)
+                }
+              />
+            </div>
+          </div>
           <Button
             outline
             color="danger"

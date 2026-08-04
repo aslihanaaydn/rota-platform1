@@ -204,7 +204,7 @@ Konusma listesini `updatedAt` alanina gore yeniden eskiye sirali dondurur. Her i
 `GET /api/conversations/{conversationId}`
 
 Conversation listesi ve detay cevabi mevcut JWT kullanicisina ozel
-`isBookmarked` ve `isArchived` alanlarini icerir.
+`isBookmarked`, `isArchived` ve `isMuted` alanlarini icerir.
 
 `PATCH /api/conversations/{conversationId}/bookmark`
 
@@ -215,6 +215,12 @@ diger katilimcilarin listesine yansimaz ve PostgreSQL restartinda korunur.
 
 Mevcut kullanici icin archive durumunu degistirir. Arsivleme sohbeti veya diger
 katilimcilarin erisimini silmez.
+
+`PATCH /api/conversations/{conversationId}/mute`
+
+Mevcut kullanicinin sohbet bildirimlerini sessize alma tercihini degistirir.
+Sessiz sohbette kullanici adi `@username` biciminde etiketlenirse bildirim yine
+gosterilir. Tercih kullaniciya ozeldir ve PostgreSQL restartinda korunur.
 
 `DELETE /api/conversations/{conversationId}`
 
@@ -585,6 +591,12 @@ Alanlar:
 - Eski Java payloadlari icin `initialSystemMessage` alani da desteklenir.
 - Bot servis hesabi gruba otomatik eklenir. Parolasi disariya acilmaz ve normal
   kullanici oturumu icin kullanilmaz.
+- Tum global adminler payload'da yer almasalar bile otomatik olarak aktif
+  `manager` katilimci yapilir. Otomasyon gruplari bu adminler icin varsayilan
+  olarak sessizdir; admin arayuzden bildirimleri actiginda sonraki idempotent
+  bot istegi bu tercihi ezmez.
+- Global admin otomasyon grubundan cikarilamaz, `member` rolune dusurulemez ve
+  kendi istegiyle gruptan ayrilamaz.
 
 Beklenen basarili response:
 
@@ -631,7 +643,8 @@ Aktif grup uyelerini okumak ve cikarmak icin:
 - `DELETE /api/bot/groups/{conversationId}/participants/{userId}`
 
 `userId` normal kullanicilar icin UUID, built-in demo kullanicilari icin `1`
-ile `6` arasindaki kisa ID olabilir. Otomasyon botu gruptan cikarilamaz.
+ile `6` arasindaki kisa ID olabilir. Otomasyon botu ve global adminler gruptan
+cikarilamaz; global adminlerin manager rolu kaldirilamaz.
 
 ### Bot adina mesaj gonderme
 

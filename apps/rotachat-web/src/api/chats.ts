@@ -162,6 +162,12 @@ const transferConversationOwner = (
 const leaveConversation = (conversationId: string | number) =>
   api.create(`/conversations/${conversationId}/leave`);
 
+const getConversationNotificationState = (conversationId: string | number) =>
+  api.get(`/conversations/${conversationId}`);
+
+const toggleConversationMute = (conversationId: string | number) =>
+  api.patch(`/conversations/${conversationId}/mute`);
+
 const getChatUserDetails = async (id: string | number) => {
   const [users, conversation] = await Promise.all([
     getUsers(true),
@@ -383,6 +389,8 @@ export {
   getManagementConversation,
   transferConversationOwner,
   leaveConversation,
+  getConversationNotificationState,
+  toggleConversationMute,
   getChatUserDetails,
   getChatUserConversations,
   searchConversationMessages,

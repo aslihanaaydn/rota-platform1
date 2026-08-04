@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ConversationsService } from "../conversations/conversations.service";
 import { UsersService } from "../users/users.service";
+import { UserRole } from "../users/user-role.enum";
 import { UpdateGroupConversationDto } from "../conversations/dto/update-group-conversation.dto";
 import { UpdateMessageDto } from "../conversations/dto/update-message.dto";
 import { UpdateParticipantRoleDto } from "../conversations/dto/update-participant-role.dto";
@@ -17,9 +18,11 @@ export class BotService {
 
   async createGroup(dto: CreateBotGroupDto) {
     const bot = await this.usersService.ensureAutomationBot();
+    const adminIds = await this.findAdminIds();
     const requestedManagerIds = await this.usersService.resolveUserReferences([
       ...(dto.managerIds ?? []),
       ...(dto.ownerId ? [dto.ownerId] : []),
+      ...adminIds,
     ]);
     const managerIds = Array.from(new Set(requestedManagerIds));
     const requestedParticipantIds =
@@ -28,20 +31,37 @@ export class BotService {
       new Set([...requestedParticipantIds, ...managerIds, bot.id]),
     );
 
-    return this.conversationsService.createExternalGroupConversation(
+    const result =
+      await this.conversationsService.createExternalGroupConversation(
+        bot.id,
+        {
+          name: dto.name,
+          description: dto.description,
+          participantIds,
+          managerIds,
+          memberCanSendMessages: dto.memberCanSendMessages ?? false,
+          membersCanLeave: dto.membersCanLeave ?? false,
+        },
+        dto.externalRef,
+        dto.initialBotMessage ?? dto.initialSystemMessage,
+        dto.sourceName,
+      );
+
+    if (result.reused) {
+      await this.conversationsService.addExternalParticipants(
+        result.id,
+        bot.id,
+        adminIds,
+        adminIds,
+      );
+    }
+    await this.conversationsService.initializeExternalAdminNotificationDefaults(
+      result.id,
       bot.id,
-      {
-        name: dto.name,
-        description: dto.description,
-        participantIds,
-        managerIds,
-        memberCanSendMessages: dto.memberCanSendMessages ?? false,
-        membersCanLeave: dto.membersCanLeave ?? false,
-      },
-      dto.externalRef,
-      dto.initialBotMessage ?? dto.initialSystemMessage,
-      dto.sourceName,
+      adminIds,
     );
+
+    return result;
   }
 
   async addParticipants(
@@ -49,19 +69,35 @@ export class BotService {
     dto: AddBotGroupParticipantsDto,
   ) {
     const bot = await this.usersService.ensureAutomationBot();
+    const adminIds = await this.findAdminIds();
     const participantIds = await this.usersService.resolveUserReferences(
       dto.participantIds,
     );
-    const managerIds = await this.usersService.resolveUserReferences(
-      dto.managerIds ?? [],
+    const managerIds = Array.from(
+      new Set([
+        ...(await this.usersService.resolveUserReferences(
+          dto.managerIds ?? [],
+        )),
+        ...adminIds,
+      ]),
+    );
+    const allParticipantIds = Array.from(
+      new Set([...participantIds, ...adminIds]),
     );
 
-    return this.conversationsService.addExternalParticipants(
+    const participants =
+      await this.conversationsService.addExternalParticipants(
+        conversationId,
+        bot.id,
+        allParticipantIds,
+        managerIds,
+      );
+    await this.conversationsService.initializeExternalAdminNotificationDefaults(
       conversationId,
       bot.id,
-      participantIds,
-      managerIds,
+      adminIds,
     );
+    return participants;
   }
 
   async findGroup(conversationId: string) {
@@ -142,5 +178,11 @@ export class BotService {
       resolvedUserId,
       dto,
     );
+  }
+
+  private async findAdminIds() {
+    return (await this.usersService.findAll())
+      .filter((user) => user.role === UserRole.Admin)
+      .map((user) => user.id);
   }
 }

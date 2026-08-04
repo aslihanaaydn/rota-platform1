@@ -52,6 +52,10 @@ $conversationId
 `externalRef` tekrar gonderim anahtaridir. Ayni degerle tekrar cagrildiginda
 yeni grup acilmaz; response icinde `reused: true` doner.
 
+Tum global adminler `participantIds` veya `managerIds` listesine yazilmasalar
+bile gruba otomatik olarak manager eklenir. Ilk bildirim tercihleri sessizdir;
+arayuzden actiklari tercih daha sonraki bot retry isteklerinde korunur.
+
 ## 3. Grubu Ve Uyeleri Oku
 
 ```powershell
@@ -94,7 +98,8 @@ Invoke-RestMethod `
   -Headers $headers
 ```
 
-Otomasyon botu gruptan cikarilamaz. Bu istek `400 Bad Request` doner.
+Otomasyon botu ve global adminler gruptan cikarilamaz. Global admin `member`
+rolune de dusurulemez; bu istekler `400 Bad Request` doner.
 
 ## 5. Bot Mesaji Gonder, Duzenle Ve Sil
 

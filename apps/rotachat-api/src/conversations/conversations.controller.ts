@@ -135,6 +135,20 @@ export class ConversationsController {
     );
   }
 
+  @Patch(":conversationId/mute")
+  @ApiSuccessResponse(ConversationResponseDto, {
+    description: "Conversation notification mute state toggled for the user",
+  })
+  toggleMute(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conversationId") conversationId: string,
+  ) {
+    return this.conversationsService.toggleConversationMute(
+      conversationId,
+      user.id,
+    );
+  }
+
   @Delete(":conversationId")
   deleteConversationForCurrentUser(
     @CurrentUser() user: AuthenticatedUser,

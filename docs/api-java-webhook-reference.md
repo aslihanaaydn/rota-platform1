@@ -1728,6 +1728,7 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `DELETE` | `/api/conversations/{conversationId}/participants/{userId}` | Bearer JWT | `-` | 200 | Participant removed |
 | `PATCH` | `/api/conversations/{conversationId}/participants/{userId}/role` | Bearer JWT | `UpdateParticipantRoleDto` | 200 | Participant group role updated |
 | `PATCH` | `/api/conversations/{conversationId}/read` | Bearer JWT | `-` | 200 | Conversation marked as read |
+| `PATCH` | `/api/conversations/{conversationId}/mute` | Bearer JWT | `-` | 200 | Toggle the current user's notification mute preference |
 
 ### Calls
 
