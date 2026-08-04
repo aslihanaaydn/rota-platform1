@@ -1,6 +1,6 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 4 Ağustos 2026
+Son güncelleme: 5 Ağustos 2026
 
 ## 1. Repo Bilgisi
 
@@ -10,7 +10,8 @@ Son güncelleme: 4 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/emir-integrate-glsimayy-rotatakip`
+- Güncel çalışma dalı: `main`
+- Güncel `main` merge commit'i: `e3c9f64` (PR #5)
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -44,6 +45,11 @@ API yeniden başladığında eski gruplara da uygulanır. Global adminler otomas
 grubundan çıkarılamaz, rolleri düşürülemez ve gruptan ayrılamaz. Bu grupların
 bildirimleri adminler için varsayılan sessizdir; `@username` etiketleri bildirim
 üretmeye devam eder ve kullanıcının manuel tercihi retry sırasında korunur.
+
+`glsimayy-rotatakip` dalındaki RotaTakip uygulaması PR #5 ile `main`e alındı.
+Önceki küçük RotaTakip iskeleti; JWT auth, coğrafi rol kontrolü, personel, araç,
+iş emri, audit akışları ve API'ye bağlı operasyon paneliyle değiştirildi. Ortak
+`@rota/rotachat-client` paketi ile merkezi Prisma sahipliği korunmuştur.
 
 Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
 pushlanmıştır.
@@ -178,6 +184,7 @@ RotaChat geçişinden sonra:
 - RotaTakip API testleri: 5 suite, 14 test geçti
 - RotaChat entegrasyon istemcisi: 2 test geçti
 - RotaTakip superadmin girişi ve operasyon paneli: tarayıcıda doğrulandı
+- GitHub PR #5: 7/7 CI kontrolü geçti
 - Docker Compose config doğrulaması: geçti
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
@@ -236,18 +243,16 @@ güncellenmelidir.
 ## 8. Önerilen Sıradaki İş
 
 Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut önceliği
-ellO -> RotaChat dönüşümünü tamamlamaktır; ardından diğer Rota Platform işleri
-ekip önceliğine göre ele alınır. Güncel sıra için
+RotaTakip'in bellek depolarını merkezi PostgreSQL/Prisma katmanına taşımak ve
+iş emri olaylarını RotaChat istemcisine bağlamaktır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
 ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleşme testi
 ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
-personel, araç, iş emri API'leri ve operasyon paneli
-`codex/emir-integrate-glsimayy-rotatakip` dalında güncel platformla birleştirildi.
-Sıradaki işlem entegrasyon dalını CI ile doğrulayıp `main`e almak, ardından
-RotaTakip'in bellek depolarını merkezi PostgreSQL şemasına taşımak ve gerçek iş
-emri olaylarını `@rota/rotachat-client` istemcisine bağlamaktır.
+personel, araç, iş emri API'leri ve operasyon paneli PR #5 ile `main`e alındı.
+Sıradaki işlem RotaTakip'in bellek depolarını merkezi PostgreSQL şemasına taşımak
+ve gerçek iş emri olaylarını `@rota/rotachat-client` istemcisine bağlamaktır.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

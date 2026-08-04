@@ -24,11 +24,13 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/emir-integrate-glsimayy-rotatakip`
+- Güncel çalışma dalı: `main`
+- Güncel `main` merge commit'i: `e3c9f64`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
 - Merkezi Prisma sahipliği PR #4 ile `main`e birleştirildi.
+- `glsimayy-rotatakip` entegrasyonu PR #5 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -50,35 +52,31 @@ git switch -c codex/<kisa-is-adi>
 
 ## 2. Emir Çalışma Kapsamı
 
-Bu handoff kapsamındaki sorumluluk, ellO v0.1 sohbet uygulamasını Rota Platform
-içinde **RotaChat** olarak çalışır, doğrulanmış ve sürdürülebilir hale getirmekle
-sınırlıdır.
+ellO -> RotaChat dönüşümü, merkezi Prisma sahipliği ve ilk RotaTakip uygulaması
+tamamlanıp `main`e alınmıştır. Bu handoff'taki güncel sorumluluk RotaChat'in
+çalışan davranışını korurken RotaTakip backend'ini kalıcı veri ve sohbet yaşam
+döngüsüne bağlamaktır.
 
 Kapsama dahil işler:
 
-- Kullanıcıya görünen ellO marka ve ürün metinlerini RotaChat olarak güncellemek.
-- Sohbet API ve web uygulamasının `apps/rotachat-api` ve `apps/rotachat-web`
-  dizinlerinde doğru çalışmasını sağlamak.
-- Paket, workspace, Docker Compose, Nginx, CI, Playwright, Java webhook ve
-  çalıştırma scriptlerindeki taşıma kaynaklı yol/ad sorunlarını düzeltmek.
-- Mevcut endpoint, Socket.IO, WebRTC, bot API, Prisma şeması, migration geçmişi
-  ve demo verileri bozulmadan dönüşümü doğrulamak.
-- Build, test, typecheck, Prisma ve Docker kontrollerini çalıştırmak; dönüşümden
-  kalan bilinçli uyumluluk borçlarını belgelemek.
+- RotaTakip'in bellekte çalışan auth, personel, araç, iş emri ve audit
+  depolarını `packages/database/prisma` altındaki merkezi şemaya taşımak.
+- Migration zincirini ileri yönlü ve mevcut PostgreSQL verisini koruyacak
+  şekilde geliştirmek.
+- İş emri oluşturma, claim/atama, pause, tamamlama ve arşivleme olaylarını
+  `@rota/rotachat-client` paketine bağlamak.
+- İş detayında read-only RotaChat iframe URL'sini göstermek.
+- RotaChat endpoint, Socket.IO, WebRTC, bot API, migration geçmişi ve demo
+  verilerinde regresyon oluşmadığını test etmek.
+- Build, test, Prisma, Docker ve tarayıcı kontrollerini çalıştırıp devdocs'u
+  güncel tutmak.
 
-Dönüşüm tamamlanana kadar öncelikli olmayan işler:
+Şimdilik öncelikli olmayan işler:
 
-- RotaTakip için yeni özellik, ekran veya gerçek API geliştirmek.
-- Merkezi Prisma sahipliğini `packages/database` içine taşımak.
-- Bölge, il, saha, rol, iş emri, araç, claim, yeniden onay veya audit modellerini
-  tasarlamak ve migration üretmek.
-- RotaTakip ile RotaChat arasında yeni iş emri/bot/iframe entegrasyonu geliştirmek.
-
-Bu işler ellO -> RotaChat dönüşümü tamamlandıktan ve ekip öncelikleri yeniden
-belirlendikten sonra ayrı görevlerle ele alınmalıdır. `@ello.com`, `ello:*` ve
-`ello://contact` gibi korunan
-uyumluluk değerleri kullanıcıya görünen marka hatası sayılmaz; kontrollü veri
-migration kararı olmadan topluca yeniden adlandırılmaz.
+- RotaTakip arayüzünü ürün kararı olmadan baştan tasarlamak.
+- Netleştirilmemiş çok personelli iş ve gelişmiş GPS/filo kurallarını eklemek.
+- `@ello.com`, `ello:*` ve `ello://contact` uyumluluk değerlerini kontrollü veri
+  migration kararı olmadan topluca yeniden adlandırmak.
 
 ## 3. Tamamlanan İşler
 
@@ -120,6 +118,10 @@ migration kararı olmadan topluca yeniden adlandırılmaz.
   emri ve audit akışları ile operasyon paneli güncel platforma birleştirildi.
 - RotaTakip API'nin 14 testi, RotaChat istemcisinin 2 testi, API/web build ve
   superadmin girişinden sonraki dashboard render'ı doğrulandı.
+- Entegrasyon sırasında bootstrap rolü `superadmin` yapıldı; pause personeli
+  serbest bırakıp işi yeniden claim edilebilir bırakacak şekilde düzeltildi.
+- RotaTakip React/ReactDOM `18.3.1` sürümüne sabitlendi ve giriş sonrası boş
+  ekran oluşturan eski React 19 nested lock kaydı kaldırıldı.
 
 ## 4. Güncel Uygulama Yapısı
 
@@ -279,10 +281,15 @@ Docker build'leri geçti. Ayrı geçici PostgreSQL'de 16 migration deploy edildi
 container silindi. Desktop PostgreSQL kapalı olduğu için mevcut database'e
 hiçbir işlem yapılmadı.
 
-`glsimayy-rotatakip` dalı `codex/emir-integrate-glsimayy-rotatakip` üzerinde
-güncel platformla birleştirildi. Merge sırasında RotaTakip'in eski küçük
-iskeleti yerine yeni API/web uygulaması alındı; ortak RotaChat istemcisi ve
-merkezi database sahipliği korundu. Sıradaki iş bu dalı CI ile `main`e almak,
-sonra bellek depolarını PostgreSQL'e taşımak ve iş emri yaşam döngüsünü
-`@rota/rotachat-client` paketine bağlamaktır. Bağlantı rehberi
-`docs/rotatakip-rotachat-integration.md` dosyasındadır.
+`glsimayy-rotatakip` dalı PR #5 ile `main`e alındı. Merge sırasında RotaTakip'in
+eski küçük iskeleti yerine yeni API/web uygulaması alındı; ortak RotaChat
+istemcisi ve merkezi database sahipliği korundu. PR'ın 7/7 CI kontrolü geçti;
+superadmin girişi ve dashboard gerçek tarayıcıda doğrulandı.
+
+Sıradaki iş bellek depolarını merkezi PostgreSQL/Prisma modellerine taşımaktır.
+Bunun ardından iş emri oluşturma, claim/atama değişimi, pause ve tamamlama
+olayları `@rota/rotachat-client` paketine bağlanmalı; iş detayında read-only
+RotaChat iframe URL'si gösterilmelidir. Bağlantı rehberi
+`docs/rotatakip-rotachat-integration.md` dosyasındadır. Mevcut PostgreSQL verisi
+silinmemeli ve yeni migrationlar yalnızca `packages/database/prisma` altında
+üretilmelidir.
