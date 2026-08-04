@@ -1,0 +1,29 @@
+import type { PersonnelRole } from '../personnel/personnel.types';
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  role: PersonnelRole;
+  personnelId?: string;
+  region?: string;
+  province?: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  user: AuthenticatedUser;
+}
+
+export interface CreatePersonnelUserInput {
+  personnelId: string;
+  email: string;
+  password: string;
+  role: PersonnelRole;
+  region: string;
+  province?: string;
+}

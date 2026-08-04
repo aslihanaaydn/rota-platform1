@@ -1,0 +1,112 @@
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import type { AuthenticatedUser } from '../auth/auth-user.interface';
+import type {
+  ClaimWorkOrderInput,
+  CreateWorkOrderInput,
+  RespondToReapprovalInput,
+  UpdateWorkOrderInput,
+  UpdateWorkOrderStatusInput,
+  WorkOrderStatus,
+} from './work-order.types';
+import { WorkOrdersService } from './work-orders.service';
+
+@Controller('work-orders')
+export class WorkOrdersController {
+  constructor(private readonly workOrdersService: WorkOrdersService) {}
+
+  @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  findAll(@Query('status') status: WorkOrderStatus | undefined, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.findAll(status, user);
+  }
+
+  @Get('pending')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  findPending(@CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.findPending(user);
+  }
+
+  @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.findOne(id, user);
+  }
+
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('province_manager')
+  create(@Body() input: CreateWorkOrderInput, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.create(input, user);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('province_manager')
+  update(
+    @Param('id') id: string,
+    @Body() input: UpdateWorkOrderInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.update(id, input, user);
+  }
+
+  @Post(':id/claim')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  claim(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    if (!user.personnelId) {
+      throw new ForbiddenException('Only a linked personnel account can claim a work order.');
+    }
+    return this.workOrdersService.claim(id, { personnelId: user.personnelId }, user);
+  }
+
+  @Post(':id/assign')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('province_manager')
+  assign(@Param('id') id: string, @Body() input: ClaimWorkOrderInput, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.claim(id, input, user);
+  }
+
+  @Post(':id/decline')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  decline(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.decline(id, user);
+  }
+
+  @Post(':id/reapproval/respond')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  respondToReapproval(
+    @Param('id') id: string,
+    @Body() input: RespondToReapprovalInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.respondToReapproval(id, input, user);
+  }
+
+  @Get(':id/audit')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('province_manager')
+  findAuditTrail(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.findAuditTrail(id, user);
+  }
+
+  @Patch(':id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  updateStatus(
+    @Param('id') id: string,
+    @Body() input: UpdateWorkOrderStatusInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.updateStatus(id, input, user);
+  }
+}

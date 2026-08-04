@@ -10,7 +10,7 @@ Son güncelleme: 4 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/emir-rotachat-scope`
+- Güncel çalışma dalı: `codex/emir-integrate-glsimayy-rotatakip`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -22,8 +22,9 @@ Son güncelleme: 4 Ağustos 2026
 
 Rota Platform aynı repoda dört uygulamadan oluşur:
 
-- `apps/rotatakip-api`: İş emri uygulamasının NestJS API temeli
-- `apps/rotatakip-web`: İş emri uygulamasının React/Vite prototipi
+- `apps/rotatakip-api`: JWT, bölgesel rol, personel, araç ve iş emri akışlarını
+  içeren NestJS API
+- `apps/rotatakip-web`: RotaTakip API'ye bağlı React/Vite operasyon paneli
 - `apps/rotachat-api`: ellO v0.1'den aktarılan NestJS sohbet API'si
 - `apps/rotachat-web`: ellO v0.1'den aktarılan React sohbet arayüzü
 
@@ -119,9 +120,8 @@ RotaPlatform/
   docs/
 ```
 
-`packages/database` merkezi migration sahipliği için ayrılmıştır. Mevcut
-RotaChat Prisma şeması henüz bu pakete taşınmadı; bu işlem yeni RotaTakip
-tabloları eklenmeden önce ve mevcut migration zinciri korunarak yapılmalıdır.
+`packages/database` tek Prisma schema ve migration sahibidir. Mevcut RotaChat
+şeması ile 16 migration SQL içeriği değiştirilmeden bu pakete taşınmıştır.
 
 ## 5. Çalıştırma
 
@@ -175,7 +175,9 @@ RotaChat geçişinden sonra:
   ve 70 şemayla yenilendi
 - Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
-- RotaTakip testleri: 1 test geçti
+- RotaTakip API testleri: 5 suite, 14 test geçti
+- RotaChat entegrasyon istemcisi: 2 test geçti
+- RotaTakip superadmin girişi ve operasyon paneli: tarayıcıda doğrulandı
 - Docker Compose config doğrulaması: geçti
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
@@ -219,12 +221,10 @@ güncellenmelidir.
 
 ## 7. Henüz Yapılmayanlar
 
-- RotaTakip kullanıcı girişi ve JWT entegrasyonu
 - Bölgesel rol, bölge, il, saha ve iş kodu tabloları
-- İş emri, personel claim, süreç ve yeniden onay akışları
-- Araç, konum, claim ve atama geçmişi
-- Audit/değişiklik geçmişi
-- RotaTakip API ile web arasındaki gerçek veri bağlantısı
+- RotaTakip'in bellekte çalışan auth, personel, araç, iş emri ve audit
+  depolarının PostgreSQL/Prisma repository'lerine taşınması
+- Çok personelli iş emri ve kalıcı araç/konum/atama geçmişi
 - RotaTakip'in gerçek iş emri olaylarının hazır `@rota/rotachat-client` paketine
   bağlanması
 - RotaTakip iş detayında istemcinin ürettiği read-only RotaChat iframe URL'sinin
@@ -241,14 +241,13 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-ellO -> RotaChat dönüşümü, tipli RotaTakip entegrasyon istemcisi ve canlı API
-sözleşme testi `main`e alındı. `codex/emir-central-prisma-ownership` dalında
-mevcut schema ile 16 migration içerikleri değiştirilmeden
-`packages/database/prisma` altına taşındı. Merkezi sahiplik koruması, schema
-validate/generate, API testleri, izole PostgreSQL deploy/status/audit ve Docker
-build geçti. Sıradaki işlem bu dalı `main`e almak, ardından diğer geliştiricinin
-gerçek RotaTakip iş emri servisinde olayları istemci metotlarına bağlamaktır.
-Mevcut veriler silinmemeli ve iki backend bağımsız Prisma migration üretmemelidir.
+ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleşme testi
+ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
+personel, araç, iş emri API'leri ve operasyon paneli
+`codex/emir-integrate-glsimayy-rotatakip` dalında güncel platformla birleştirildi.
+Sıradaki işlem entegrasyon dalını CI ile doğrulayıp `main`e almak, ardından
+RotaTakip'in bellek depolarını merkezi PostgreSQL şemasına taşımak ve gerçek iş
+emri olaylarını `@rota/rotachat-client` istemcisine bağlamaktır.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.
