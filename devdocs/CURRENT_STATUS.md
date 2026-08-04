@@ -31,6 +31,19 @@ RotaChat aktarımı mevcut endpoint sözleşmelerini, Prisma şemasını, migrat
 geçmişini, Socket.IO mesajlaşmayı, bot API'lerini, WebRTC sesli aramayı ve demo
 verilerini bozmayacak şekilde yapılmıştır.
 
+RotaChat artık grup ağırlıklı Rota Platform kullanımına hazırdır: normal
+kullanıcılar grup açamaz; otomasyon gruplarının üyelik, rol ve yaşam döngüsü bot
+API'sine aittir. Kısa ömürlü token kullanan read-only iframe görünümü ve
+RotaTakip'in grup ayrıntısı/üye/mesaj/durum işlemlerinde kullanacağı bot
+endpointleri tamamlanmıştır.
+
+Global adminler bütün otomasyon gruplarına otomatik `manager` eklenir. Bu kural
+grup oluşturma ve bot senkronizasyonuna ek olarak yeni admin oluşturulduğunda ve
+API yeniden başladığında eski gruplara da uygulanır. Global adminler otomasyon
+grubundan çıkarılamaz, rolleri düşürülemez ve gruptan ayrılamaz. Bu grupların
+bildirimleri adminler için varsayılan sessizdir; `@username` etiketleri bildirim
+üretmeye devam eder ve kullanıcının manuel tercihi retry sırasında korunur.
+
 Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
 pushlanmıştır.
 
@@ -154,7 +167,7 @@ RotaChat geçişinden sonra:
 - RotaChat API typecheck ve test typecheck: geçti
 - RotaChat API unit testleri: 13 suite, 60 test geçti
 - RotaChat API E2E testleri: 1 suite, 17 test geçti
-- RotaChat web testleri: 15 suite, 49 test geçti
+- RotaChat web testleri: 16 suite, 52 test geçti
 - Java webhook: 20 test geçti; canlı health servisi `rotachat-java-webhook`
 - Prisma generate ve schema validate: geçti
 - Veritabanı audit: 55 indeks ve 27 foreign key geçti
@@ -192,7 +205,7 @@ RotaChat geçişinden sonra:
   image'ları tutuluyor.
 
 RotaChat web toolchain'i Create React App/`react-scripts` yerine Vite 8 ve
-Vitest 4'e taşındı. Typecheck, 49 birim testi, production build, 38 Playwright
+Vitest 4'e taşındı. Typecheck, 52 birim testi, production build, 38 Playwright
 E2E senaryosu ve nginx production Docker image build'i başarılıdır. Eski CRA
 bağımlılık zinciri kaldırıldı.
 
@@ -212,8 +225,8 @@ güncellenmelidir.
 - Araç, konum, claim ve atama geçmişi
 - Audit/değişiklik geçmişi
 - RotaTakip API ile web arasındaki gerçek veri bağlantısı
-- İş emrinden RotaChat bot grubu oluşturma ve üyelik güncelleme
-- Kısa ömürlü iframe token ve read-only sohbet görünümü
+- RotaTakip iş emri akışının hazır RotaChat bot endpointlerine bağlanması
+- RotaTakip iş detayının hazır read-only RotaChat iframe görünümünü açması
 - Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
@@ -227,10 +240,11 @@ ekip önceliğine göre ele alınır. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
-ellO -> RotaChat dönüşüm audit'i tamamlandı. Sıradaki işlem bu çalışma dalını
-inceleyip `main`e almak; sonrasında RotaTakip, merkezi veritabanı veya yeni ürün
-özellikleri ekip önceliğiyle ayrı branchlerde planlanmalıdır. Mevcut veriler
-silinmemeli ve iki backend bağımsız Prisma migration üretmemelidir.
+ellO -> RotaChat dönüşüm audit'i, grup odaklı ürün kuralları, bot yaşam döngüsü,
+read-only iframe ve superadmin senkronizasyonu tamamlandı. Sıradaki işlem bu
+çalışma dalını inceleyip `main`e almak; sonrasında RotaTakip bağlantısı veya
+merkezi veritabanı işi ayrı branchte yürütülmelidir. Mevcut veriler silinmemeli
+ve iki backend bağımsız Prisma migration üretmemelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

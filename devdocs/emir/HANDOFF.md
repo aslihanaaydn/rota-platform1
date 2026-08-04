@@ -101,6 +101,17 @@ migration kararı olmadan topluca yeniden adlandırılmaz.
   namespace'i RotaChat teknik kimliğine geçirildi.
 - Aktif API/Java dokümanı, OpenAPI snapshot ve veri modeli raporu güncel RotaChat
   kaynaklarından yeniden üretildi.
+- Normal kullanıcı ve superadminlerin manuel grup oluşturması kapatıldı; bütün
+  iş grupları yalnızca RotaTakip/bot API üzerinden açılır.
+- Bot gruplarının üyelik, rol, mesaj ve `active`/`closed`/`archived` yaşam
+  döngüsü bot API'sine bağlandı ve JWT ile müdahale engellendi.
+- RotaTakip için kısa ömürlü embed token ve read-only grup sohbeti iframe'i
+  eklendi.
+- Global adminler yeni ve eski bütün bot gruplarına otomatik `manager` eklenir;
+  yeni admin oluşturma ve API açılış backfill akışları bu kuralı tamamlar.
+- Global adminler bot grubundan çıkarılamaz, rolleri düşürülemez veya gruptan
+  ayrılamaz. Bildirimleri varsayılan sessizdir; etiketler bildirim üretir ve
+  manuel bildirim tercihi otomasyon retry'larında korunur.
 
 ## 4. Güncel Uygulama Yapısı
 
@@ -172,7 +183,7 @@ RotaChat geçişinde geçen kontroller:
 
 - API unit: 13 suite, 60 test
 - API E2E: 1 suite, 17 test
-- Web: 15 suite, 49 test
+- Web: 16 suite, 52 test
 - API/web production build
 - API ve test typecheck
 - Prisma generate ve schema validate
@@ -227,7 +238,7 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 8. Bilinen Teknik Borçlar
 
-- RotaChat web Create React App'ten Vite 8/Vitest 4'e taşındı; typecheck, 49 unit
+- RotaChat web Create React App'ten Vite 8/Vitest 4'e taşındı; typecheck, 52 unit
   test, production build, 38 Playwright E2E ve nginx Docker image build'i geçti.
 - Production npm audit: `0 critical`, `2 high`, `0 moderate`, `0 low`. İki kayıt
   RotaChat'in kullanmadığı React Router RSC mode için aynı CSRF advisory'sidir.
@@ -241,8 +252,8 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 9. Next Work
 
-ellO -> RotaChat dönüşüm audit'i ve RotaChat web Vite/Vitest migration'ı
-tamamlandı. Düzeltmeler `codex/emir-rotachat-scope` dalında yerel commitler olarak
-tutuluyor; kullanıcı onayıyla push/PR ve `main` entegrasyonu yapılmalıdır. Sonraki
-ürün işi RotaTakip, merkezi veritabanı veya RotaChat özellikleri arasından ekip
-önceliğiyle seçilip ayrı bir branchte yürütülmelidir.
+ellO -> RotaChat dönüşüm audit'i, Vite/Vitest migration'ı, bot kontrollü grup
+yaşam döngüsü, read-only iframe ve superadmin backfill tamamlandı. Çalışma
+`codex/emir-rotachat-scope` dalında doğrulandı; dal incelenip `main`e alınmalıdır.
+Sonraki ürün işi RotaTakip'in hazır bot/embed sözleşmelerine bağlanması veya
+merkezi Prisma sahipliği arasından seçilip ayrı bir branchte yürütülmelidir.

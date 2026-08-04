@@ -595,6 +595,9 @@ Alanlar:
   `manager` katilimci yapilir. Otomasyon gruplari bu adminler icin varsayilan
   olarak sessizdir; admin arayuzden bildirimleri actiginda sonraki idempotent
   bot istegi bu tercihi ezmez.
+- Yeni bir global admin olusturuldugunda mevcut otomasyon gruplari aninda
+  tamamlanir. API acilisinda da kalici gruplar taranarak servis kapaliyken
+  eklenmis adminler geriye donuk olarak `manager` yapilir.
 - Global admin otomasyon grubundan cikarilamaz, `member` rolune dusurulemez ve
   kendi istegiyle gruptan ayrilamaz.
 

@@ -595,6 +595,31 @@ export class ConversationsService implements OnModuleInit {
     );
   }
 
+  async synchronizeExternalAdmins(botUserId: string, adminIds: string[]) {
+    const automationGroups = Array.from(this.conversations.values()).filter(
+      (conversation) =>
+        conversation.type === ConversationType.Group &&
+        conversation.isBotManaged &&
+        this.isParticipant(conversation, botUserId),
+    );
+
+    for (const conversation of automationGroups) {
+      await this.addExternalParticipants(
+        conversation.id,
+        botUserId,
+        adminIds,
+        adminIds,
+      );
+      await this.initializeExternalAdminNotificationDefaults(
+        conversation.id,
+        botUserId,
+        adminIds,
+      );
+    }
+
+    return { synchronizedGroups: automationGroups.length };
+  }
+
   async removeExternalParticipant(
     conversationId: string,
     botUserId: string,

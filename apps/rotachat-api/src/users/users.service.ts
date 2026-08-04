@@ -22,6 +22,8 @@ interface CreateUserInput {
   role?: UserRole;
 }
 
+type AdminAvailableListener = (user: PublicUser) => Promise<void> | void;
+
 const DEVELOPMENT_USERS = [
   {
     id: "00000000-0000-4000-8000-000000000001",
@@ -83,6 +85,7 @@ export class UsersService implements OnModuleInit {
   private readonly users = new Map<string, UserRecord>();
   private readonly logger = new Logger(UsersService.name);
   private automationBotCreation: Promise<PublicUser> | null = null;
+  private readonly adminAvailableListeners = new Set<AdminAvailableListener>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -180,7 +183,18 @@ export class UsersService implements OnModuleInit {
     }
 
     this.users.set(user.id, user);
-    return this.toPublicUser(user);
+    const publicUser = this.toPublicUser(user);
+
+    if (user.role === UserRole.Admin) {
+      await this.notifyAdminAvailable(publicUser);
+    }
+
+    return publicUser;
+  }
+
+  onAdminAvailable(listener: AdminAvailableListener) {
+    this.adminAvailableListeners.add(listener);
+    return () => this.adminAvailableListeners.delete(listener);
   }
 
   async findByEmail(email: string): Promise<UserRecord | undefined> {
@@ -397,6 +411,11 @@ export class UsersService implements OnModuleInit {
     return this.automationBotCreation;
   }
 
+  findAutomationBot(): PublicUser | undefined {
+    const bot = this.findByEmailSync(AUTOMATION_BOT.email);
+    return bot ? this.toPublicUser(bot) : undefined;
+  }
+
   async clearAll() {
     const deletedUsers = this.users.size;
 
@@ -442,6 +461,19 @@ export class UsersService implements OnModuleInit {
         "production";
 
     return isLocalFirstUser ? UserRole.Admin : UserRole.User;
+  }
+
+  private async notifyAdminAvailable(user: PublicUser) {
+    for (const listener of this.adminAvailableListeners) {
+      try {
+        await listener(user);
+      } catch (error) {
+        this.logger.error(
+          `Failed to synchronize admin ${user.id} with automation groups`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
   }
 
   private toUserRecord(user: {

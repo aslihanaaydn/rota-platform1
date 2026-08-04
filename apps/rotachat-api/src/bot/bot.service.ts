@@ -1,4 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from "@nestjs/common";
 import { ConversationsService } from "../conversations/conversations.service";
 import { UsersService } from "../users/users.service";
 import { UserRole } from "../users/user-role.enum";
@@ -10,11 +14,27 @@ import { CreateBotGroupDto } from "./dto/create-bot-group.dto";
 import { CreateBotMessageDto } from "./dto/create-bot-message.dto";
 
 @Injectable()
-export class BotService {
+export class BotService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly unsubscribeAdminAvailable: () => void;
+
   constructor(
     private readonly conversationsService: ConversationsService,
     private readonly usersService: UsersService,
-  ) {}
+  ) {
+    this.unsubscribeAdminAvailable = this.usersService.onAdminAvailable(
+      async () => {
+        await this.synchronizeAdminsAcrossGroups();
+      },
+    );
+  }
+
+  async onApplicationBootstrap() {
+    await this.synchronizeAdminsAcrossGroups();
+  }
+
+  onModuleDestroy() {
+    this.unsubscribeAdminAvailable();
+  }
 
   async createGroup(dto: CreateBotGroupDto) {
     const bot = await this.usersService.ensureAutomationBot();
@@ -184,5 +204,17 @@ export class BotService {
     return (await this.usersService.findAll())
       .filter((user) => user.role === UserRole.Admin)
       .map((user) => user.id);
+  }
+
+  private async synchronizeAdminsAcrossGroups() {
+    const bot = this.usersService.findAutomationBot();
+    if (!bot) {
+      return { synchronizedGroups: 0 };
+    }
+    const adminIds = await this.findAdminIds();
+    return this.conversationsService.synchronizeExternalAdmins(
+      bot.id,
+      adminIds,
+    );
   }
 }

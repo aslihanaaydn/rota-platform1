@@ -1074,6 +1074,7 @@ describe("App e2e", () => {
       .set("x-bot-secret", secret)
       .send(groupPayload)
       .expect(201);
+    const lateAdmin = await createAuthAdmin("late_automation_admin");
     const retriedCreate = await request(app.getHttpServer())
       .post("/api/bot/groups")
       .set("x-bot-secret", secret)
@@ -1160,8 +1161,22 @@ describe("App e2e", () => {
       isBotManaged: true,
     });
     expect(listedParticipants.body.data).toHaveLength(
-      created.body.data.participants.length,
+      retriedCreate.body.data.participants.length,
     );
+    expect(listedParticipants.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: lateAdmin.user.id,
+          role: "manager",
+        }),
+      ]),
+    );
+
+    const lateAdminPreference = await request(app.getHttpServer())
+      .get(`/api/conversations/${created.body.data.id}`)
+      .set("authorization", `Bearer ${lateAdmin.accessToken}`)
+      .expect(200);
+    expect(lateAdminPreference.body.data.isMuted).toBe(true);
 
     const defaultAdminPreference = await request(app.getHttpServer())
       .get(`/api/conversations/${created.body.data.id}`)
