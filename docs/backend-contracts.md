@@ -160,24 +160,10 @@ Sadece local/dev kullanım içindir. In-memory user, conversation ve message ver
 }
 ```
 
-`POST /api/conversations/groups`
-
-Bu endpoint admin kullanici ister.
-
-```json
-{
-  "name": "Staj Proje Ekibi",
-  "description": "Release koordinasyon grubu",
-  "participantIds": ["user-uuid-1", "user-uuid-2"],
-  "managerIds": ["user-uuid-1"],
-  "memberCanSendMessages": false,
-  "membersCanLeave": true
-}
-```
-
-Yeni gruplarda `memberCanSendMessages` varsayilan olarak `false` olur.
-Olusturan admin manuel grubun owner'idir; `managerIds` icindeki kullanicilar
-gruba otomatik olarak manager rolunde eklenir.
+RotaChat kullanicilari, admin ve superadmin dahil, manuel grup olusturamaz.
+Gruplarin tek olusturma yolu RotaTakip gibi guvenilir otomasyonlarin kullandigi
+`POST /api/bot/groups` endpoint'idir. Eski `POST /api/conversations/groups`
+route'u yayinlanmaz.
 
 `GET /api/conversations`
 

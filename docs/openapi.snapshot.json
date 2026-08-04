@@ -374,45 +374,6 @@
         "tags": ["conversations"]
       }
     },
-    "/api/conversations/groups": {
-      "post": {
-        "operationId": "ConversationsController_createGroupConversation",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateGroupConversationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Group conversation created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    { "$ref": "#/components/schemas/ApiSuccessEnvelopeDto" },
-                    {
-                      "properties": {
-                        "data": {
-                          "$ref": "#/components/schemas/ConversationResponseDto"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "security": [{ "bearer": [] }],
-        "tags": ["conversations"]
-      }
-    },
     "/api/conversations": {
       "get": {
         "operationId": "ConversationsController_findMyConversations",

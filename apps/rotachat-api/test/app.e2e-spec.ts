@@ -254,16 +254,15 @@ describe("App e2e", () => {
       })
       .expect(400);
 
-    const systemGroup = await request(app.getHttpServer())
-      .post("/api/conversations/groups")
-      .set("authorization", `Bearer ${admin.accessToken}`)
-      .send({
+    const systemGroup = await conversationsService.createGroupConversation(
+      admin.user.id,
+      {
         name: "System message reporting guard",
         participantIds: [reporter.user.id],
-      })
-      .expect(201);
+      },
+    );
     const systemGroupHistory = await request(app.getHttpServer())
-      .get(`/api/conversations/${systemGroup.body.data.id}/messages`)
+      .get(`/api/conversations/${systemGroup.id}/messages`)
       .set("authorization", `Bearer ${reporter.accessToken}`)
       .expect(200);
     const systemMessage = systemGroupHistory.body.data.items.find(
@@ -517,13 +516,13 @@ describe("App e2e", () => {
       .post("/api/conversations/groups")
       .set("authorization", `Bearer ${member.accessToken}`)
       .send({ name: "Forbidden Group", participantIds: [admin.user.id] })
-      .expect(403);
+      .expect(404);
 
-    const created = await request(app.getHttpServer())
-      .post("/api/conversations/groups")
-      .set("authorization", `Bearer ${admin.accessToken}`)
-      .send({ name: "Admin Group", participantIds: [member.user.id] })
-      .expect(201);
+    const createdData = await conversationsService.createGroupConversation(
+      admin.user.id,
+      { name: "Admin Group", participantIds: [member.user.id] },
+    );
+    const created = { body: { data: createdData } };
 
     expect(created.body.data).toMatchObject({
       type: "group",
@@ -883,17 +882,17 @@ describe("App e2e", () => {
     const manager = await createAuthUser("policy_manager");
     const member = await createAuthUser("policy_member");
 
-    const created = await request(app.getHttpServer())
-      .post("/api/conversations/groups")
-      .set("authorization", `Bearer ${admin.accessToken}`)
-      .send({
+    const createdData = await conversationsService.createGroupConversation(
+      admin.user.id,
+      {
         name: "Release Control",
         description: "Private release coordination",
         participantIds: [manager.user.id, member.user.id],
         managerIds: [manager.user.id],
         membersCanLeave: false,
-      })
-      .expect(201);
+      },
+    );
+    const created = { body: { data: createdData } };
     const groupId = created.body.data.id;
 
     expect(created.body.data).toMatchObject({
@@ -1341,11 +1340,12 @@ describe("App e2e", () => {
       .set("x-bot-secret", secret)
       .expect(400);
 
-    const regularGroup = await request(app.getHttpServer())
-      .post("/api/conversations/groups")
-      .set("authorization", `Bearer ${admin.accessToken}`)
-      .send({ name: "Regular Group", participantIds: [member.user.id] })
-      .expect(201);
+    const regularGroupData =
+      await conversationsService.createGroupConversation(admin.user.id, {
+        name: "Regular Group",
+        participantIds: [member.user.id],
+      });
+    const regularGroup = { body: { data: regularGroupData } };
 
     await request(app.getHttpServer())
       .post(`/api/conversations/${regularGroup.body.data.id}/participants`)

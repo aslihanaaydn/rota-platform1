@@ -39,7 +39,7 @@ const ChatChannel = ({ channel, selectedChat, onSelectChat }: ChannelProps) => {
             <p className="group-chat-name text-truncate mb-0">
               <span>{channel.name}</span>
               {(channel.automated || channel.isBotManaged) && (
-                <span className="badge bg-primary-subtle text-primary ms-2">
+                <span className="group-bot-badge badge bg-primary-subtle ms-2">
                   BOT
                 </span>
               )}

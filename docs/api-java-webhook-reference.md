@@ -442,31 +442,12 @@ Davranış:
 - Yoksa iki katılımcılı yeni direkt sohbet oluşturur.
 - Kişinin kendisiyle sohbet açmasına izin verilmez.
 
-### 7.2. Manuel Grup Oluşturma
+### 7.2. Bot Tarafından Grup Oluşturma
 
-`POST /api/conversations/groups` yalnızca global admin içindir.
-
-```json
-{
-  "name": "Staj Proje Ekibi",
-  "description": "Release koordinasyonu",
-  "participantIds": ["user-uuid-1", "user-uuid-2"],
-  "managerIds": ["user-uuid-1"],
-  "memberCanSendMessages": false,
-  "membersCanLeave": true
-}
-```
-
-Kurallar:
-
-- Grup adı 3-80 karakterdir.
-- Açıklama en fazla 300 karakterdir.
-- participantIds boş olamaz, UUID v4 ve tekil olmalıdır.
-- Oluşturan admin `owner` olur.
-- managerIds içindekiler gruba eklenir ve `manager` rolü alır.
-- Normal üyelerin mesaj izni varsayılan `false` değeridir.
-- Üyelerin ayrılma izni varsayılan `true` değeridir.
-- Grup oluşturma ve ilk sistem mesajı realtime yayınlanır.
+Admin ve superadmin dahil hiçbir kullanıcı manuel grup oluşturamaz. Eski
+`POST /api/conversations/groups` route'u yayınlanmaz. RotaTakip gibi güvenilir
+otomasyonlar, `x-bot-secret` ile korunan `POST /api/bot/groups` endpoint'ini
+kullanır. Ayrıntılı istek örnekleri 13. bölümde yer alır.
 
 ### 7.3. Listeleme ve Pagination
 
@@ -1690,7 +1671,6 @@ Bu bölüm `docs/openapi.snapshot.json` dosyasından otomatik üretilir.
 | `GET` | `/api/conversations` | Bearer JWT | `-` | 200 | Current user's conversations |
 | `GET` | `/api/conversations/contacts` | Bearer JWT | `-` | 200 | Users related through an active direct conversation |
 | `POST` | `/api/conversations/direct` | Bearer JWT | `CreateDirectConversationDto` | 201 | Direct conversation created or returned |
-| `POST` | `/api/conversations/groups` | Bearer JWT | `CreateGroupConversationDto` | 201 | Group conversation created |
 | `DELETE` | `/api/conversations/{conversationId}` | Bearer JWT | `-` | 200 | API operation |
 | `GET` | `/api/conversations/{conversationId}` | Bearer JWT | `-` | 200 | Conversation detail |
 | `PATCH` | `/api/conversations/{conversationId}` | Bearer JWT | `UpdateGroupConversationDto` | 200 | Group conversation updated |

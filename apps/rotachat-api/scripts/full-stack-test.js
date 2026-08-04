@@ -396,7 +396,7 @@ async function main() {
     },
   );
   assert(
-    forbiddenGroup.status === 403,
+    forbiddenGroup.status === 404,
     "Regular user unexpectedly created a manual group",
   );
 

@@ -40,19 +40,12 @@ const Chats = (state = INIT_STATE, action: any) => {
             channels: action.payload.data,
             isChannelsFetched: true,
             getChannelsLoading: false,
-            isChannelCreated: false,
           };
         case ChatsActionTypes.ADD_CONTACTS:
           return {
             ...state,
             isContactsAdded: true,
             addContactsLoading: false,
-          };
-        case ChatsActionTypes.CREATE_CHANNEL:
-          return {
-            ...state,
-            isChannelCreated: true,
-            createChannelLoading: false,
           };
         case ChatsActionTypes.GET_CHAT_USER_DETAILS:
           return {
@@ -164,12 +157,6 @@ const Chats = (state = INIT_STATE, action: any) => {
             isContactsAdded: false,
             addContactsLoading: false,
           };
-        case ChatsActionTypes.CREATE_CHANNEL:
-          return {
-            ...state,
-            isChannelCreated: false,
-            createChannelLoading: false,
-          };
         case ChatsActionTypes.GET_CHAT_USER_DETAILS:
           return {
             ...state,
@@ -265,12 +252,6 @@ const Chats = (state = INIT_STATE, action: any) => {
         ...state,
         isContactsAdded: false,
         addContactsLoading: true,
-      };
-    case ChatsActionTypes.CREATE_CHANNEL:
-      return {
-        ...state,
-        isChannelCreated: false,
-        createChannelLoading: true,
       };
     case ChatsActionTypes.CHANGE_SELECTED_CHAT:
       return {

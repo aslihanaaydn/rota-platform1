@@ -12,7 +12,6 @@ import {
   getDirectMessages,
   getChannels,
   addContacts,
-  createChannel,
   changeSelectedChat,
   getChatUserDetails,
   getChatUserConversations,
@@ -22,12 +21,8 @@ import {
   readConversation,
 } from "../../../redux/actions";
 
-// interfaces
-import { CreateChannelPostData } from "../../../redux/actions";
-
 // components
 import AppSimpleBar from "../../../components/AppSimpleBar";
-import AddGroupModal from "../../../components/AddGroupModal";
 import InviteContactModal from "../../../components/InviteContactModal";
 import AddButton from "../../../components/AddButton";
 import ContactModal from "../../../components/ContactModal";
@@ -37,7 +32,6 @@ import Favourites from "./Favourites";
 import DirectMessages from "./DirectMessages";
 import Chanels from "./Chanels";
 import Archive from "./Archive";
-import { getCurrentAuthUser } from "../../../api/backendAdapters";
 import {
   ContactInvitation,
   getContactInvitations,
@@ -66,7 +60,6 @@ const Index = (props: IndexProps) => {
       directMessages: props.directMessages,
       channels: props.channels,
       isContactsAdded: props.isContactsAdded,
-      isChannelCreated: props.isChannelCreated,
       selectedChat: props.selectedChat,
       isFavouriteContactToggled: props.isFavouriteContactToggled,
       archiveContacts: props.archiveContacts,
@@ -82,14 +75,12 @@ const Index = (props: IndexProps) => {
     directMessages,
     channels,
     isContactsAdded,
-    isChannelCreated,
     selectedChat,
     isFavouriteContactToggled,
     archiveContacts,
     isContactArchiveToggled,
     chatUserDetails,
   } = useAppSelector(errorData);
-  const canCreateChannel = getCurrentAuthUser()?.role === "admin";
   const [invitations, setInvitations] = useState<ContactInvitation[]>([]);
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
   const [activeView, setActiveView] = useState<ChatListView>("groups");
@@ -231,28 +222,6 @@ const Index = (props: IndexProps) => {
       dispatch(getContacts());
     }
   }, [dispatch, isContactsAdded]);
-
-  /*
-  channel creation handeling
-  */
-  const [isOpenCreateChannel, setIsOpenCreateChannel] =
-    useState<boolean>(false);
-  const openCreateChannelModal = () => {
-    dispatch(getContacts());
-    setIsOpenCreateChannel(true);
-  };
-  const closeCreateChannelModal = () => {
-    setIsOpenCreateChannel(false);
-  };
-  const onCreateChannel = (channelData: CreateChannelPostData) => {
-    dispatch(createChannel(channelData));
-  };
-  useEffect(() => {
-    if (isChannelCreated) {
-      setIsOpenCreateChannel(false);
-      dispatch(getChannels());
-    }
-  }, [dispatch, isChannelCreated]);
 
   /*
   select chat handeling :
@@ -419,8 +388,6 @@ const Index = (props: IndexProps) => {
           {activeView === "groups" && (
             <Chanels
               channels={channels}
-              canCreateChannel={canCreateChannel}
-              openCreateChannel={openCreateChannelModal}
               selectedChat={selectedChat}
               onSelectChat={onSelectChat}
             />
@@ -452,13 +419,6 @@ const Index = (props: IndexProps) => {
         </AppSimpleBar>
       </div>
       {/* add group Modal */}
-      {canCreateChannel && isOpenCreateChannel && (
-        <AddGroupModal
-          isOpen={isOpenCreateChannel}
-          onClose={closeCreateChannelModal}
-          onCreateChannel={onCreateChannel}
-        />
-      )}
 
       {/* add contact modal */}
       {isOpen && (

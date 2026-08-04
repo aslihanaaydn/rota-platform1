@@ -115,17 +115,6 @@ const addContacts = async (contacts: Array<string | number>) => {
 const createDirectConversation = (participantId: string | number) =>
   api.create("/conversations/direct", { participantId });
 
-const createChannel = (data: any) => {
-  return api.create("/conversations/groups", {
-    name: data.name,
-    participantIds: data.members || data.participantIds || [],
-    managerIds: data.managerIds || [],
-    description: data.description,
-    memberCanSendMessages: data.memberCanSendMessages ?? false,
-    membersCanLeave: data.membersCanLeave ?? true,
-  });
-};
-
 const getConversationParticipants = async (conversationId: string | number) => {
   const participants: any = await api.get(
     `/conversations/${conversationId}/participants`,
@@ -386,7 +375,6 @@ export {
   getChannels,
   addContacts,
   createDirectConversation,
-  createChannel,
   getConversationParticipants,
   addConversationParticipant,
   removeConversationParticipant,

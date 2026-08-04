@@ -166,8 +166,8 @@ async function main() {
     { token: beta.accessToken },
   );
   assert(
-    regularUserGroupStatus === 403,
-    "Regular users must not create manual groups",
+    regularUserGroupStatus === 404,
+    "Manual group creation route must not be published",
   );
 
   const changedPassword = await request(
@@ -414,12 +414,15 @@ async function main() {
 
     const removalGroup = await request(
       "POST",
-      "/conversations/groups",
+      "/bot/groups",
       {
         name: "Smoke Removal Group",
         participantIds: [beta.user.id],
+        managerIds: [alpha.user.id],
+        externalRef: `smoke-removal-${stamp}`,
+        memberCanSendMessages: true,
       },
-      { token: alpha.accessToken },
+      { botSecret: BOT_WEBHOOK_SECRET },
     );
     const participantAddedPromise = waitFor(
       betaSocket,
@@ -438,9 +441,9 @@ async function main() {
     );
     await request(
       "POST",
-      `/conversations/${removalGroup.id}/participants`,
-      { userId: gamma.user.id },
-      { token: alpha.accessToken },
+      `/bot/groups/${removalGroup.id}/participants`,
+      { participantIds: [gamma.user.id] },
+      { botSecret: BOT_WEBHOOK_SECRET },
     );
     await participantAddedPromise;
     await participantSystemMessagePromise;
@@ -469,9 +472,9 @@ async function main() {
     );
     await request(
       "DELETE",
-      `/conversations/${removalGroup.id}/participants/${beta.user.id}`,
+      `/bot/groups/${removalGroup.id}/participants/${beta.user.id}`,
       undefined,
-      { token: alpha.accessToken },
+      { botSecret: BOT_WEBHOOK_SECRET },
     );
     await removedPromise;
     await participantRemovedPromise;
@@ -568,46 +571,6 @@ async function main() {
     "BOT groups must reject ownership transfer",
   );
 
-  const ownershipGroup = await request(
-    "POST",
-    "/conversations/groups",
-    {
-      name: "Smoke Ownership Group",
-      participantIds: [beta.user.id],
-    },
-    { token: alpha.accessToken },
-  );
-
-  const ownerLeaveStatus = await requestExpectError(
-    "POST",
-    `/conversations/${ownershipGroup.id}/leave`,
-    undefined,
-    { token: alpha.accessToken },
-  );
-  assert(ownerLeaveStatus === 400, "Group owner leave should fail");
-
-  const ownershipTransferred = await request(
-    "PATCH",
-    `/conversations/${ownershipGroup.id}/owner`,
-    { userId: beta.user.id },
-    { token: alpha.accessToken },
-  );
-  assert(
-    ownershipTransferred.participants.some(
-      (participant) =>
-        participant.userId === beta.user.id && participant.role === "owner",
-    ),
-    "Group owner transfer failed",
-  );
-
-  const leftGroup = await request(
-    "POST",
-    `/conversations/${ownershipGroup.id}/leave`,
-    undefined,
-    { token: alpha.accessToken },
-  );
-  assert(leftGroup.userId === alpha.user.id, "Group member leave failed");
-
   console.log(
     JSON.stringify(
       {
@@ -620,7 +583,7 @@ async function main() {
           "local admin bootstrap and registration role safety",
           "protected dev reset",
           "user profile",
-          "admin-only manual group creation",
+          "bot-only group creation",
           "change password",
           "direct conversations",
           "conversation filtering",
@@ -640,8 +603,6 @@ async function main() {
           "idempotent bot group create",
           "group rename",
           "bot group ownerless membership guards",
-          "group owner transfer",
-          "group leave",
         ],
       },
       null,

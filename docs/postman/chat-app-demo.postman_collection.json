@@ -237,13 +237,12 @@
       ]
     },
     {
-      "name": "10 - Create group conversation",
+      "name": "10 - Create automation group",
       "request": {
-        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Demo Group\",\n  \"description\": \"Manual group policy demo\",\n  \"participantIds\": [\"{{memberId}}\"],\n  \"managerIds\": [\"{{memberId}}\"],\n  \"memberCanSendMessages\": false,\n  \"membersCanLeave\": true\n}" },
-        "url": "{{baseUrl}}/conversations/groups"
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "x-bot-secret", "value": "{{botSecret}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Demo Group\",\n  \"description\": \"RotaTakip automation group demo\",\n  \"participantIds\": [\"{{memberId}}\"],\n  \"managerIds\": [\"{{adminId}}\", \"{{memberId}}\"],\n  \"externalRef\": \"postman-demo-work-order\",\n  \"memberCanSendMessages\": false,\n  \"membersCanLeave\": false\n}" },
+        "url": "{{baseUrl}}/bot/groups"
       },
       "event": [
         {

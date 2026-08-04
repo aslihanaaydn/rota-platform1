@@ -830,7 +830,6 @@
             <div id="groupUsers" class="list">
               <div class="empty" data-i18n="loadUsersFirst">Once kullanicilari listele.</div>
             </div>
-            <button id="createGroupBtn" data-i18n="createGroup">Group kur</button>
           </div>
 
           <div class="stack">
@@ -1421,26 +1420,6 @@
         log(t("directReady"), conversation);
       }
 
-      async function createGroup() {
-        const participantIds = Array.from(
-          $("groupUsers").querySelectorAll("input[type='checkbox']:checked"),
-        ).map((input) => input.value);
-
-        if (!participantIds.length) {
-          throw new Error(t("groupUserRequired"));
-        }
-
-        const conversation = await api("/conversations/groups", {
-          method: "POST",
-          body: {
-            name: $("groupName").value.trim(),
-            participantIds,
-          },
-        });
-        selectConversation(conversation);
-        log(t("groupReady"), conversation);
-      }
-
       function selectConversation(conversation) {
         state.selectedConversation = conversation;
         const exists = state.conversations.some(
@@ -1696,7 +1675,6 @@
       });
       bind("loadUsersBtn", loadUsers);
       bind("createDirectBtn", createDirect);
-      bind("createGroupBtn", createGroup);
       bind("loadConversationsBtn", loadConversations);
       bind("refreshMessagesBtn", loadMessages);
       bind("sendRestBtn", sendRestMessage);

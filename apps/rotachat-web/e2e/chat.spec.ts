@@ -580,7 +580,7 @@ test("login shows an actionable error while the backend is unreachable", async (
   ).toBeVisible();
 });
 
-test("server roles control group creation access", async ({
+test("only external automation can create groups", async ({
   browser,
   request,
 }) => {
@@ -597,7 +597,7 @@ test("server roles control group creation access", async ({
     ).toHaveCount(0);
     await expect(
       admin.page.getByRole("button", { name: "Create group" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
 
     const storedRole = await user.page.evaluate(() => {
       const authUser = window.localStorage.getItem("authUser");
@@ -605,7 +605,7 @@ test("server roles control group creation access", async ({
     });
     expect(storedRole).toBe("user");
 
-    const forbiddenResponse = await request.post(
+    const removedResponse = await request.post(
       `${apiUrl}/conversations/groups`,
       {
         headers: {
@@ -617,7 +617,18 @@ test("server roles control group creation access", async ({
         },
       },
     );
-    expect(forbiddenResponse.status()).toBe(403);
+    expect(removedResponse.status()).toBe(404);
+
+    const automatedResponse = await request.post(`${apiUrl}/bot/groups`, {
+      headers: { "x-bot-secret": botWebhookSecret },
+      data: {
+        name: `automated-group-${Date.now()}`,
+        participantIds: [sessions.user1.user.id],
+        managerIds: [sessions.admin.user.id],
+        externalRef: `access-test-${Date.now()}`,
+      },
+    });
+    expect(automatedResponse.status()).toBe(201);
   } finally {
     await closeContexts(user.context, admin.context);
   }
@@ -824,7 +835,7 @@ test("contacts only show users with a direct connection", async ({
   }
 });
 
-test("a direct contact is available in the group member picker", async ({
+test("direct contacts do not expose manual group creation", async ({
   browser,
   request,
 }) => {
@@ -863,32 +874,12 @@ test("a direct contact is available in the group member picker", async ({
   const admin = await createAuthenticatedPage(browser, sessions.admin);
 
   try {
-    await admin.page
-      .getByRole("button", { name: "Create group", exact: true })
-      .click();
-    const dialog = admin.page.getByRole("dialog");
     await expect(
-      dialog.getByRole("heading", { name: "Create New Group" }),
-    ).toBeVisible();
-    await dialog.getByLabel("Group Name").fill(`dm-group-${suffix}`);
-    await dialog
-      .getByRole("button", { name: "Select members", exact: true })
-      .click();
-
-    const contactCheckbox = dialog.locator(
-      `[id="contact-${contactSession.user.id}"]`,
-    );
-    await expect(contactCheckbox).toBeVisible();
-    await contactCheckbox.check();
-    await dialog
-      .getByRole("button", { name: "Create group", exact: true })
-      .click();
-
-    await expect(dialog).toHaveCount(0);
+      admin.page.getByRole("button", { name: "Create group", exact: true }),
+    ).toHaveCount(0);
+    await admin.page.getByRole("tab", { name: /^(Direct|Personal)/ }).click();
     await expect(
-      admin.page
-        .locator(".chat-user-list li")
-        .filter({ hasText: `dm-group-${suffix}` }),
+      admin.page.locator(".chat-user-list li").filter({ hasText: username }),
     ).toBeVisible();
   } finally {
     await admin.context.close();
@@ -1922,12 +1913,15 @@ test("group info fits a mobile viewport without horizontal overflow", async ({
   request,
 }) => {
   const groupName = `mobile-group-info-${Date.now()}`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       participantIds: [sessions.user1.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
       memberCanSendMessages: true,
+      membersCanLeave: true,
     },
   });
   expect(response.ok(), await response.text()).toBeTruthy();
@@ -2176,13 +2170,14 @@ test("locked members cannot see the private manager chat", async ({
   request,
 }) => {
   const groupName = `manager-chat-${Date.now()}`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       description: "Manager chat visibility test",
       participantIds: [sessions.user1.user.id, sessions.user2.user.id],
-      managerIds: [sessions.user1.user.id],
+      managerIds: [sessions.admin.user.id, sessions.user1.user.id],
+      externalRef: groupName,
       memberCanSendMessages: false,
       membersCanLeave: false,
     },
@@ -2250,11 +2245,13 @@ test("group messages arrive in the other participant's open conversation", async
   expect(directResponse.ok(), await directResponse.text()).toBeTruthy();
 
   const groupName = `e2e-group-${Date.now()}`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       participantIds: [sessions.user1.user.id, sessions.user2.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
       memberCanSendMessages: true,
     },
   });
@@ -2531,12 +2528,15 @@ test("group management actions are visible, authorized, and realtime", async ({
 }) => {
   const groupName = `manage-group-${Date.now()}`;
   const renamedGroup = `${groupName}-renamed`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       participantIds: [sessions.user1.user.id, sessions.user2.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
       memberCanSendMessages: true,
+      membersCanLeave: true,
     },
   });
   expect(response.ok(), await response.text()).toBeTruthy();
@@ -2565,10 +2565,6 @@ test("group management actions are visible, authorized, and realtime", async ({
     await expect(
       user1Page.getByRole("button", { name: "Leave group" }),
     ).toBeEnabled();
-    await expect(
-      admin.page.getByRole("button", { name: "Leave group" }),
-    ).toBeDisabled();
-
     await admin.page.getByLabel("Members can message").uncheck();
     await expect(
       admin.page.getByText("Member messaging disabled", { exact: true }),
@@ -2603,31 +2599,12 @@ test("group management actions are visible, authorized, and realtime", async ({
         .getByRole("heading", { name: renamedGroup }),
     ).toBeVisible();
 
-    await admin.page
-      .locator("#group-owner-input")
-      .selectOption({ label: sessions.user1.user.username });
-    admin.page.once("dialog", dialog => dialog.accept());
-    await admin.page
-      .getByRole("button", { name: "Transfer ownership", exact: true })
-      .click();
     await expect(
-      admin.page.getByText("Group ownership transferred", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      admin.page.getByRole("button", { name: "Leave group" }),
-    ).toBeEnabled();
-
-    admin.page.once("dialog", dialog => dialog.accept());
-    await admin.page
-      .getByLabel(`Remove ${sessions.user2.user.username}`)
-      .click();
-    await expect(
-      admin.page.getByText("2 online", { exact: true }),
-    ).toBeVisible();
-    await expect(user2Page.locator("#chat-input")).toHaveCount(0);
-    await expect(
-      user1Page.getByRole("button", { name: "Leave group" }),
-    ).toBeDisabled();
+      admin.page.getByRole("button", {
+        name: "Transfer ownership",
+        exact: true,
+      }),
+    ).toHaveCount(0);
   } finally {
     await closeContexts(admin.context, user1Context, user2Context);
   }
@@ -2638,12 +2615,15 @@ test("a group member can leave from the conversation controls", async ({
   request,
 }) => {
   const groupName = `leave-group-${Date.now()}`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       participantIds: [sessions.user2.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
       memberCanSendMessages: true,
+      membersCanLeave: true,
     },
   });
   expect(response.ok(), await response.text()).toBeTruthy();
@@ -2672,11 +2652,13 @@ test("group info member action opens a valid direct conversation", async ({
   request,
 }) => {
   const groupName = `member-direct-${Date.now()}`;
-  const response = await request.post(`${apiUrl}/conversations/groups`, {
-    headers: { Authorization: `Bearer ${sessions.admin.accessToken}` },
+  const response = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
     data: {
       name: groupName,
       participantIds: [sessions.user1.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: groupName,
       memberCanSendMessages: true,
     },
   });
