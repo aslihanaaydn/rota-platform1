@@ -1,6 +1,7 @@
 .env
 .env.*
 build
+dist
 coverage
 node_modules
 playwright-report

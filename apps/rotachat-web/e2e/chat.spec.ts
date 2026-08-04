@@ -17,16 +17,19 @@ const botWebhookSecret =
 const accounts = {
   admin: {
     email: "emiradmin@ello.com",
+    username: "emiradmin",
     password: "123456",
     role: "admin",
   },
   user1: {
     email: "emiruser@ello.com",
+    username: "emiruser",
     password: "123456",
     role: "user",
   },
   user2: {
     email: "asliuser@ello.com",
+    username: "asliuser",
     password: "123456",
     role: "user",
   },
@@ -286,7 +289,10 @@ test("admin monitoring masks content and records justified access", async ({
     await expect(
       admin.page.getByRole("heading", { name: "Reveal message content" }),
     ).not.toBeVisible();
-    await admin.page.getByRole("button", { name: "Access log" }).click();
+    await admin.page
+      .getByRole("navigation", { name: "Admin panel sections" })
+      .getByRole("button", { name: "Audit Logs" })
+      .click();
     await expect(
       admin.page.getByText(justification, { exact: true }),
     ).toBeVisible();
@@ -858,7 +864,7 @@ test("a direct contact is available in the group member picker", async ({
     ).toBeVisible();
     await dialog.getByLabel("Group Name").fill(`dm-group-${suffix}`);
     await dialog
-      .getByRole("button", { name: "Select Members", exact: true })
+      .getByRole("button", { name: "Select members", exact: true })
       .click();
 
     const contactCheckbox = dialog.locator(
@@ -867,7 +873,7 @@ test("a direct contact is available in the group member picker", async ({
     await expect(contactCheckbox).toBeVisible();
     await contactCheckbox.check();
     await dialog
-      .getByRole("button", { name: "Create Groups", exact: true })
+      .getByRole("button", { name: "Create group", exact: true })
       .click();
 
     await expect(dialog).toHaveCount(0);
@@ -1218,7 +1224,7 @@ test("direct profile supports presence, bookmark, archive, and delete", async ({
       ),
       user.page
         .locator(".user-profile-sidebar .dropdown-menu.show")
-        .getByText("Un-Archive", { exact: true })
+        .getByText("Unarchive", { exact: true })
         .click(),
     ]);
     expect(restoreResponse.status()).toBe(200);
@@ -1594,7 +1600,7 @@ test("copy and mark unread actions update browser and conversation state", async
     );
     await user.page
       .locator(".message-actions-menu.show")
-      .getByText("Mark as Unread", { exact: true })
+      .getByText("Mark as unread", { exact: true })
       .click();
     const unreadResponse = await unreadResponsePromise;
     expect(unreadResponse.status()).toBe(200);
@@ -1666,7 +1672,7 @@ test("image forwarding keeps its attachment and forwarded label", async ({
 
     const forwardModal = user.page.getByRole("dialog");
     await expect(
-      forwardModal.getByText("Share this Message", { exact: true }),
+      forwardModal.getByText("Share this message", { exact: true }),
     ).toBeVisible();
     const adminContact = forwardModal
       .locator(".contact-list li")
@@ -2487,7 +2493,7 @@ test("a ringing audio call survives a temporary socket outage", async ({
     ).toBeVisible();
     await caller.context.setOffline(true);
     await expect(
-      caller.page.getByText("Reconnecting to the call...", { exact: true }),
+      caller.page.getByText("Reconnecting...", { exact: true }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(
       recipient.page.getByText("Incoming audio call", { exact: true }),

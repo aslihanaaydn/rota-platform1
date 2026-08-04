@@ -5,14 +5,13 @@ import {
   getConversationCatchUp,
 } from "../../../api/catchUp";
 import CatchUpPanel from "./CatchUpPanel";
+import { vi } from "vitest";
 
-jest.mock("../../../api/catchUp", () => ({
-  getConversationCatchUp: jest.fn(),
+vi.mock("../../../api/catchUp", () => ({
+  getConversationCatchUp: vi.fn(),
 }));
 
-const mockedGetCatchUp = getConversationCatchUp as jest.MockedFunction<
-  typeof getConversationCatchUp
->;
+const mockedGetCatchUp = vi.mocked(getConversationCatchUp);
 
 const catchUp: ConversationCatchUp = {
   conversationId: "conversation-1",
@@ -53,12 +52,12 @@ describe("CatchUpPanel", () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders activity and opens a selected key message", async () => {
-    const onClose = jest.fn();
-    const onSelectMessage = jest.fn();
+    const onClose = vi.fn();
+    const onSelectMessage = vi.fn();
 
     render(
       <CatchUpPanel

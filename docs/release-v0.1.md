@@ -30,10 +30,9 @@ BOT_WEBHOOK_SECRET=at-least-32-random-characters
 Frontend build:
 
 ```env
-REACT_APP_DEFAULTAUTH=fake
-REACT_APP_API_URL=https://api.example.com/api
-REACT_APP_SOCKET_URL=https://api.example.com/chat
-REACT_APP_WEBRTC_ICE_SERVERS=[{"urls":"stun:stun.example.com:3478"},{"urls":"turn:turn.example.com:3478","username":"ello","credential":"replace-with-secret"}]
+VITE_API_URL=https://api.example.com/api
+VITE_SOCKET_URL=https://api.example.com/chat
+VITE_WEBRTC_ICE_SERVERS=[{"urls":"stun:stun.example.com:3478"},{"urls":"turn:turn.example.com:3478","username":"rotachat","credential":"replace-with-secret"}]
 ```
 
 Java webhook environment degerleri `java-webhook/README.md` ile ayni tutulur.

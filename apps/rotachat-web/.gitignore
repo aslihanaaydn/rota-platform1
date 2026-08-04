@@ -10,6 +10,7 @@
 
 # production
 /build
+/dist
 /playwright-report
 /test-results
 /blob-report

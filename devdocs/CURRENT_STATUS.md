@@ -191,11 +191,18 @@ RotaChat geçişinden sonra:
   Docker'da RotaChat için yalnızca API, web, Java webhook ve ortak tools
   image'ları tutuluyor.
 
-Kök npm audit sonucu `0 critical`, `16 high`, `7 moderate`, `9 low` olarak
-raporlandı. Bulguların çoğu eski Create React App/`react-scripts` build ve test
-zincirinden geliyor. `npm audit fix --force` geçersiz veya kırıcı bir
-`react-scripts` sürümüne yöneldiği için uygulanmadı; bu borç kontrollü frontend
-toolchain migration'ıyla ele alınmalıdır.
+RotaChat web toolchain'i Create React App/`react-scripts` yerine Vite 8 ve
+Vitest 4'e taşındı. Typecheck, 49 birim testi, production build, 38 Playwright
+E2E senaryosu ve nginx production Docker image build'i başarılıdır. Eski CRA
+bağımlılık zinciri kaldırıldı.
+
+Kök production npm audit sonucu `0 critical`, `2 high`, `0 moderate`, `0 low`dur.
+İki kayıt aynı React Router RSC-mode CSRF advisory'sinden gelir. RotaChat
+BrowserRouter kullanır ve RSC mode kullanmaz. Yayımlanmış güvenli bir 7.x kesişimi
+henüz yoktur: 7.12+ bu advisory'de, 7.17 ve öncesi ise ayrı open-redirect/XSS
+advisory'sinde yer alır. Bu nedenle `react-router-dom` 7.18.2'ye exact pinlidir;
+`npm audit fix --force` uygulanmamalı ve yamalı sürüm yayımlandığında pin
+güncellenmelidir.
 
 ## 7. Henüz Yapılmayanlar
 
@@ -209,7 +216,8 @@ toolchain migration'ıyla ele alınmalıdır.
 - Kısa ömürlü iframe token ve read-only sohbet görünümü
 - Merkezi Prisma migration sahipliğinin `packages/database` içine alınması
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
-- CRA/Sass bağımlılık zincirinin güncellenmesi
+- Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
+- Büyük frontend JS/CSS bundle'ının route-level code splitting ile küçültülmesi
 
 ## 8. Önerilen Sıradaki İş
 

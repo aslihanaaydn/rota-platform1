@@ -222,21 +222,27 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   protokolü kontrollü migration olmadan değiştirilmemelidir.
 - RotaTakip ve RotaChat backend'leri ayrı Prisma migration zincirleri
   üretmemelidir.
-- `npm audit fix --force` çalıştırılmamalıdır; eski CRA zincirini kırıcı sürüme
-  yöneltiyor.
+- `npm audit fix --force` çalıştırılmamalıdır; React Router'ı ayrı bir
+  open-redirect/XSS advisory'sinden etkilenen 7.11.0 sürümüne düşürür.
 
 ## 8. Bilinen Teknik Borçlar
 
-- Mevcut npm audit: `0 critical`, `16 high`, `7 moderate`, `9 low`.
-- Bulguların çoğu RotaChat'in eski Create React App/`react-scripts` zincirinden
-  geliyor.
-- Sass ve React Router geliştirme uyarıları var; build veya testleri bozmuyor.
+- RotaChat web Create React App'ten Vite 8/Vitest 4'e taşındı; typecheck, 49 unit
+  test, production build, 38 Playwright E2E ve nginx Docker image build'i geçti.
+- Production npm audit: `0 critical`, `2 high`, `0 moderate`, `0 low`. İki kayıt
+  RotaChat'in kullanmadığı React Router RSC mode için aynı CSRF advisory'sidir.
+  `react-router-dom` 7.18.2 exact pinlidir; yamalı sürüm yayımlandığında
+  güncellenmelidir. 7.11.0'a dönülmemelidir çünkü ayrı open-redirect/XSS
+  advisory'sinden etkilenir.
+- Eski Bootstrap Sass `@import`/fonksiyon uyarıları, Reactstrap tooltip prop
+  uyarıları ve büyük bundle uyarısı var; build veya testleri bozmuyor.
 - Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
   `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
 ## 9. Next Work
 
-ellO -> RotaChat dönüşüm audit'i tamamlandı. Bu dal için kalan işlem diff'i
-inceleyip commit/PR ile `main`e almaktır. Sonraki ürün işi RotaTakip, merkezi
-veritabanı veya RotaChat özellikleri arasından ekip önceliğiyle seçilip ayrı bir
-branchte yürütülmelidir.
+ellO -> RotaChat dönüşüm audit'i ve RotaChat web Vite/Vitest migration'ı
+tamamlandı. Düzeltmeler `codex/emir-rotachat-scope` dalında yerel commitler olarak
+tutuluyor; kullanıcı onayıyla push/PR ve `main` entegrasyonu yapılmalıdır. Sonraki
+ürün işi RotaTakip, merkezi veritabanı veya RotaChat özellikleri arasından ekip
+önceliğiyle seçilip ayrı bir branchte yürütülmelidir.

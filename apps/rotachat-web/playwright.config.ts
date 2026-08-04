@@ -56,14 +56,13 @@ export default defineConfig({
       },
     },
     {
-      command: `npx cross-env PORT=${frontendPort} react-scripts start`,
+      command: `npx vite --host 127.0.0.1 --port ${frontendPort}`,
       url: frontendUrl,
       reuseExistingServer,
       timeout: 180_000,
       env: {
         ...process.env,
-        BROWSER: "none",
-        REACT_APP_API_URL: `${backendUrl}/api`,
+        VITE_API_URL: `${backendUrl}/api`,
       },
     },
   ],
