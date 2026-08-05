@@ -112,4 +112,42 @@ describe('VehiclesService', () => {
       ),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('limits field managers to vehicles assigned to their site', async () => {
+    const ownSite = await service.create({
+      ...createInput(),
+      siteId: 'site-1',
+    });
+    await service.create({
+      ...createInput(),
+      plate: '34 ABC 125',
+      siteId: 'site-2',
+    });
+
+    const visible = await service.findAll(undefined, {
+      id: 'field-manager',
+      email: 'field-manager@example.com',
+      role: 'field_manager',
+      region: 'Marmara',
+      province: 'İstanbul',
+      siteId: 'site-1',
+    });
+
+    expect(visible).toEqual([ownSite]);
+
+    await service.assign(ownSite.id, {
+      personnelId: 'personnel-1',
+      workOrderId: 'work-1',
+    });
+    await expect(
+      service.release(ownSite.id, {
+        id: 'field-manager',
+        email: 'field-manager@example.com',
+        role: 'field_manager',
+        region: 'Marmara',
+        province: 'İstanbul',
+        siteId: 'site-1',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

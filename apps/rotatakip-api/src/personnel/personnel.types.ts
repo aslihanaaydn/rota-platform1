@@ -27,6 +27,7 @@ export interface Personnel {
   role: PersonnelRole;
   region: string;
   province?: string;
+  siteId?: string;
   availabilityStatus: PersonnelAvailabilityStatus;
   createdAt: string;
   updatedAt: string;
@@ -40,6 +41,7 @@ export interface CreatePersonnelInput {
   role: PersonnelRole;
   region: string;
   province?: string;
+  siteId?: string;
 }
 
 export interface UpdatePersonnelInput {
@@ -49,6 +51,7 @@ export interface UpdatePersonnelInput {
   role?: PersonnelRole;
   region?: string;
   province?: string;
+  siteId?: string;
 }
 
 export interface UpdatePersonnelAvailabilityInput {

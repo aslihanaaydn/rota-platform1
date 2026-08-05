@@ -94,7 +94,7 @@ export class VehiclesService {
     actor?: AuthenticatedUser,
   ): Promise<Vehicle> {
     this.validateCreateInput(input);
-    this.assertInputScope(input.region, input.province, actor);
+    this.assertInputScope(input.region, input.province, input.siteId, actor);
     const plate = input.plate.trim().toLocaleUpperCase('tr-TR');
     if (this.prisma?.enabled) {
       const existing = await this.prisma.rotaVehicle.findUnique({
@@ -103,12 +103,14 @@ export class VehiclesService {
       if (existing)
         throw new ConflictException('Bu plakayla kayıtlı bir araç zaten var.');
       const scope = await this.ensureScope(input.region, input.province);
+      await this.assertSiteScope(input.siteId, scope);
       const record = await this.prisma.rotaVehicle.create({
         data: {
           plate,
           model: input.model.trim(),
           regionId: scope.regionId,
           provinceId: scope.provinceId,
+          siteId: input.siteId?.trim() || null,
           latitude: input.latitude,
           longitude: input.longitude,
         },
@@ -130,6 +132,7 @@ export class VehiclesService {
       model: input.model.trim(),
       region: input.region.trim(),
       province: input.province?.trim() || undefined,
+      siteId: input.siteId?.trim() || undefined,
       status: 'available',
       latitude: input.latitude,
       longitude: input.longitude,
@@ -167,12 +170,20 @@ export class VehiclesService {
           );
       }
       const scope =
-        input.region !== undefined || input.province !== undefined
+        input.region !== undefined ||
+        input.province !== undefined ||
+        input.siteId !== undefined
           ? await this.ensureScope(
               input.region ?? vehicle.region,
               input.province === undefined ? vehicle.province : input.province,
             )
           : undefined;
+      if (scope) {
+        await this.assertSiteScope(
+          input.siteId === undefined ? vehicle.siteId : input.siteId,
+          scope,
+        );
+      }
       const record = await this.prisma.rotaVehicle.update({
         where: { id },
         data: {
@@ -183,6 +194,10 @@ export class VehiclesService {
               : this.requiredText(input.model, 'model'),
           regionId: scope?.regionId,
           provinceId: scope?.provinceId,
+          siteId:
+            input.siteId === undefined
+              ? undefined
+              : input.siteId.trim() || null,
           latitude: input.latitude,
           longitude: input.longitude,
           status: input.status,
@@ -211,6 +226,8 @@ export class VehiclesService {
       vehicle.region = this.requiredText(input.region, 'region');
     if (input.province !== undefined)
       vehicle.province = input.province.trim() || undefined;
+    if (input.siteId !== undefined)
+      vehicle.siteId = input.siteId.trim() || undefined;
     if (input.latitude !== undefined)
       this.assertCoordinate(input.latitude, 'latitude');
     if (input.longitude !== undefined)
@@ -312,6 +329,11 @@ export class VehiclesService {
   }
 
   async release(id: string, actor?: AuthenticatedUser): Promise<Vehicle> {
+    if (actor?.role === 'field_manager') {
+      throw new ForbiddenException(
+        'Field managers have read-only vehicle access.',
+      );
+    }
     const vehicle = await this.findOne(id, actor);
     if (
       actor?.role === 'personnel' &&
@@ -364,6 +386,7 @@ export class VehiclesService {
       actor,
       vehicle.region,
       vehicle.province ?? '',
+      vehicle.siteId,
     );
   }
 
@@ -378,11 +401,17 @@ export class VehiclesService {
   private assertInputScope(
     region: string,
     province: string | undefined,
+    siteId: string | undefined,
     actor?: AuthenticatedUser,
   ): void {
     if (
       actor &&
-      !canAccessGeographicScope(actor, region.trim(), province?.trim() ?? '')
+      !canAccessGeographicScope(
+        actor,
+        region.trim(),
+        province?.trim() ?? '',
+        siteId?.trim(),
+      )
     ) {
       throw new ForbiddenException(
         'Vehicle is outside the authenticated geographic scope.',
@@ -396,6 +425,26 @@ export class VehiclesService {
     }
   }
 
+  private async assertSiteScope(
+    siteId: string | undefined,
+    scope: { regionId: string; provinceId?: string },
+  ): Promise<void> {
+    if (!siteId?.trim() || !this.prisma) return;
+    const site = await this.prisma.rotaSite.findUnique({
+      where: { id: siteId.trim() },
+      select: { regionId: true, provinceId: true },
+    });
+    if (
+      !site ||
+      site.regionId !== scope.regionId ||
+      site.provinceId !== scope.provinceId
+    ) {
+      throw new BadRequestException(
+        'Vehicle site must belong to the selected region and province.',
+      );
+    }
+  }
+
   private requiredText(value: string, fieldName: string): string {
     if (!value?.trim()) {
       throw new BadRequestException(`${fieldName} zorunludur.`);
@@ -406,6 +455,7 @@ export class VehiclesService {
   private readonly vehicleInclude = {
     region: true,
     province: true,
+    site: true,
     assignments: {
       where: { releasedAt: null },
       orderBy: { assignedAt: 'desc' as const },
@@ -424,6 +474,7 @@ export class VehiclesService {
     updatedAt: Date;
     region: { name: string };
     province: { name: string } | null;
+    site: { id: string } | null;
     assignments: Array<{
       personnelId: string;
       workOrderId: string;
@@ -437,6 +488,7 @@ export class VehiclesService {
       model: record.model,
       region: record.region.name,
       province: record.province?.name,
+      siteId: record.site?.id,
       status: record.status as VehicleStatus,
       latitude: record.latitude?.toNumber(),
       longitude: record.longitude?.toNumber(),

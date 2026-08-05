@@ -4,15 +4,15 @@ import { WorkOrdersService } from './work-orders.service';
 
 const createInput = () => ({
   code: 'TM-EF-132201',
-  title: 'Saha kontrolü',
-  description: 'Rutin saha kontrolü yapılacak.',
+  title: 'Saha kontrolÃ¼',
+  description: 'Rutin saha kontrolÃ¼ yapÄ±lacak.',
   operator: 'turkcell_mobile' as const,
   workType: 'site_inspection' as const,
   region: 'Marmara',
-  province: 'İstanbul',
+  province: 'Ä°stanbul',
   siteId: 'site_1',
   mapPinCode: 'PIN-132201',
-  address: 'Kadıköy, İstanbul',
+  address: 'KadÄ±kÃ¶y, Ä°stanbul',
   latitude: 40.9927,
   longitude: 29.0277,
   createdBy: 'manager_1',
@@ -53,7 +53,7 @@ describe('WorkOrdersService', () => {
       plate: '34 RTA 101',
       model: 'Ford Transit',
       region: 'Marmara',
-      province: 'İstanbul',
+      province: 'Ä°stanbul',
     });
 
     await service.claim(workOrder.id, {
@@ -160,7 +160,7 @@ describe('WorkOrdersService', () => {
         email: 'manager@example.com',
         role: 'province_manager',
         region: 'Marmara',
-        province: 'İstanbul',
+        province: 'Ä°stanbul',
       },
     );
     expect(completed.status).toBe('completed');
@@ -174,12 +174,12 @@ describe('WorkOrdersService', () => {
       email: 'manager@example.com',
       role: 'province_manager' as const,
       region: 'Marmara',
-      province: 'İstanbul',
+      province: 'Ä°stanbul',
     };
 
     const updated = await service.update(
       workOrder.id,
-      { title: 'Güncellenmiş saha kontrolü' },
+      { title: 'GÃ¼ncellenmiÅŸ saha kontrolÃ¼' },
       manager,
     );
 
@@ -209,8 +209,98 @@ describe('WorkOrdersService', () => {
         email: 'outside@example.com',
         role: 'province_manager',
         region: 'Ege',
-        province: 'İzmir',
+        province: 'Ä°zmir',
       }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('limits field managers to work orders assigned to their site', async () => {
+    const ownSite = await service.create(createInput());
+    await service.create({
+      ...createInput(),
+      code: 'TM-EF-002',
+      siteId: 'site_2',
+    });
+
+    const visible = await service.findAll(undefined, {
+      id: 'field-manager',
+      email: 'field-manager@example.com',
+      role: 'field_manager',
+      region: 'Marmara',
+      province: 'Ä°stanbul',
+      siteId: 'site_1',
+    });
+
+    expect(visible).toEqual([ownSite]);
+    await expect(
+      service.updateStatus(
+        ownSite.id,
+        { status: 'accepted' },
+        {
+          id: 'field-manager',
+          email: 'field-manager@example.com',
+          role: 'field_manager',
+          region: 'Marmara',
+          province: 'Ä°stanbul',
+          siteId: 'site_1',
+        },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    const fieldManager = {
+      id: 'field-manager',
+      email: 'field-manager@example.com',
+      role: 'field_manager' as const,
+      region: 'Marmara',
+      province: 'Ã„Â°stanbul',
+      siteId: 'site_1',
+      personnelId: 'field-manager-profile',
+    };
+    await expect(
+      service.claim(
+        ownSite.id,
+        { personnelId: fieldManager.personnelId },
+        fieldManager,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.update(
+        ownSite.id,
+        { title: 'Yetkisiz deÄŸiÅŸiklik' },
+        fieldManager,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('only lets assigned personnel respond to reapproval', async () => {
+    const workOrder = await service.create(createInput());
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    await service.update(
+      workOrder.id,
+      { title: 'GÃ¼ncellenmiÅŸ saha kontrolÃ¼' },
+      {
+        id: 'manager_1',
+        email: 'manager@example.com',
+        role: 'province_manager',
+        region: 'Marmara',
+        province: createInput().province,
+      },
+    );
+
+    await expect(
+      service.respondToReapproval(
+        workOrder.id,
+        { approved: true },
+        {
+          id: 'field-manager',
+          email: 'field-manager@example.com',
+          role: 'field_manager',
+          personnelId: 'field-manager-profile',
+          region: 'Marmara',
+          province: createInput().province,
+          siteId: 'site_1',
+        },
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 });

@@ -1,4 +1,9 @@
-export const VEHICLE_STATUSES = ['available', 'assigned', 'maintenance', 'inactive'] as const;
+export const VEHICLE_STATUSES = [
+  'available',
+  'assigned',
+  'maintenance',
+  'inactive',
+] as const;
 
 export type VehicleStatus = (typeof VEHICLE_STATUSES)[number];
 
@@ -8,6 +13,7 @@ export interface Vehicle {
   model: string;
   region: string;
   province?: string;
+  siteId?: string;
   status: VehicleStatus;
   latitude?: number;
   longitude?: number;
@@ -23,6 +29,7 @@ export interface CreateVehicleInput {
   model: string;
   region: string;
   province?: string;
+  siteId?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -32,6 +39,7 @@ export interface UpdateVehicleInput {
   model?: string;
   region?: string;
   province?: string;
+  siteId?: string;
   latitude?: number;
   longitude?: number;
   status?: VehicleStatus;

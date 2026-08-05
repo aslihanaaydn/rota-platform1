@@ -135,7 +135,12 @@ export class WorkOrdersService {
     this.validateCreateInput(input);
     if (
       actor &&
-      !canAccessGeographicScope(actor, input.region, input.province)
+      !canAccessGeographicScope(
+        actor,
+        input.region,
+        input.province,
+        input.siteId,
+      )
     ) {
       throw new ForbiddenException(
         'Work order is outside your geographic scope.',
@@ -221,6 +226,11 @@ export class WorkOrdersService {
     input: ClaimWorkOrderInput,
     actor?: AuthenticatedUser,
   ): Promise<WorkOrder> {
+    if (actor?.role === 'field_manager') {
+      throw new ForbiddenException(
+        'Field managers have read-only work order access.',
+      );
+    }
     this.assertNonEmpty(input.personnelId, 'personnelId');
     const workOrder = await this.findOne(id, actor);
     if (input.vehicleId?.trim() && actor) {
@@ -312,8 +322,10 @@ export class WorkOrdersService {
     input: UpdateWorkOrderInput,
     actor: AuthenticatedUser,
   ): Promise<WorkOrder> {
-    if (actor.role === 'personnel')
-      throw new ForbiddenException('Personnel cannot edit a work order.');
+    if (actor.role === 'personnel' || actor.role === 'field_manager')
+      throw new ForbiddenException(
+        'Personnel and field managers cannot edit a work order.',
+      );
     const rawInput = input as Record<string, unknown>;
     if ('operator' in rawInput || 'workType' in rawInput) {
       throw new BadRequestException(
@@ -403,15 +415,17 @@ export class WorkOrdersService {
     input: RespondToReapprovalInput,
     actor: AuthenticatedUser,
   ): Promise<WorkOrder> {
+    if (actor.role !== 'personnel' || !actor.personnelId) {
+      throw new ForbiddenException(
+        'Only the assigned personnel can respond to reapproval.',
+      );
+    }
     const workOrder = await this.findOne(id, actor);
     if (!workOrder.requiresReapproval)
       throw new ConflictException(
         'This work order does not require reapproval.',
       );
-    if (
-      actor.role === 'personnel' &&
-      actor.personnelId !== workOrder.currentPersonnelId
-    ) {
+    if (actor.personnelId !== workOrder.currentPersonnelId) {
       throw new ForbiddenException(
         'Personnel can only respond to reapproval for their own work order.',
       );
@@ -491,6 +505,11 @@ export class WorkOrdersService {
     input: UpdateWorkOrderStatusInput,
     actor: AuthenticatedUser,
   ): Promise<WorkOrder> {
+    if (actor.role === 'field_manager') {
+      throw new ForbiddenException(
+        'Field managers have read-only work order access.',
+      );
+    }
     const workOrder = await this.findOne(id, actor);
     if (workOrder.requiresReapproval)
       throw new ConflictException(
@@ -882,6 +901,7 @@ export class WorkOrdersService {
             actor,
             workOrder.region,
             workOrder.province,
+            workOrder.siteId,
           )) ||
         workOrder.currentPersonnelId === actor.personnelId ||
         workOrder.assignments.some(
@@ -893,6 +913,7 @@ export class WorkOrdersService {
       actor,
       workOrder.region,
       workOrder.province,
+      workOrder.siteId,
     );
   }
 

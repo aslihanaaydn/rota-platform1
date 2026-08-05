@@ -257,6 +257,14 @@ export class RotaChatIntegrationService
       });
       managerIds.push(...provinceManagers.map((manager) => manager.userId));
     }
+    const fieldManagers = await this.prisma.rotaPersonnelProfile.findMany({
+      where: {
+        siteId: workOrder.siteId,
+        user: { role: 'field_manager' },
+      },
+      select: { userId: true },
+    });
+    managerIds.push(...fieldManagers.map((manager) => manager.userId));
     const uniqueManagerIds = [...new Set(managerIds)];
     const group = await this.client.createWorkOrderGroup({
       workOrderId: workOrder.id,

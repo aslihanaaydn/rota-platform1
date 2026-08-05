@@ -108,4 +108,50 @@ describe('PersonnelService', () => {
 
     expect(visible.map((person) => person.region)).toEqual(['Marmara']);
   });
+
+  it('limits field managers to personnel assigned to their site', async () => {
+    const ownSite = await service.create({
+      fullName: 'Own Site Personnel',
+      email: 'own-site@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+      siteId: 'site-1',
+    });
+    await service.create({
+      fullName: 'Other Site Personnel',
+      email: 'other-site@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+      siteId: 'site-2',
+    });
+
+    const visible = await service.findAll(undefined, {
+      id: 'field-manager',
+      email: 'field-manager@example.com',
+      role: 'field_manager',
+      region: 'Marmara',
+      province: 'Istanbul',
+      siteId: 'site-1',
+    });
+
+    expect(visible).toEqual([ownSite]);
+    await expect(
+      service.updateAvailability(
+        ownSite.id,
+        { availabilityStatus: 'offline' },
+        {
+          id: 'field-manager',
+          email: 'field-manager@example.com',
+          role: 'field_manager',
+          region: 'Marmara',
+          province: 'Istanbul',
+          siteId: 'site-1',
+        },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

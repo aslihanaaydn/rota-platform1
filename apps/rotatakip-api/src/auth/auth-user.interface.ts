@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   personnelId?: string;
   region?: string;
   province?: string;
+  siteId?: string;
 }
 
 export interface LoginInput {
@@ -28,4 +29,5 @@ export interface CreatePersonnelUserInput {
   role: PersonnelRole;
   region: string;
   province?: string;
+  siteId?: string;
 }
