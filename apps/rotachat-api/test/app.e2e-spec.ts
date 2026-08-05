@@ -1527,6 +1527,130 @@ describe("App e2e", () => {
       .expect(403);
   });
 
+  it("reconciles desired automation group state idempotently", async () => {
+    const admin = await createAuthAdmin("sync_group_admin");
+    const firstWorker = await usersService.create({
+      username: "sync_first_worker",
+      email: "sync_first_worker@test.local",
+      passwordHash: "not-used-by-this-test",
+    });
+    const secondWorker = await usersService.create({
+      username: "sync_second_worker",
+      email: "sync_second_worker@test.local",
+      passwordHash: "not-used-by-this-test",
+    });
+    const secret = "test-bot-secret-with-at-least-32-characters";
+    const initialPayload = {
+      externalRef: "rotatakip:work-order:sync-42",
+      name: "TM-EF-42 | Fuel delivery",
+      participantIds: [firstWorker.id],
+      managerIds: [],
+      memberCanSendMessages: true,
+      membersCanLeave: false,
+      sourceName: "RotaTakip",
+      initialBotMessage: "Work order opened.",
+    };
+
+    const created = await request(app.getHttpServer())
+      .put("/api/bot/groups/sync")
+      .set("x-bot-secret", secret)
+      .send(initialPayload)
+      .expect(200);
+
+    expect(created.body.data).toMatchObject({
+      created: true,
+      addedParticipantIds: [firstWorker.id],
+      removedParticipantIds: [],
+      roleUpdatedParticipantIds: [],
+      updatedFields: [],
+      conversation: {
+        externalRef: initialPayload.externalRef,
+        status: "active",
+      },
+    });
+
+    const changedPayload = {
+      ...initialPayload,
+      name: "TM-EF-42 | Fuel delivery updated",
+      participantIds: [secondWorker.id],
+      managerIds: [secondWorker.id],
+      status: "archived",
+    };
+    const changed = await request(app.getHttpServer())
+      .put("/api/bot/groups/sync")
+      .set("x-bot-secret", secret)
+      .send(changedPayload)
+      .expect(200);
+
+    expect(changed.body.data).toMatchObject({
+      created: false,
+      addedParticipantIds: [secondWorker.id],
+      removedParticipantIds: [firstWorker.id],
+      roleUpdatedParticipantIds: [],
+      updatedFields: expect.arrayContaining(["name", "status"]),
+      conversation: {
+        name: changedPayload.name,
+        status: "archived",
+        participants: expect.arrayContaining([
+          expect.objectContaining({
+            userId: admin.user.id,
+            role: "manager",
+          }),
+          expect.objectContaining({
+            userId: secondWorker.id,
+            role: "manager",
+          }),
+        ]),
+      },
+    });
+    expect(
+      changed.body.data.conversation.participants.find(
+        (participant: { userId: string }) =>
+          participant.userId === firstWorker.id,
+      ),
+    ).toMatchObject({ leftAt: expect.any(String) });
+
+    const reopenedPayload = {
+      ...changedPayload,
+      managerIds: [],
+      status: "active",
+    };
+    const reopened = await request(app.getHttpServer())
+      .put("/api/bot/groups/sync")
+      .set("x-bot-secret", secret)
+      .send(reopenedPayload)
+      .expect(200);
+
+    expect(reopened.body.data).toMatchObject({
+      created: false,
+      addedParticipantIds: [],
+      removedParticipantIds: [],
+      roleUpdatedParticipantIds: [secondWorker.id],
+      updatedFields: ["status"],
+      conversation: { status: "active" },
+    });
+    expect(
+      reopened.body.data.conversation.participants.find(
+        (participant: { userId: string }) =>
+          participant.userId === secondWorker.id,
+      ),
+    ).toMatchObject({ role: "member" });
+
+    const unchanged = await request(app.getHttpServer())
+      .put("/api/bot/groups/sync")
+      .set("x-bot-secret", secret)
+      .send(reopenedPayload)
+      .expect(200);
+
+    expect(unchanged.body.data).toMatchObject({
+      created: false,
+      addedParticipantIds: [],
+      removedParticipantIds: [],
+      roleUpdatedParticipantIds: [],
+      updatedFields: [],
+    });
+  });
+
   it("rate limits repeated login attempts", async () => {
     const login = {
       email: "missing@test.local",

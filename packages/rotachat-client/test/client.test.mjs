@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import {
-  RotaChatClient,
-  RotaChatClientError,
-} from "../dist/index.js";
+import { RotaChatClient, RotaChatClientError } from "../dist/index.js";
 
 const conversationId = "11111111-1111-4111-8111-111111111111";
 const firstWorkerId = "22222222-2222-4222-8222-222222222222";
@@ -47,7 +44,10 @@ test("runs the work-order chat lifecycle against the bot contract", async () => 
     ) {
       return sendJson(response, 201, {
         success: true,
-        data: [createParticipant(firstWorkerId), createParticipant(secondWorkerId)],
+        data: [
+          createParticipant(firstWorkerId),
+          createParticipant(secondWorkerId),
+        ],
       });
     }
     if (
@@ -120,10 +120,7 @@ test("runs the work-order chat lifecycle against the bot contract", async () => 
       content: "Personnel is en route.",
       clientMessageId,
     });
-    const embed = await client.createEmbedUrl(
-      conversationId,
-      firstWorkerId,
-    );
+    const embed = await client.createEmbedUrl(conversationId, firstWorkerId);
     assert.equal(
       embed.url,
       `https://chat.rota.example/embed/conversations/${conversationId}#token=header.payload.signature%2B%2F%3D`,
@@ -230,17 +227,72 @@ test("returns a typed error without exposing the bot secret", async () => {
   const client = new RotaChatClient({ apiBaseUrl, botSecret });
 
   try {
-    await assert.rejects(
-      client.getGroup(conversationId),
-      (error) => {
-        assert.ok(error instanceof RotaChatClientError);
-        assert.equal(error.statusCode, 401);
-        assert.equal(error.errorCode, "UNAUTHORIZED");
-        assert.equal(error.message, "Unauthorized");
-        assert.equal(error.message.includes(botSecret), false);
-        return true;
+    await assert.rejects(client.getGroup(conversationId), (error) => {
+      assert.ok(error instanceof RotaChatClientError);
+      assert.equal(error.statusCode, 401);
+      assert.equal(error.errorCode, "UNAUTHORIZED");
+      assert.equal(error.message, "Unauthorized");
+      assert.equal(error.message.includes(botSecret), false);
+      return true;
+    });
+  } finally {
+    await close(server);
+  }
+});
+
+test("sends a desired work-order group state through the sync endpoint", async () => {
+  let capturedRequest;
+  const server = createServer(async (request, response) => {
+    capturedRequest = {
+      method: request.method,
+      url: request.url,
+      botSecret: request.headers["x-bot-secret"],
+      body: await readJsonBody(request),
+    };
+    sendJson(response, 200, {
+      success: true,
+      data: {
+        conversation: createConversation({ status: "archived" }),
+        created: false,
+        addedParticipantIds: [secondWorkerId],
+        removedParticipantIds: [firstWorkerId],
+        roleUpdatedParticipantIds: [],
+        updatedFields: ["status"],
       },
-    );
+    });
+  });
+  const apiBaseUrl = await listen(server);
+  const client = new RotaChatClient({ apiBaseUrl, botSecret });
+
+  try {
+    const result = await client.syncWorkOrderGroup({
+      workOrderId: "work-order-42",
+      workOrderCode: "TM-EF-42",
+      title: "Generator fuel delivery",
+      participantIds: [secondWorkerId],
+      managerIds: [managerId],
+      description: "Erzurum field operation",
+      status: "archived",
+    });
+
+    assert.equal(result.created, false);
+    assert.deepEqual(result.updatedFields, ["status"]);
+    assert.deepEqual(capturedRequest, {
+      method: "PUT",
+      url: "/bot/groups/sync",
+      botSecret,
+      body: {
+        externalRef: "rotatakip:work-order:work-order-42",
+        name: "TM-EF-42 | Generator fuel delivery",
+        description: "Erzurum field operation",
+        participantIds: [secondWorkerId],
+        managerIds: [managerId],
+        memberCanSendMessages: true,
+        membersCanLeave: false,
+        sourceName: "RotaTakip",
+        status: "archived",
+      },
+    });
   } finally {
     await close(server);
   }

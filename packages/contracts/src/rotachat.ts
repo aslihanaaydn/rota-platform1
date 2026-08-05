@@ -96,6 +96,28 @@ export interface CreateWorkOrderChatInput {
   initialBotMessage?: string;
 }
 
+export interface SyncRotaChatGroupInput {
+  externalRef: string;
+  name: string;
+  participantIds: string[];
+  managerIds?: string[];
+  description?: string;
+  memberCanSendMessages?: boolean;
+  membersCanLeave?: boolean;
+  sourceName?: string;
+  status?: RotaChatConversationStatus;
+  initialBotMessage?: string;
+}
+
+export interface SyncRotaChatGroupResult {
+  conversation: RotaChatConversation;
+  created: boolean;
+  addedParticipantIds: string[];
+  removedParticipantIds: string[];
+  roleUpdatedParticipantIds: string[];
+  updatedFields: string[];
+}
+
 export interface AddRotaChatParticipantsInput {
   participantIds: string[];
   managerIds?: string[];

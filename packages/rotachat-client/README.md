@@ -12,7 +12,22 @@ const rotaChat = new RotaChatClient({
   webBaseUrl: process.env.ROTACHAT_WEB_URL!,
   botSecret: process.env.ROTACHAT_BOT_SECRET!,
 });
+
+const result = await rotaChat.syncWorkOrderGroup({
+  workOrderId: "42",
+  workOrderCode: "TM-EF-42",
+  title: "Generator fuel delivery",
+  participantIds: [personnelUserId],
+  managerIds: [provinceManagerUserId],
+  status: "active",
+});
+
+console.log(result.conversation.id, result.updatedFields);
 ```
+
+Bu metot ayni `workOrderId` icin grubu olusturur veya mevcut grubu verilen uye,
+manager, ayar ve durum listesine getirir. Bot ile global superadmin uyelikleri
+otomatik korunur.
 
 Tam is emri ornegi ve hata yonetimi
 [`docs/rotatakip-rotachat-integration.md`](../../docs/rotatakip-rotachat-integration.md)

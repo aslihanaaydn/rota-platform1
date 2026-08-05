@@ -10,6 +10,8 @@ import type {
   RotaChatEmbedToken,
   RotaChatMessage,
   RotaChatParticipant,
+  SyncRotaChatGroupInput,
+  SyncRotaChatGroupResult,
   UpdateRotaChatGroupInput,
 } from "@rota/contracts";
 
@@ -94,6 +96,37 @@ export class RotaChatClient {
     });
   }
 
+  syncGroup(input: SyncRotaChatGroupInput) {
+    return this.request<SyncRotaChatGroupResult>("bot/groups/sync", {
+      method: "PUT",
+      body: input,
+    });
+  }
+
+  syncWorkOrderGroup(
+    input: CreateWorkOrderChatInput & {
+      status?: SyncRotaChatGroupInput["status"];
+    },
+  ) {
+    const name = `${input.workOrderCode} | ${input.title}`;
+    if (name.length > 80) {
+      throw new TypeError("Work-order chat name cannot exceed 80 characters");
+    }
+
+    return this.syncGroup({
+      externalRef: `rotatakip:work-order:${input.workOrderId}`,
+      name,
+      description: input.description,
+      participantIds: input.participantIds,
+      managerIds: input.managerIds,
+      memberCanSendMessages: true,
+      membersCanLeave: false,
+      sourceName: "RotaTakip",
+      status: input.status,
+      initialBotMessage: input.initialBotMessage,
+    });
+  }
+
   getGroup(conversationId: string) {
     return this.request<RotaChatConversation>(
       `bot/groups/${encodePathSegment(conversationId)}`,
@@ -106,10 +139,7 @@ export class RotaChatClient {
     );
   }
 
-  addParticipants(
-    conversationId: string,
-    input: AddRotaChatParticipantsInput,
-  ) {
+  addParticipants(conversationId: string, input: AddRotaChatParticipantsInput) {
     return this.request<RotaChatParticipant[]>(
       `bot/groups/${encodePathSegment(conversationId)}/participants`,
       { method: "POST", body: input },
@@ -134,10 +164,7 @@ export class RotaChatClient {
     );
   }
 
-  sendMessage(
-    conversationId: string,
-    input: CreateRotaChatMessageInput,
-  ) {
+  sendMessage(conversationId: string, input: CreateRotaChatMessageInput) {
     return this.request<RotaChatMessage>(
       `bot/groups/${encodePathSegment(conversationId)}/messages`,
       { method: "POST", body: input },
@@ -190,11 +217,7 @@ export class RotaChatClient {
     return { message, conversation, alreadyArchived: false };
   }
 
-  issueEmbedToken(
-    conversationId: string,
-    userId: string,
-    ttlSeconds = 300,
-  ) {
+  issueEmbedToken(conversationId: string, userId: string, ttlSeconds = 300) {
     return this.request<RotaChatEmbedToken>(
       `bot/groups/${encodePathSegment(conversationId)}/embed-tokens`,
       { method: "POST", body: { userId, ttlSeconds } },
@@ -250,7 +273,9 @@ export class RotaChatClient {
               : { "Content-Type": "application/json" }),
           },
           body:
-            options.body === undefined ? undefined : JSON.stringify(options.body),
+            options.body === undefined
+              ? undefined
+              : JSON.stringify(options.body),
         },
       );
       const responseBody = await readResponseBody(response);

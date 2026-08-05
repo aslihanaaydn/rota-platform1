@@ -318,6 +318,26 @@ export class BotGroupCreationResponseDto extends ConversationResponseDto {
   reused!: boolean;
 }
 
+export class BotGroupSyncResponseDto {
+  @ApiProperty({ type: ConversationResponseDto })
+  conversation!: ConversationResponseDto;
+
+  @ApiProperty({ description: "True when this call created the group" })
+  created!: boolean;
+
+  @ApiProperty({ type: [String] })
+  addedParticipantIds!: string[];
+
+  @ApiProperty({ type: [String] })
+  removedParticipantIds!: string[];
+
+  @ApiProperty({ type: [String] })
+  roleUpdatedParticipantIds!: string[];
+
+  @ApiProperty({ type: [String] })
+  updatedFields!: string[];
+}
+
 export class ConversationSummaryResponseDto extends ConversationResponseDto {
   @ApiProperty()
   participantCount!: number;

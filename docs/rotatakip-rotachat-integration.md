@@ -30,6 +30,36 @@ export const rotaChat = new RotaChatClient({
 
 ## 1. Is Emri Acilinca Grup Olusturma
 
+RotaTakip entegrasyonu icin onerilen yol grubun istenen son durumunu tek cagrida
+gondermektir:
+
+```ts
+const sync = await rotaChat.syncWorkOrderGroup({
+  workOrderId: workOrder.id,
+  workOrderCode: workOrder.code,
+  title: workOrder.title,
+  participantIds: desiredChatParticipantIds,
+  managerIds: responsibleManagerIds,
+  description: `${workOrder.operator} / ${workOrder.siteName}`,
+  status: workOrder.completed ? "archived" : "active",
+  initialBotMessage: "Is emri acildi ve personel onayi bekleniyor.",
+});
+
+await workOrderRepository.saveChatConversationId(
+  workOrder.id,
+  sync.conversation.id,
+);
+```
+
+`syncWorkOrderGroup`, grup yoksa olusturur; varsa ad, politika, durum, aktif uye
+listesi ve manager rollerini verilen son duruma getirir. Ayni payload tekrar
+gonderildiginde degisiklik dizileri bos doner ve yeni sistem mesaji uretilmez.
+Bot ve global superadminler listede yazilmasa da korunur. Urun karari geregi
+sohbette kalmasi gereken eski personeller de `desiredChatParticipantIds`
+listesinde tutulmalidir; bu liste yalnizca guncel is atamalarindan uretilmemelidir.
+
+Asagidaki parcali metotlar geriye uyumluluk ve ozel otomasyonlar icin kullanilabilir:
+
 ```ts
 const chat = await rotaChat.createWorkOrderGroup({
   workOrderId: workOrder.id,
@@ -180,6 +210,7 @@ hemen veya sonraki bes saniyelik dongude isler.
 
 ## Kullanilabilir Islemler
 
+- `syncGroup` ve `syncWorkOrderGroup` (RotaTakip icin onerilen idempotent yol)
 - `createGroup` ve `createWorkOrderGroup`
 - `getGroup` ve `listParticipants`
 - `addParticipants`, `removeParticipant`, `setParticipantRole`

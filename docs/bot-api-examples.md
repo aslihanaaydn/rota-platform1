@@ -56,6 +56,43 @@ Tum global adminler `participantIds` veya `managerIds` listesine yazilmasalar
 bile gruba otomatik olarak manager eklenir. Ilk bildirim tercihleri sessizdir;
 arayuzden actiklari tercih daha sonraki bot retry isteklerinde korunur.
 
+### 2.1 Grubu Tek Cagrida Istenen Duruma Getir
+
+RotaTakip gibi grup uyeligini kendi verisinden yoneten servisler icin onerilen
+endpoint `PUT /api/bot/groups/sync`tir:
+
+```powershell
+$syncBody = @{
+  externalRef = "rotatakip:work-order:42"
+  name = "TM-EF-42 | Jenerator yakit ikmali"
+  description = "Erzurum saha operasyonu"
+  participantIds = @("4", "6")
+  managerIds = @("2")
+  memberCanSendMessages = $true
+  membersCanLeave = $false
+  sourceName = "RotaTakip"
+  status = "active"
+  initialBotMessage = "Is emri acildi ve personel bekleniyor."
+} | ConvertTo-Json
+
+$sync = Invoke-RestMethod `
+  -Method Put `
+  -Uri "$api/bot/groups/sync" `
+  -Headers $headers `
+  -ContentType "application/json" `
+  -Body $syncBody
+
+$conversationId = $sync.data.conversation.id
+$sync.data | Select-Object created, addedParticipantIds, `
+  removedParticipantIds, roleUpdatedParticipantIds, updatedFields
+```
+
+`participantIds` ve `managerIds` tam istenen aktif sohbet listesidir. Listeden
+cikarilan normal kullanicilarin katilimi `leftAt` ile kapatilir; gecmis kaydi
+silinmez. Bot ve global superadminler otomatik korunur. `initialBotMessage`
+yalnizca grup ilk kez olusturulurken gonderilir. Ayni govde tekrarlandiginda
+degisiklik listeleri bos doner.
+
 ## 3. Grubu Ve Uyeleri Oku
 
 ```powershell
