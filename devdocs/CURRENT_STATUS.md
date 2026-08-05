@@ -373,7 +373,7 @@ değiştirdiği için uygulanmadı. Kalan uyarılar susturulmadı; Bootstrap'ın
 uyumlu sürümü veya kontrollü tema ayrıştırması bekleniyor. Typecheck, 17 suite/53
 unit test, production build ve 40/40 Playwright senaryosu geçti.
 
-## 7. Henüz Yapılmayanlar
+## 7. Son Entegrasyon ve Açık İşler
 
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
@@ -391,6 +391,12 @@ gönderilir. Aynı işe ait olaylar önceki tamamlanmadan ilerlemez. 20 migratio
 boş geçici PostgreSQL'e uygulandı; 44 unit test, 3 persistence testi, API/web
 build ve gerçek RotaChat API istemci yaşam döngüsü geçti.
 
+Bu çalışma PR #16 ile `main`e alındı; merge commit'i `02d88ce`dir. Event UUID'si
+mesaj idempotency anahtarıdır, aynı işin outbox eventleri kesin sırayla işlenir ve
+arşivlenmiş gruplar gecikmiş eventlerle yeniden açılamaz. RotaChat grup kimliği
+RotaTakip iş kaydına geri yazılır. Merge sonrası RotaTakip, RotaChat API,
+RotaChat Web ve Secret Scan GitHub kontrollerinin tamamı geçti.
+
 - `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
 - Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
@@ -404,6 +410,12 @@ RotaChat outbox tamamlandı. Güncel migration zinciri entegrasyon olaylarıyla 
 ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 
+Sıradaki doğrulama, iki uygulamayı gerçek demo kullanıcıları ve kalıcı desktop
+PostgreSQL verisiyle açıp tek bir iş üzerinde create -> claim -> düzenleme ->
+yeniden onay -> yolda -> sahada -> tamamlanma onayı -> arşiv akışını elle
+tamamlamaktır. Her adımda RotaTakip durumu, outbox kaydı, RotaChat mesajı,
+katılımcı/manager rolleri ve read-only iframe birlikte kontrol edilmelidir.
+
 Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il
 upsert'i normalize `(regionId, code)` anahtarını kullanır;
 RotaChat grubu işi açan yetkiliyi ilk manager/participant olarak yollar. Personel
@@ -411,9 +423,10 @@ artık doğrudan `completed` veya `cancelled` yapamaz; `completed_pending_approv
 sonrasında yetkili kapatır. Canlı sonuç: `6/6` outbox tamamlandı, sohbet `9`
 mesajla arşivlendi ve arşivli embed URL'si üretildi.
 
-Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut çalışma
-kapsamı yalnızca RotaChat'tir. RotaChat API, web, bot API, realtime iletişim,
-embed, CI, Docker ve teknik borç çalışmaları önceliklidir. Güncel sıra için
+Bu bölüm platformun genel geliştirme planını gösterir. RotaTakip uygulamasının
+ürün geliştirmesi ekip arkadaşında olsa da iki uygulama arasındaki bot API,
+outbox, embed, CI ve Docker sözleşmelerinin korunması Emir kapsamındadır. Güncel
+sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 

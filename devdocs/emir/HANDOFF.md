@@ -26,6 +26,7 @@ bölümünden devam et.
 - RotaChat temelinin `main` merge commit'i: `f145725`
 - Güncel çalışma dalı: `main`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
+- Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
@@ -39,6 +40,10 @@ bölümünden devam et.
 - RotaTakip outbox operasyon ekranı PR #10 ile `main`e birleştirildi.
 - Beş rol yetki matrisi ve coğrafi kapsam düzeltmeleri PR #11 ile `main`e
   birleştirildi.
+- Saha sorumlusu kapsamı PR #12, güvenli Sass modernizasyonu PR #13 ve CI
+  sadeleştirmesi PR #14 ile `main`e birleştirildi.
+- Desired-state RotaChat grup API'si PR #15, RotaTakip lifecycle outbox bağlantısı
+  PR #16 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -138,6 +143,14 @@ Kapsama dahil işler:
   demo seed eklendi.
 - Transactional outbox ile iş oluşturma, claim ve durum olayları RotaChat grup,
   üyelik, bot mesajı ve arşiv yaşam döngüsüne bağlandı.
+- Outbox kapsamı iş düzenleme ve yeniden onay cevaplarını da içerecek şekilde
+  tamamlandı. Aynı işe ait eventler sırayla işlenir; retry'lar event UUID'sini
+  idempotency anahtarı olarak kullanır ve arşivlenmiş grup eski eventlerle yeniden
+  açılamaz.
+- RotaChat katılımcıları desired-state olarak eşitlenir: geçmiş atamalar sohbette
+  kalır, güncel managerlar coğrafi hiyerarşiden hesaplanır, tamamlama/iptal mesajı
+  arşivleme işleminden önce gönderilir ve grup kimliği RotaTakip kaydına geri
+  yazılır.
 - RotaTakip read-only embed endpoint'i ve `5174` production web container'ı
   eklendi; RotaChat `5173`te kalır.
 
@@ -372,6 +385,9 @@ erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manage
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
 PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
+RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
+`main` commit'i `02d88ce`dir; merge sonrası RotaTakip CI, RotaChat API CI,
+RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
 1. RotaTakip ve RotaChat'i gerçek kullanıcı/iş verisiyle açıp create, claim,
@@ -398,6 +414,13 @@ işin olayları kesin sırayla işlenir. `work_order_updated` ile
 `work_order_reapproval_responded` event türlerini ekleyen 20. migration boş
 geçici PostgreSQL'de doğrulandı. 44 unit test, 3 gerçek persistence testi,
 API/web build ve gerçek RotaChat API istemci testi geçti.
+
+PR #16 kapanış doğrulamasında RotaTakip tarafında 44 unit test geçti, 3 test
+yalnız gerçek PostgreSQL koşulu olmadığı durumlar için skip kaldı ve 32 HTTP E2E
+testi geçti. RotaChat tarafında 70 API unit, 18 HTTP E2E ve 53 web unit testi;
+istemci tarafında 3 unit test ve gerçek API lifecycle testi geçti. Temiz geçici
+PostgreSQL'e 20 migration uygulandı ve 3 persistence entegrasyon testi geçti.
+Geçici test veritabanı kaldırıldı; mevcut desktop verisine dokunulmadı.
 
 Saha sorumlusu MVP'si bu dalda tamamlandı: tek `siteId` JWT'ye taşınır; iş,
 araç ve personel görünürlüğü sahayla sınırlıdır; claim, yeniden onay ve diğer
