@@ -401,6 +401,15 @@ export class WorkOrdersService {
               changes: changes as object,
             },
           },
+          integrationEvents: {
+            create: {
+              type: 'work_order_updated',
+              payload: {
+                changes: changes as Prisma.InputJsonObject,
+                status: workOrder.status,
+              },
+            },
+          },
         },
       });
       return this.findOne(id, actor);
@@ -475,14 +484,16 @@ export class WorkOrdersService {
                 actorRole: actor.role,
               },
             },
-            integrationEvents: input.approved
-              ? undefined
-              : {
-                  create: {
-                    type: 'work_order_status_changed',
-                    payload: { previous: workOrder.status, next: 'pending' },
-                  },
+            integrationEvents: {
+              create: {
+                type: 'work_order_reapproval_responded',
+                payload: {
+                  approved: input.approved,
+                  previous: workOrder.status,
+                  next: input.approved ? workOrder.status : 'pending',
                 },
+              },
+            },
           },
         });
       });
@@ -689,7 +700,10 @@ export class WorkOrdersService {
               integrationEvents: {
                 create: {
                   type: 'work_order_claimed',
-                  payload: { personnelId },
+                  payload: {
+                    personnelId,
+                    ...(vehicleId ? { vehicleId } : {}),
+                  },
                 },
               },
             },

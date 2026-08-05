@@ -10,7 +10,7 @@ Son güncelleme: 6 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/rotachat-group-sync`
+- Güncel çalışma dalı: `main`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -134,7 +134,7 @@ RotaPlatform/
 
 `packages/database` tek Prisma schema ve migration sahibidir. Mevcut RotaChat
 şeması ile migration zinciri bu pakette tutulur. RotaTakip persistence ve
-RotaChat outbox ve araç saha kapsamı eklemeleriyle zincir 19 migration'a
+RotaChat outbox, araç saha kapsamı ve genişletilmiş entegrasyon olaylarıyla zincir 20 migration'a
 ulaşmıştır.
 
 ## 5. Çalıştırma
@@ -380,8 +380,16 @@ kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, akt
 katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler
 korunur; aynı `externalRef` işlemleri uygulama içinde sıraya alınır. Tipli
 istemcide `syncGroup` ve RotaTakip'e özel `syncWorkOrderGroup` bulunur. Typecheck,
-70 API unit testi, 18 HTTP E2E testi ve 3 istemci testi geçti. Değişiklikler
-`codex/rotachat-group-sync` dalında hazırlanmıştır.
+70 API unit testi, 18 HTTP E2E testi ve 3 istemci testi geçti. Bu altyapı PR #15
+ile `main`e alınmıştır.
+
+RotaTakip bağlantısı desired-state endpoint'ine taşındı. Create, claim, iş
+düzenleme, yeniden onay ve bütün durum olayları kalıcı
+outbox kapsamındadır. Geçmiş personel atamaları sohbet üyeliğinde korunur;
+managerlar güncel il/saha kapsamından üretilir; tamamlanma mesajı arşivden önce
+gönderilir. Aynı işe ait olaylar önceki tamamlanmadan ilerlemez. 20 migration
+boş geçici PostgreSQL'e uygulandı; 44 unit test, 3 persistence testi, API/web
+build ve gerçek RotaChat API istemci yaşam döngüsü geçti.
 
 - `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
 - Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
@@ -392,7 +400,7 @@ istemcide `syncGroup` ve RotaTakip'e özel `syncWorkOrderGroup` bulunur. Typeche
 ## 8. Önerilen Sıradaki İş
 
 Merkezi persistence, rol seed'i, `5173`/`5174` Docker düzeni ve transactional
-RotaChat outbox tamamlandı. Güncel migration zinciri araç saha kapsamıyla 19'a
+RotaChat outbox tamamlandı. Güncel migration zinciri entegrasyon olaylarıyla 20'ye
 ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 

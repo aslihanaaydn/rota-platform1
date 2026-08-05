@@ -138,7 +138,11 @@ dolarsa iframe erisimi sona erer.
 
 ## 5. Is Tamamlaninca
 
-Tamamlama mesaji grup arsivlenmeden once gonderilmelidir. Yardimci metot bu sirayi
+RotaTakip outbox worker'i tamamlama veya iptal mesajini grup arsivlenmeden once
+gonderir, ardindan ayni desired-state endpoint'i ile grubu arsivler. Uygulama
+kodunun ayrica bot endpoint'i cagirmasi gerekmez.
+
+Outbox kullanmayan ozel backend entegrasyonlari icin yardimci metot bu sirayi
 korur:
 
 ```ts
@@ -207,6 +211,24 @@ Retry deneme sayisini sifirlamaz; gecmiste kac kez calistigi izlenmeye devam
 eder. Tamamlanmis, kuyrukta veya halen islenen event icin `409 Conflict`, mevcut
 olmayan event icin `404 Not Found` doner. Worker yeniden kuyruklanan eventi
 hemen veya sonraki bes saniyelik dongude isler.
+
+Kalici outbox su olaylarin tamamini kapsar:
+
+- `work_order_created`: grubu acar ve ilk manager listesini kurar.
+- `work_order_claimed`: tum eski/guncel atamalari uyelerle esler; personel ve
+  varsa arac plakasini mesaja yazar.
+- `work_order_updated`: degisen alanlari onceki/yeni degerleriyle mesaja yazar,
+  grup adi ve kapsam manager listesini yeniler.
+- `work_order_reapproval_responded`: onay veya red sonucunu mesaja yazar; red
+  sonrasi is bekleyenler havuzuna donse de eski personeli sohbetten cikarmaz.
+- `work_order_status_changed`: normal durum mesajlarini yollar; tamamlanma veya
+  iptalde mesaji gonderdikten sonra grubu arsivler.
+
+Ayni is emrine ait olaylar kesin sirayla islenir. Daha eski bir olay
+tamamlanmadan sonraki olay islenmez. Her mesajda outbox event UUID'si
+`clientMessageId` olarak kullanilir; retry mesaj kopyasi uretmez. Her olay ayrica
+`syncWorkOrderGroup` calistirdigi icin kismi bir arizadan sonra grup tekrar guncel
+uye, manager, ad ve durumuna yakinsar.
 
 ## Kullanilabilir Islemler
 
