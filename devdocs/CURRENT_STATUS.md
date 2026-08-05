@@ -10,8 +10,8 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/full-stack-integration-fix`
-- Güncel `main` commit'i: `9280f8d`
+- Güncel çalışma dalı: `main`
+- Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -345,8 +345,8 @@ RotaChat outbox tamamlandı. Desktopta yeni external volume ile 18 migration
 uygulandı ve full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 
-Canlı testte iki entegrasyon kusuru bulundu ve `codex/full-stack-integration-fix`
-dalında düzeltildi: il upsert'i normalize `(regionId, code)` anahtarını kullanır;
+Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il
+upsert'i normalize `(regionId, code)` anahtarını kullanır;
 RotaChat grubu işi açan yetkiliyi ilk manager/participant olarak yollar. Personel
 artık doğrudan `completed` veya `cancelled` yapamaz; `completed_pending_approval`
 sonrasında yetkili kapatır. Canlı sonuç: `6/6` outbox tamamlandı, sohbet `9`

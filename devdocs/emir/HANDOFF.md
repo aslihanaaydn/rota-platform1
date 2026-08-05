@@ -24,14 +24,16 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/full-stack-integration-fix`
-- Güncel `main` commit'i: `9280f8d`
+- Güncel çalışma dalı: `main`
+- Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
 - Merkezi Prisma sahipliği PR #4 ile `main`e birleştirildi.
 - `glsimayy-rotatakip` entegrasyonu PR #5 ile `main`e birleştirildi.
 - Platform persistence ve RotaChat outbox PR #6 ile `main`e birleştirildi.
+- Canlı full-stack iş emri/grup yaşam döngüsü düzeltmeleri PR #7 ile
+  `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -355,15 +357,13 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 Persistence, migration ve canlı outbox akışı desktopta doğrulandı. Sıradaki
 çalışma sırası:
 
-1. `codex/full-stack-integration-fix` dalındaki canlı test düzeltmelerini CI'dan
-   geçirip PR ile `main`e al.
-2. RotaTakip iş detayı arayüzüne `GET /api/work-orders/:id/chat/embed` sonucunu
+1. RotaTakip iş detayı arayüzüne `GET /api/work-orders/:id/chat/embed` sonucunu
    kullanan read-only iframe panelini ekle.
-3. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
+2. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
    retry endpoint'i ekle.
-4. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
+3. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
    yetki matrisiyle doğrula.
-5. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
+4. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
 
 ### Geçmiş Bağlam
