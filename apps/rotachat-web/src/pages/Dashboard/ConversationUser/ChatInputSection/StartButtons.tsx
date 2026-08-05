@@ -1,7 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, UncontrolledTooltip } from "reactstrap";
+import { Button } from "reactstrap";
+import { UncontrolledTooltip } from "../../../../components/StableReactstrap";
 
 // emoji picker
 import Picker from "emoji-picker-react";

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createSelector } from "reselect";
-import { Button, Form, Input, UncontrolledTooltip } from "reactstrap";
+import { Button, Form, Input } from "reactstrap";
+import { UncontrolledTooltip } from "../../../components/StableReactstrap";
 // hooks
 import { useRedux } from "../../../hooks/index";
 

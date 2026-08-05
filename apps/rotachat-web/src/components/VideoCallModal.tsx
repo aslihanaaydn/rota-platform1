@@ -86,7 +86,7 @@ const VideoCallModal = ({ isOpen, onClose, user }: VideoCallModalProps) => {
                 onClick={onClose}
               >
                 <span className="avatar-title bg-transparent font-size-24">
-                  <i className="mdi mdi-phone-hangup"></i>
+                  <i className="bx bx-phone bx-phone-hangup"></i>
                 </span>
               </Button>
             </div>

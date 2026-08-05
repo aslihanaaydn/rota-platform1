@@ -1,5 +1,6 @@
 import React from "react";
-import { Alert, Row, Col, Form, Button, UncontrolledTooltip } from "reactstrap";
+import { Row, Col, Form, Button } from "reactstrap";
+import { Alert, UncontrolledTooltip } from "../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../hooks/index";
@@ -185,7 +186,7 @@ const Register = (props: RegisterProps) => {
                         className="btn btn-light w-100"
                         id="facebook"
                       >
-                        <i className="mdi mdi-facebook text-indigo"></i>
+                        <i className="bx bxl-facebook text-indigo"></i>
                       </button>
                     </div>
                     <UncontrolledTooltip placement="top" target="facebook">
@@ -199,7 +200,7 @@ const Register = (props: RegisterProps) => {
                         className="btn btn-light w-100"
                         id="twitter"
                       >
-                        <i className="mdi mdi-twitter text-info"></i>
+                        <i className="bx bxl-twitter text-info"></i>
                       </button>
                     </div>
                     <UncontrolledTooltip placement="top" target="twitter">
@@ -213,7 +214,7 @@ const Register = (props: RegisterProps) => {
                         className="btn btn-light w-100"
                         id="google"
                       >
-                        <i className="mdi mdi-google text-danger"></i>
+                        <i className="bx bxl-google text-danger"></i>
                       </button>
                     </div>
                     <UncontrolledTooltip placement="top" target="google">

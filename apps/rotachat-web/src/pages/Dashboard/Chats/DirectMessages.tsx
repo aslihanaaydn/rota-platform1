@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { UncontrolledTooltip } from "reactstrap";
+import { UncontrolledTooltip } from "../../../components/StableReactstrap";
 
 //components
 import AddButton from "../../../components/AddButton";

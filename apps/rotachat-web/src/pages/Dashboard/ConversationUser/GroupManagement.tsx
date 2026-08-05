@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Badge, Button, Input, Label, Spinner } from "reactstrap";
+import { Badge, Button, Input, Label, Spinner } from "reactstrap";
+import { Alert } from "../../../components/StableReactstrap";
 import {
   addConversationParticipant,
   getConversationParticipants,

@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/emir-rotachat-maintenance`
 - Güncel `main` merge commit'i: `e3c9f64`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -53,27 +53,31 @@ git switch -c codex/<kisa-is-adi>
 ## 2. Emir Çalışma Kapsamı
 
 ellO -> RotaChat dönüşümü, merkezi Prisma sahipliği ve ilk RotaTakip uygulaması
-tamamlanıp `main`e alınmıştır. Bu handoff'taki güncel sorumluluk RotaChat'in
-çalışan davranışını korurken RotaTakip backend'ini kalıcı veri ve sohbet yaşam
-döngüsüne bağlamaktır.
+tamamlanıp `main`e alınmıştır. Bu handoff'taki güncel sorumluluk yalnızca
+**RotaChat** uygulamasını geliştirmek, doğrulamak ve sürdürülebilir tutmaktır.
+RotaTakip geliştirmesi Emir'in güncel çalışma kapsamına dahil değildir.
 
 Kapsama dahil işler:
 
-- RotaTakip'in bellekte çalışan auth, personel, araç, iş emri ve audit
-  depolarını `packages/database/prisma` altındaki merkezi şemaya taşımak.
-- Migration zincirini ileri yönlü ve mevcut PostgreSQL verisini koruyacak
-  şekilde geliştirmek.
-- İş emri oluşturma, claim/atama, pause, tamamlama ve arşivleme olaylarını
-  `@rota/rotachat-client` paketine bağlamak.
-- İş detayında read-only RotaChat iframe URL'sini göstermek.
-- RotaChat endpoint, Socket.IO, WebRTC, bot API, migration geçmişi ve demo
-  verilerinde regresyon oluşmadığını test etmek.
-- Build, test, Prisma, Docker ve tarayıcı kontrollerini çalıştırıp devdocs'u
-  güncel tutmak.
+- RotaChat API, web arayüzü, Socket.IO, WebRTC, bot API ve read-only embed
+  davranışlarını geliştirmek ve regresyonlardan korumak.
+- RotaChat'in mevcut PostgreSQL verisini, kullanıcı kimliklerini, migration
+  geçmişini ve geriye uyumluluk değerlerini korumak.
+- RotaChat'e ait hata düzeltmeleri, erişilebilirlik, güvenlik, performans,
+  frontend teknik borcu ve kullanıcı deneyimi iyileştirmelerini yürütmek.
+- RotaChat build, test, typecheck, Prisma doğrulama, Docker, CI ve tarayıcı
+  kontrollerini çalıştırmak.
+- Bot API ve `@rota/rotachat-client` sözleşmesinin RotaChat tarafındaki
+  uyumluluğunu korumak; gerekli RotaChat endpoint değişikliklerini belgelemek.
+- RotaChat ile ilgili teknik belgeleri ve bu handoff dosyasını güncel tutmak.
 
 Şimdilik öncelikli olmayan işler:
 
-- RotaTakip arayüzünü ürün kararı olmadan baştan tasarlamak.
+- RotaTakip API, web arayüzü, auth, personel, araç, iş emri veya audit
+  özelliklerini geliştirmek.
+- RotaTakip'in bellek depolarını PostgreSQL/Prisma repository'lerine taşımak.
+- RotaTakip iş akışlarını `@rota/rotachat-client` paketine bağlamak veya iş
+  detayında iframe ekranını geliştirmek.
 - Netleştirilmemiş çok personelli iş ve gelişmiş GPS/filo kurallarını eklemek.
 - `@ello.com`, `ello:*` ve `ello://contact` uyumluluk değerlerini kontrollü veri
   migration kararı olmadan topluca yeniden adlandırmak.
@@ -213,6 +217,40 @@ kalıcılığı doğrulandı. Veri sayıları geçişten önce ve sonra 7 kullan
 Doğrulama sonrasında kullanılmayan eski `chat-app-demo-*` ve
 `ello-java-webhook:0.1-test` image etiketleri kaldırıldı.
 
+5 Ağustos RotaChat kapsam audit'inde:
+
+- Temiz kök `npm ci` kurulumu tamamlandı.
+- Merkezi Prisma sahipliği, 16 migration, schema generate ve validate geçti.
+- RotaChat API uygulama/test typecheck, production build, 60 unit ve 17 E2E
+  testi geçti.
+- RotaChat web typecheck, production build, 52 unit ve 39 Playwright E2E testi
+  geçti.
+- Canlı `@rota/rotachat-client` iş emri yaşam döngüsü sözleşme testi geçti.
+- Geçici ve volumesüz PostgreSQL üzerinde 16 migration, production güvenlik,
+  smoke ve mini load testleri geçti. Test containerları, ağı ve audit image'ı
+  işlem sonunda kaldırıldı; mevcut PostgreSQL verisine dokunulmadı.
+- Smoke testi auth, bot-only ve ownerless grup kuralları, mesaj CRUD/realtime,
+  idempotency, reconnect, presence ve üyelik olaylarını doğruladı.
+- Mini load testinde 2 istemciden 6/6 realtime mesaj alındı, duplicate oluşmadı
+  ve p95 ACK süresi `15.5 ms` ölçüldü.
+- Çalışan Compose servislerinde API health, web `200/RotaChat`, Java liveness ve
+  backend readiness ile Compose config doğrulandı.
+- API'nin bağımsız Docker lockfile'ında kalan yüksek önem dereceli
+  `socket.io-parser 4.2.6` kaydı `4.2.7`ye yükseltildi. Docker runtime production
+  audit sonucu `0 vulnerability` olarak doğrulandı.
+- Reactstrap Alert geçişleri ortak bir wrapper ile sabitlendi; tooltip'ler
+  `@popperjs/core` tabanlı ortak bileşene taşındı. Hedefli ve tam Playwright
+  koşularında `Failed prop type` uyarısı `4`ten `0`a indi.
+- Yönetici sohbetine geçerken özel kanal kimliği yüklenmeden mesaj
+  gönderilebilmesine yol açan yarış durumu giderildi. Geçiş boyunca composer
+  kilitleniyor; hedefli test ve ardından 39/39 Playwright E2E geçti.
+- Route'lar, layout'lar, dashboard sekmeleri, admin paneli ve konuşma ayrıntıları
+  lazy yüklenecek şekilde ayrıldı. İlk JS `1243.87 KB`den `440.08 KB`ye
+  (`%64.6`) indi; dashboard chunk'ı `608.81 KB`den `35.98 KB`ye düştü ve konuşma
+  ayrıntısı ayrı `376.29 KB` chunk oldu. Vite'ın 500 KB chunk uyarısı kalktı;
+  typecheck, 52 unit, production build ve 39/39 Playwright E2E geçti.
+- GitHub'daki son RotaChat API/Web ve Java CI çalışmaları başarılıdır.
+
 Geçiş öncesi geri dönüş yedeği:
 `C:\Users\emovi\OneDrive\Masaüstü\rotachat-pre-cutover-20260804-145448.dump`
 
@@ -256,8 +294,17 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   `react-router-dom` 7.18.2 exact pinlidir; yamalı sürüm yayımlandığında
   güncellenmelidir. 7.11.0'a dönülmemelidir çünkü ayrı open-redirect/XSS
   advisory'sinden etkilenir.
-- Eski Bootstrap Sass `@import`/fonksiyon uyarıları, Reactstrap tooltip prop
-  uyarıları ve büyük bundle uyarısı var; build veya testleri bozmuyor.
+- Kullanılmayan Material Design Icons ve Remix Icon aileleri kaldırılıp mevcut
+  kullanımlar Boxicons'a taşındı. Bootstrap `5.3.8`e exact pinlendi; global CSS
+  `662.88 KB`den `379.98 KB`ye, font çıktısı `2534.10 KB`den `572.49 KB`ye indi.
+  Typecheck, 52 unit, production build ve 39 Playwright E2E geçti.
+- Bootstrap ve yerel tema zincirindeki eski Sass `@import`/fonksiyon uyarıları
+  devam ediyor. Bunlar build veya testleri bozmuyor ve yapılandırmayla
+  susturulmadı; modern Sass modül geçişi ayrı teknik borçtur. Reactstrap
+  tooltip/alert ve büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
+- Yerel Node `24.14.0`, `jsdom 30.0.1` tarafından istenen `24.15.0` patch
+  seviyesinin gerisindedir. Testler geçti; sonraki ortam kurulumunda Node güncel
+  LTS patch sürümüne yükseltilmelidir.
 - Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
   `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
@@ -286,10 +333,25 @@ eski küçük iskeleti yerine yeni API/web uygulaması alındı; ortak RotaChat
 istemcisi ve merkezi database sahipliği korundu. PR'ın 7/7 CI kontrolü geçti;
 superadmin girişi ve dashboard gerçek tarayıcıda doğrulandı.
 
-Sıradaki iş bellek depolarını merkezi PostgreSQL/Prisma modellerine taşımaktır.
-Bunun ardından iş emri oluşturma, claim/atama değişimi, pause ve tamamlama
-olayları `@rota/rotachat-client` paketine bağlanmalı; iş detayında read-only
-RotaChat iframe URL'si gösterilmelidir. Bağlantı rehberi
-`docs/rotatakip-rotachat-integration.md` dosyasındadır. Mevcut PostgreSQL verisi
-silinmemeli ve yeni migrationlar yalnızca `packages/database/prisma` altında
-üretilmelidir.
+Emir'in bundan sonraki işi yalnızca RotaChat kapsamındadır. İlk adım RotaChat'in
+güncel `main` hali üzerinde API, web, bot API, Socket.IO, WebRTC, embed, CI ve
+Docker kontrollerini kapsayan regresyon audit'ini tamamlamaktır. Bu audit 5
+Ağustos'ta tamamlandı; yüksek öncelikli işlevsel regresyon bulunmadı ve Docker
+runtime'daki `socket.io-parser` güvenlik kaydı düzeltildi.
+
+Reactstrap tooltip/alert transition uyarıları kaldırıldı ve bu sırada bulunan
+yönetici sohbeti geçiş yarışı düzeltildi. Route-level code splitting tamamlandı;
+ilk JS paketi `%64.6` küçüldü ve büyük JS chunk uyarısı kalktı. Sıradaki RotaChat
+işinde kullanılmayan ikon aileleri çıkarıldı, font formatları sadeleştirildi ve
+global tema CSS çıktısı `%42.7` küçültüldü. Kalan çalışma eski Bootstrap Sass
+`@import` zincirini kontrollü biçimde modern modüllere taşımaktır; geniş tema
+etkisi nedeniyle ayrı kısa ömürlü branch ve kendi regresyon kontrolleriyle
+yürütülmelidir.
+
+RotaTakip'in bellek depolarını PostgreSQL'e taşıma, iş emri olaylarını istemciye
+bağlama ve RotaTakip iframe ekranını geliştirme işleri platform planında durur;
+ancak Emir'in RotaChat branchlerinde uygulanmaz. RotaTakip entegrasyonu için
+RotaChat tarafında değişiklik gerekirse yalnız ilgili API sözleşmesi ve RotaChat
+davranışı ele alınır. Mevcut PostgreSQL verisi silinmemeli ve zorunlu RotaChat
+şema değişiklikleri yalnız `packages/database/prisma` altında ileri yönlü
+migration ile yapılmalıdır.

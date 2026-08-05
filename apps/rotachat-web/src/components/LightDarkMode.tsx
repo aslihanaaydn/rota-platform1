@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { NavItem, UncontrolledTooltip } from "reactstrap";
+import { NavItem } from "reactstrap";
+import { UncontrolledTooltip } from "./StableReactstrap";
 
 //constants
 import { LAYOUT_MODES } from "../constants/index";

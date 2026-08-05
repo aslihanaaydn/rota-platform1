@@ -1,45 +1,45 @@
-/*
-pages
-*/
-//root
-import Root from "../pages/Root/index";
-import Login from "../pages/Authentication/Login";
-import Logout from "../pages/Authentication/Logout";
-import Register from "../pages/Authentication/Register";
-import RecoverPassword from "../pages/Authentication/RecoverPassword";
-import ChangePassword from "../pages/Authentication/ChangePassword";
-import LockScreen from "../pages/Authentication/LockScreen";
-import EmbedConversation from "../pages/EmbedConversation";
+import { lazy, type LazyExoticComponent, type ComponentType } from "react";
 
-// dashboard
-import Dashboard from "../pages/Dashboard/index";
-import StarterPage from "../pages/StarterPage/index";
+const Root = lazy(() => import("../pages/Root/index"));
+const Login = lazy(() => import("../pages/Authentication/Login"));
+const Logout = lazy(() => import("../pages/Authentication/Logout"));
+const Register = lazy(() => import("../pages/Authentication/Register"));
+const RecoverPassword = lazy(
+  () => import("../pages/Authentication/RecoverPassword"),
+);
+const ChangePassword = lazy(
+  () => import("../pages/Authentication/ChangePassword"),
+);
+const LockScreen = lazy(() => import("../pages/Authentication/LockScreen"));
+const EmbedConversation = lazy(() => import("../pages/EmbedConversation"));
+const Dashboard = lazy(() => import("../pages/Dashboard/index"));
+const StarterPage = lazy(() => import("../pages/StarterPage/index"));
 
 interface RouteProps {
   path: string;
-  component: any;
+  Component: LazyExoticComponent<ComponentType>;
   exact?: boolean;
   plain?: boolean;
 }
 
 const publicRoutes: Array<RouteProps> = [
-  { path: "/auth-login", component: <Login /> },
-  { path: "/auth-register", component: <Register /> },
-  { path: "/auth-recoverpw", component: <RecoverPassword /> },
-  { path: "/auth-changepassword", component: <ChangePassword /> },
-  { path: "/auth-lock-screen", component: <LockScreen /> },
-  { path: "/logout", component: <Logout /> },
+  { path: "/auth-login", Component: Login },
+  { path: "/auth-register", Component: Register },
+  { path: "/auth-recoverpw", Component: RecoverPassword },
+  { path: "/auth-changepassword", Component: ChangePassword },
+  { path: "/auth-lock-screen", Component: LockScreen },
+  { path: "/logout", Component: Logout },
   {
     path: "/embed/conversations/:conversationId",
-    component: <EmbedConversation />,
+    Component: EmbedConversation,
     plain: true,
   },
 ];
 
 const privateRoutes: Array<RouteProps> = [
-  { path: "/pages-starter", component: <StarterPage /> },
-  { path: "/dashboard", component: <Dashboard /> },
-  { path: "/", component: <Root /> },
+  { path: "/pages-starter", Component: StarterPage },
+  { path: "/dashboard", Component: Dashboard },
+  { path: "/", Component: Root },
 ];
 
 export { publicRoutes, privateRoutes };

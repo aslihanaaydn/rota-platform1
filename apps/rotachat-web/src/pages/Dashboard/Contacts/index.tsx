@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert } from "reactstrap";
+import { Alert } from "../../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../../hooks/index";

@@ -131,7 +131,7 @@ const Menu = ({
         tag="button"
         type="button"
       >
-        <i className="ri-more-2-fill"></i>
+        <i className="bx bx-dots-vertical-rounded"></i>
       </DropdownToggle>
       <DropdownMenu
         className="message-actions-menu"
@@ -672,7 +672,7 @@ const Attachments = ({ attachments }: AttachmentsProps) => {
           <div className="d-flex align-items-center attached-file">
             <div className="flex-shrink-0 avatar-sm me-3 ms-0 attached-file-avatar">
               <div className="avatar-title bg-primary-subtle text-primary rounded-circle font-size-20">
-                <i className="ri-attachment-2"></i>
+                <i className="bx bx-paperclip"></i>
               </div>
             </div>
             <div className="flex-grow-1 overflow-hidden">
@@ -1029,12 +1029,7 @@ const Message = ({
               )}
             >
               <i
-                className={classnames(
-                  "ri",
-                  "ri-share-forward-line",
-                  "align-middle",
-                  "me-1",
-                )}
+                className={classnames("bx", "bx-share", "align-middle", "me-1")}
               ></i>
               {t("chat.forwarded")}
             </span>

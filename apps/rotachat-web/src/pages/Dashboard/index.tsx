@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import classnames from "classnames";
-import { Alert, Button } from "reactstrap";
+import { Button } from "reactstrap";
+import { Alert } from "../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../hooks/index";
@@ -11,9 +12,8 @@ import { useConversationUserType } from "../../hooks/index";
 import { createSelector } from "reselect";
 // component
 import Leftbar from "./Leftbar";
-import ConversationUser from "./ConversationUser/index";
-import UserProfileDetails from "./UserProfileDetails/index";
 import Welcome from "./ConversationUser/Welcome";
+import Loader from "../../components/Loader";
 import {
   changeSelectedChat,
   getChannels,
@@ -26,7 +26,10 @@ import { shouldShowMessageNotification } from "../../utils/conversationNotificat
 import { AudioCallProvider } from "../../features/audio-call/AudioCallProvider";
 import { PresenceProvider } from "../../features/presence/PresenceProvider";
 import { TABS } from "../../constants";
-import AdminPanel from "./Admin";
+
+const ConversationUser = lazy(() => import("./ConversationUser/index"));
+const UserProfileDetails = lazy(() => import("./UserProfileDetails/index"));
+const AdminPanel = lazy(() => import("./Admin"));
 
 interface IndexProps {}
 const Index = (props: IndexProps) => {
@@ -146,7 +149,11 @@ const Index = (props: IndexProps) => {
     activeTab === TABS.ADMIN && getCurrentAuthUser()?.role === "admin";
 
   if (isAdminPanel) {
-    return <AdminPanel />;
+    return (
+      <Suspense fallback={<Loader />}>
+        <AdminPanel />
+      </Suspense>
+    );
   }
 
   return (
@@ -173,12 +180,14 @@ const Index = (props: IndexProps) => {
             </Alert>
           )}
           {selectedChat !== null ? (
-            <div className="chat-content d-lg-flex">
-              <div className="w-100 overflow-hidden position-relative">
-                <ConversationUser isChannel={isChannel} />
+            <Suspense fallback={<Loader />}>
+              <div className="chat-content d-lg-flex">
+                <div className="w-100 overflow-hidden position-relative">
+                  <ConversationUser isChannel={isChannel} />
+                </div>
+                <UserProfileDetails isChannel={isChannel} />
               </div>
-              <UserProfileDetails isChannel={isChannel} />
-            </div>
+            </Suspense>
           ) : (
             <Welcome />
           )}

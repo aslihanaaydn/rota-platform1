@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Button, UncontrolledTooltip, Form, Input } from "reactstrap";
+import { Button, Form, Input } from "reactstrap";
+import { UncontrolledTooltip } from "../../../components/StableReactstrap";
 
 interface ListHeaderProps {
   openModal: () => void;

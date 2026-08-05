@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   Button,
   Input,
   Modal,
@@ -10,6 +9,7 @@ import {
   ModalHeader,
   Spinner,
 } from "reactstrap";
+import { Alert } from "../../../../components/StableReactstrap";
 
 interface CameraCaptureModalProps {
   isOpen: boolean;

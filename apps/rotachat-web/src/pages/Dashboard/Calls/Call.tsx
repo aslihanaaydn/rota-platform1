@@ -92,10 +92,9 @@ const Call = ({ call }: CallProps) => {
           <div className={`font-size-12 text-truncate ${statusClass}`}>
             <i
               className={classnames(
+                "bx",
                 "align-bottom me-1",
-                isIncoming
-                  ? "ri-arrow-left-down-fill"
-                  : "ri-arrow-right-up-fill",
+                isIncoming ? "bx-down-arrow-alt" : "bx-up-arrow-alt",
                 {
                   "text-success": call.status === "completed",
                   "text-danger": call.status !== "completed",
