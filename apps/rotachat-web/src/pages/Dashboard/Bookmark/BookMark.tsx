@@ -54,7 +54,15 @@ const BookMark = ({ bookmark, onOpen, onUpdate, onDelete }: BookMarkProps) => {
             <span className="flex-grow-1 overflow-hidden">
               <strong className="bookmark-message-copy">{displayTitle}</strong>
               <span className="bookmark-message-meta">
-                <span>{conversationTitle}</span>
+                <span>
+                  {conversationTitle}
+                  {bookmark.conversation.isArchived && (
+                    <span className="bookmark-archive-label">
+                      <i className="bx bx-archive" aria-hidden="true" />
+                      {t("bookmark.archivedConversation")}
+                    </span>
+                  )}
+                </span>
                 <time dateTime={bookmark.message.createdAt}>
                   {new Date(bookmark.message.createdAt).toLocaleString(
                     i18n.resolvedLanguage,

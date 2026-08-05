@@ -310,6 +310,27 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 9. Next Work
 
+`codex/emir-rotachat-jobs` dalında ürün akışına odaklanan RotaChat İşler
+entegrasyonu hazırlandı. Ana menüde Aramalar yerine İşler açılır; kabul bekleyen
+işler solda, uygun araçlar sağda gösterilir. İş ve araç seçimi RotaChat'te
+çoğaltılmadan, sunucu tarafındaki kısa ömürlü JWT köprüsü üzerinden RotaTakip
+API'ye iletilir. Araç zorunlu işler araç seçilmeden kabul edilemez. Yönetici
+hesaplar ilk sürümde yalnız görüntüler, normal RotaChat kullanıcıları RotaTakip
+personeli olarak işlem yapar. Demo kapsamı `ROTATAKIP_DEFAULT_REGION` ve
+`ROTATAKIP_DEFAULT_PROVINCE` ile belirlenir.
+
+Bu dal ayrıca arşivlenmiş sohbetlerdeki kaydedilmiş mesajların görünmesini ve
+sol menü profil baş harflerinin ortalanmasını içerir. Calls bileşeni kodda ve
+sesli arama sohbet eylemlerinde korunur; yalnız birincil navigasyondan çıkarılır.
+RotaTakip iş/araç depoları halen bellek içidir. Bir sonraki entegrasyon adımı,
+kalıcı kullanıcı-personel/kapsam eşlemesini ve RotaTakip PostgreSQL depolarını
+ilgili ekip çalışmasıyla tamamlamaktır.
+
+Dal doğrulaması: RotaChat API 14 suite/64 unit test, RotaChat web 17 suite/53
+unit test, 40/40 Playwright E2E, RotaTakip API 5 suite/16 test, iki uygulamanın
+production build'leri, Compose config ve `rotatakip-api:local` Docker build'i
+geçti. Eski Sass deprecation uyarıları devam ediyor fakat build'i bozmuyor.
+
 ellO -> RotaChat dönüşümü PR #1 ile `main`e alındı. RotaTakip bağlantısı için
 `codex/emir-rotatakip-integration` dalında ortak sözleşme tipleri ve backend-only
 `@rota/rotachat-client` paketi eklendi. Paket grup oluşturma, üye/rol yönetimi,

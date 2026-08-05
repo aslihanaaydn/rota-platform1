@@ -1,4 +1,14 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -21,7 +31,10 @@ export class WorkOrdersController {
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
-  findAll(@Query('status') status: WorkOrderStatus | undefined, @CurrentUser() user: AuthenticatedUser) {
+  findAll(
+    @Query('status') status: WorkOrderStatus | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.workOrdersService.findAll(status, user);
   }
 
@@ -42,7 +55,10 @@ export class WorkOrdersController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('province_manager')
-  create(@Body() input: CreateWorkOrderInput, @CurrentUser() user: AuthenticatedUser) {
+  create(
+    @Body() input: CreateWorkOrderInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.workOrdersService.create(input, user);
   }
 
@@ -60,17 +76,31 @@ export class WorkOrdersController {
   @Post(':id/claim')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
-  claim(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  claim(
+    @Param('id') id: string,
+    @Body() input: Pick<ClaimWorkOrderInput, 'vehicleId'>,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     if (!user.personnelId) {
-      throw new ForbiddenException('Only a linked personnel account can claim a work order.');
+      throw new ForbiddenException(
+        'Only a linked personnel account can claim a work order.',
+      );
     }
-    return this.workOrdersService.claim(id, { personnelId: user.personnelId }, user);
+    return this.workOrdersService.claim(
+      id,
+      { personnelId: user.personnelId, vehicleId: input?.vehicleId },
+      user,
+    );
   }
 
   @Post(':id/assign')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('province_manager')
-  assign(@Param('id') id: string, @Body() input: ClaimWorkOrderInput, @CurrentUser() user: AuthenticatedUser) {
+  assign(
+    @Param('id') id: string,
+    @Body() input: ClaimWorkOrderInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.workOrdersService.claim(id, input, user);
   }
 
@@ -95,7 +125,10 @@ export class WorkOrdersController {
   @Get(':id/audit')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('province_manager')
-  findAuditTrail(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  findAuditTrail(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     return this.workOrdersService.findAuditTrail(id, user);
   }
 

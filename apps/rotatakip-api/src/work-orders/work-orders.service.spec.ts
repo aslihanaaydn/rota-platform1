@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { VehiclesService } from '../vehicles/vehicles.service';
 import { WorkOrdersService } from './work-orders.service';
 
 const createInput = () => ({
@@ -19,9 +20,11 @@ const createInput = () => ({
 
 describe('WorkOrdersService', () => {
   let service: WorkOrdersService;
+  let vehiclesService: VehiclesService;
 
   beforeEach(() => {
-    service = new WorkOrdersService();
+    vehiclesService = new VehiclesService();
+    service = new WorkOrdersService(vehiclesService);
   });
 
   it('creates a pending work order', () => {
@@ -39,22 +42,64 @@ describe('WorkOrdersService', () => {
     expect(claimed.currentPersonnelId).toBe('personnel_1');
   });
 
+  it('claims a vehicle together with a vehicle-required work order', () => {
+    const workOrder = service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+    const vehicle = vehiclesService.create({
+      plate: '34 RTA 101',
+      model: 'Ford Transit',
+      region: 'Marmara',
+      province: 'İstanbul',
+    });
+
+    service.claim(workOrder.id, {
+      personnelId: 'personnel_1',
+      vehicleId: vehicle.id,
+    });
+
+    expect(vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'assigned',
+      currentPersonnelId: 'personnel_1',
+      currentWorkOrderId: workOrder.id,
+    });
+  });
+
+  it('rejects a vehicle-required work order without a vehicle', () => {
+    const workOrder = service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+
+    expect(() =>
+      service.claim(workOrder.id, { personnelId: 'personnel_1' }),
+    ).toThrow('This work order requires an available vehicle.');
+  });
+
   it('prevents a person from claiming two active work orders', () => {
     const first = service.create(createInput());
     const second = service.create({ ...createInput(), code: 'TM-EF-132202' });
     service.claim(first.id, { personnelId: 'personnel_1' });
 
-    expect(() => service.claim(second.id, { personnelId: 'personnel_1' })).toThrow(
-      ConflictException,
-    );
+    expect(() =>
+      service.claim(second.id, { personnelId: 'personnel_1' }),
+    ).toThrow(ConflictException);
   });
 
   it('returns a paused job to the pending pool and releases its person', () => {
     const workOrder = service.create(createInput());
     service.claim(workOrder.id, { personnelId: 'personnel_1' });
-    const paused = service.updateStatus(workOrder.id, { status: 'paused' }, {
-      id: 'user_1', email: 'personnel@example.com', role: 'personnel', personnelId: 'personnel_1',
-    });
+    const paused = service.updateStatus(
+      workOrder.id,
+      { status: 'paused' },
+      {
+        id: 'user_1',
+        email: 'personnel@example.com',
+        role: 'personnel',
+        personnelId: 'personnel_1',
+      },
+    );
 
     expect(paused.status).toBe('paused');
     expect(paused.currentPersonnelId).toBeUndefined();
@@ -65,26 +110,49 @@ describe('WorkOrdersService', () => {
     const workOrder = service.create(createInput());
     service.claim(workOrder.id, { personnelId: 'personnel_1' });
 
-    expect(() => service.updateStatus(workOrder.id, { status: 'en_route' }, {
-      id: 'user_2', email: 'other@example.com', role: 'personnel', personnelId: 'personnel_2',
-    })).toThrow(ForbiddenException);
+    expect(() =>
+      service.updateStatus(
+        workOrder.id,
+        { status: 'en_route' },
+        {
+          id: 'user_2',
+          email: 'other@example.com',
+          role: 'personnel',
+          personnelId: 'personnel_2',
+        },
+      ),
+    ).toThrow(ForbiddenException);
   });
 
   it('requires an active person to reapprove an edited work order', () => {
     const workOrder = service.create(createInput());
     service.claim(workOrder.id, { personnelId: 'personnel_1' });
     const manager = {
-      id: 'manager_1', email: 'manager@example.com', role: 'province_manager' as const,
-      region: 'Marmara', province: 'İstanbul',
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: 'İstanbul',
     };
 
-    const updated = service.update(workOrder.id, { title: 'Güncellenmiş saha kontrolü' }, manager);
+    const updated = service.update(
+      workOrder.id,
+      { title: 'Güncellenmiş saha kontrolü' },
+      manager,
+    );
 
     expect(updated.requiresReapproval).toBe(true);
     expect(updated.auditTrail.at(-1)?.action).toBe('updated');
-    const resolved = service.respondToReapproval(workOrder.id, { approved: false }, {
-      id: 'user_1', email: 'personnel@example.com', role: 'personnel', personnelId: 'personnel_1',
-    });
+    const resolved = service.respondToReapproval(
+      workOrder.id,
+      { approved: false },
+      {
+        id: 'user_1',
+        email: 'personnel@example.com',
+        role: 'personnel',
+        personnelId: 'personnel_1',
+      },
+    );
     expect(resolved.status).toBe('pending');
     expect(resolved.currentPersonnelId).toBeUndefined();
     expect(resolved.auditTrail.at(-1)?.action).toBe('reapproval_rejected');
@@ -93,9 +161,14 @@ describe('WorkOrdersService', () => {
   it('does not expose a work order outside the users geographic scope', () => {
     const workOrder = service.create(createInput());
 
-    expect(() => service.findOne(workOrder.id, {
-      id: 'manager_2', email: 'outside@example.com', role: 'province_manager',
-      region: 'Ege', province: 'İzmir',
-    })).toThrow(ForbiddenException);
+    expect(() =>
+      service.findOne(workOrder.id, {
+        id: 'manager_2',
+        email: 'outside@example.com',
+        role: 'province_manager',
+        region: 'Ege',
+        province: 'İzmir',
+      }),
+    ).toThrow(ForbiddenException);
   });
 });

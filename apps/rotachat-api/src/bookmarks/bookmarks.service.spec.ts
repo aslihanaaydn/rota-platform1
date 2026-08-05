@@ -58,6 +58,10 @@ describe("BookmarksService", () => {
           return { conversation, message };
         },
       ),
+      findOneForUser: jest.fn(async () => ({
+        ...conversation,
+        isArchived: true,
+      })),
     };
     const users = {
       findByIdSync: jest.fn(() => sender),
@@ -74,6 +78,7 @@ describe("BookmarksService", () => {
 
     expect(first.message.content).toBe("Important release detail");
     expect(first.conversation.name).toBe("sender");
+    expect(first.conversation.isArchived).toBe(true);
     expect(second.id).toBe(first.id);
     await expect(service.findAll(userId)).resolves.toHaveLength(1);
   });

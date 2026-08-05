@@ -92,6 +92,12 @@ describe("validateEnv", () => {
     ).toThrow("DATABASE_URL must be a valid PostgreSQL connection URL");
   });
 
+  it("rejects invalid RotaTakip API URLs", () => {
+    expect(() =>
+      validateEnv({ ROTATAKIP_API_URL: "rotatakip-api:3100" }),
+    ).toThrow("ROTATAKIP_API_URL must be a valid HTTP(S) URL");
+  });
+
   it("rejects invalid boolean feature flags", () => {
     expect(() => validateEnv({ SERVE_DEMO_UI: "yes" })).toThrow(
       "SERVE_DEMO_UI must be true or false",

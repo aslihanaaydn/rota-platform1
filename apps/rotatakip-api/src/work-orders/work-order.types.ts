@@ -38,7 +38,13 @@ export interface WorkOrderAssignment {
 
 export interface WorkOrderAuditEntry {
   id: string;
-  action: 'created' | 'updated' | 'declined' | 'reapproval_accepted' | 'reapproval_rejected' | 'status_changed';
+  action:
+    | 'created'
+    | 'updated'
+    | 'declined'
+    | 'reapproval_accepted'
+    | 'reapproval_rejected'
+    | 'status_changed';
   actorId: string;
   actorRole: string;
   createdAt: string;
@@ -93,6 +99,7 @@ export interface CreateWorkOrderInput {
 
 export interface ClaimWorkOrderInput {
   personnelId: string;
+  vehicleId?: string;
 }
 
 export interface UpdateWorkOrderStatusInput {

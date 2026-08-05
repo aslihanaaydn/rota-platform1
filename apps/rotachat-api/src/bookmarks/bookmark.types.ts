@@ -18,6 +18,6 @@ export interface MessageBookmarkView extends MessageBookmarkRecord {
   conversation: Pick<
     ConversationRecord,
     "id" | "name" | "type" | "parentConversationId"
-  >;
+  > & { isArchived: boolean };
   sender: PublicUser | null;
 }

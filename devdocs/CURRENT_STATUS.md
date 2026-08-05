@@ -171,9 +171,9 @@ RotaChat geçişinden sonra:
 - RotaChat API production build: geçti
 - RotaChat web production build: geçti
 - RotaChat API typecheck ve test typecheck: geçti
-- RotaChat API unit testleri: 13 suite, 60 test geçti
+- RotaChat API unit testleri: 14 suite, 64 test geçti
 - RotaChat API E2E testleri: 1 suite, 17 test geçti
-- RotaChat web testleri: 16 suite, 52 test geçti
+- RotaChat web testleri: 17 suite, 53 test geçti
 - Java webhook: 20 test geçti; canlı health servisi `rotachat-java-webhook`
 - Prisma generate ve schema validate: geçti
 - Veritabanı audit: 55 indeks ve 27 foreign key geçti
@@ -181,13 +181,34 @@ RotaChat geçişinden sonra:
   ve 70 şemayla yenilendi
 - Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
-- RotaTakip API testleri: 5 suite, 14 test geçti
+- RotaTakip API testleri: 5 suite, 16 test geçti
 - RotaChat entegrasyon istemcisi: 2 test geçti
 - RotaTakip superadmin girişi ve operasyon paneli: tarayıcıda doğrulandı
 - GitHub PR #5: 7/7 CI kontrolü geçti
 - Docker Compose config doğrulaması: geçti
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
+
+5 Ağustos RotaChat İşler entegrasyonunda:
+
+- Ana menüdeki Aramalar sekmesi İşler ile değiştirildi; sesli arama sohbet
+  eylemlerinde korunuyor.
+- İşler ekranında kabul bekleyen işler solda, seçili işin bölge/iline uyan müsait
+  araçlar sağda gösteriliyor. Ayrı araç sekmesi eklenmedi.
+- RotaChat API'ye kimlik doğrulamalı bir operasyon köprüsü eklendi. Köprü, kısa
+  ömürlü JWT ile RotaTakip API'den iş/araç okuyor ve iş + araç kabulünü tek
+  mantıksal işlem olarak iletiyor.
+- Araç zorunlu işlerde araç seçimi hem arayüzde hem RotaTakip API'de doğrulanıyor.
+  RotaChat yöneticileri salt-okunur, normal kullanıcılar personel olarak kabul
+  işlemi yapabiliyor.
+- Kaydedilen Mesajlar, arşivlenmiş sohbetlerdeki kayıtları arşiv etiketiyle
+  göstermeye devam ediyor; sol menü profil baş harfleri ortalandı.
+- Compose'a RotaTakip API servisi ve üretim Dockerfile'ı eklendi. RotaTakip'in iş
+  ve araç depoları hâlâ bellek içidir; servis yeniden başlayınca bu kayıtlar
+  sıfırlanır.
+- RotaChat web birim testleri 17 suite/53 test, Playwright paketi 40/40 senaryo,
+  RotaTakip API testleri 5 suite/16 test ve yeni RotaTakip API Docker image build'i
+  geçti.
 
 4 Ağustos laptop Docker geçişinde:
 

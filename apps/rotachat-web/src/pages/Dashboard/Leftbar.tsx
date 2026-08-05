@@ -11,7 +11,6 @@ import { TABS } from "../../constants/index";
 const Profile = lazy(() => import("./Profile/index"));
 const Chats = lazy(() => import("./Chats/index"));
 const Contacts = lazy(() => import("./Contacts/index"));
-const Calls = lazy(() => import("./Calls/index"));
 const Bookmark = lazy(() => import("./Bookmark/index"));
 const Settings = lazy(() => import("./Settings/index"));
 const Support = lazy(() => import("./Support/index"));
@@ -39,8 +38,6 @@ const Leftbar = (props: LeftbarProps) => {
         return <Profile />;
       case TABS.CONTACTS:
         return <Contacts />;
-      case TABS.CALLS:
-        return <Calls />;
       case TABS.BOOKMARK:
         return <Bookmark />;
       case TABS.SUPPORT:

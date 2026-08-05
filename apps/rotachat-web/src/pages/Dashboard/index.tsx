@@ -30,6 +30,7 @@ import { TABS } from "../../constants";
 const ConversationUser = lazy(() => import("./ConversationUser/index"));
 const UserProfileDetails = lazy(() => import("./UserProfileDetails/index"));
 const AdminPanel = lazy(() => import("./Admin"));
+const Jobs = lazy(() => import("./Jobs"));
 
 interface IndexProps {}
 const Index = (props: IndexProps) => {
@@ -152,6 +153,14 @@ const Index = (props: IndexProps) => {
     return (
       <Suspense fallback={<Loader />}>
         <AdminPanel />
+      </Suspense>
+    );
+  }
+
+  if (activeTab === TABS.JOBS) {
+    return (
+      <Suspense fallback={<Loader />}>
+        <Jobs />
       </Suspense>
     );
   }

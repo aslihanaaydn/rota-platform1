@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { VehiclesModule } from '../vehicles/vehicles.module';
 import { WorkOrdersController } from './work-orders.controller';
 import { WorkOrdersService } from './work-orders.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, VehiclesModule],
   controllers: [WorkOrdersController],
   providers: [WorkOrdersService],
 })
