@@ -299,6 +299,18 @@ modül geçişi olarak izleniyor.
 ## 7. Henüz Yapılmayanlar
 
 - Bölgesel rol, bölge, il, saha ve iş kodu tabloları
+- RotaChat web adresinin `http://localhost:5173`, RotaTakip web adresinin
+  `http://localhost:5174` olarak geliştirme, Docker ve dokümantasyon genelinde
+  tek biçimde sabitlenmesi
+- Kullanıcı onayı sonrasında mevcut geliştirme verilerinin kontrollü olarak
+  temizlenmesi; korunması gereken sistem kayıtları belirlenerek geri dönüş
+  yedeği alınması
+- Merkezi Prisma şemasının RotaChat ve RotaTakip'in kalıcı ihtiyaçlarını birlikte
+  karşılayacak biçimde ileri yönlü migrationlarla genişletilmesi
+- Demo hesapların `superadmin`, `region_manager`, `province_manager`,
+  `field_manager` ve `user` rollerini temsil edecek şekilde yeniden oluşturulması
+- `field_manager` rolünün kesin yetki matrisinin ürün kararı olarak
+  netleştirilmesi ve bütün roller için API + arayüz yetki testlerinin eklenmesi
 - RotaTakip'in bellekte çalışan auth, personel, araç, iş emri ve audit
   depolarının PostgreSQL/Prisma repository'lerine taşınması
 - Çok personelli iş emri ve kalıcı araç/konum/atama geçmişi
@@ -310,6 +322,13 @@ modül geçişi olarak izleniyor.
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
 
 ## 8. Önerilen Sıradaki İş
+
+Bir sonraki çalışma, kullanıcı ayrıca başlatma onayı verene kadar yalnızca plan
+olarak bekletilir. Bu çalışmada önce veri yedeği ve migration/seed tasarımı
+hazırlanacak; ardından ortak veritabanı şeması güncellenecek, geliştirme verileri
+temizlenecek ve beş rolü temsil eden hesaplar oluşturulacaktır. Son aşamada
+RotaChat `5173`, RotaTakip `5174` üzerinde birlikte çalıştırılıp rol bazlı erişim,
+iş akışı ve RotaChat entegrasyonu uçtan uca doğrulanacaktır.
 
 Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut çalışma
 kapsamı yalnızca RotaChat'tir. RotaChat API, web, bot API, realtime iletişim,

@@ -310,6 +310,38 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 9. Next Work
 
+### Bekleyen platform veri ve rol geçişi - kullanıcı onayı olmadan başlatma
+
+Bu çalışma henüz uygulanmadı. Kullanıcı ayrıca "başla" demeden veritabanı
+temizlenmeyecek, migration çalıştırılmayacak, hesaplar değiştirilmeyecek ve port
+yapılandırmaları düzenlenmeyecektir.
+
+İstenen hedef durum:
+
+1. RotaChat geliştirme adresini `http://localhost:5173`, RotaTakip geliştirme
+   adresini `http://localhost:5174` olarak tüm yerel ve Docker akışlarında
+   tutarlı hale getir.
+2. Mevcut veriyi değiştirmeden önce tarihli PostgreSQL yedeği al ve geri dönüş
+   komutunu doğrula. Ardından yalnızca geliştirme verilerini kontrollü temizle;
+   Prisma migration geçmişini ve zorunlu sistem kayıtlarını koru.
+3. `packages/database/prisma` içindeki tek şemayı RotaChat ve RotaTakip'in kalıcı
+   kullanıcı, coğrafi kapsam, saha, araç ve iş akışı ihtiyaçlarını karşılayacak
+   şekilde ileri yönlü migrationlarla güncelle. İki uygulama için ayrı migration
+   zinciri oluşturma.
+4. Tekrar çalıştırılabilir bootstrap/seed ile şu rol temsillerini oluştur:
+   `superadmin`, `region_manager`, `province_manager`, `field_manager`, `user`.
+   Hesapların bölge/il/saha kapsamlarını da seed içinde açıkça tanımla.
+5. Yetkileri `devdocs/PRODUCT_DECISIONS.md` içindeki coğrafi kapsam ve iş emri
+   kurallarına göre uygula. `personnel` davranışını `user` rolüne taşırken mevcut
+   iş kabulü ve RotaChat erişimini koru. `field_manager` yetki matrisi ürün
+   kararında netleşmeden bu role il sorumlusu yetkisi verme.
+6. API authorization testleri, frontend görünürlük testleri, migration/seed
+   tekrar çalıştırma testi ve iki uygulamanın birlikte çalışma kontrolünü tamamla.
+
+Önerilen güvenli sıra: envanter ve yedek -> şema/migration tasarımı -> rol matrisi
+onayı -> migration -> veri temizliği ve seed -> backend yetkilendirme -> frontend
+görünürlük -> `5173`/`5174` birlikte çalışma ve regresyon testleri.
+
 `glsimayyeni` RotaTakip içeriği sahiplik kuralıyla güvenli biçimde entegre
 edildi: RotaChat dosyalarında güncel `main`, RotaTakip dosyalarında ekip dalı
 esas alındı. Uzak daldaki açık MSSQL bağlantı bilgisi main geçmişine taşınmaması

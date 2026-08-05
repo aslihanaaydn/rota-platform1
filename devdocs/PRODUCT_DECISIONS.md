@@ -93,6 +93,29 @@ Yetkiler kullanıcının tanımlı coğrafi etki alanıyla sınırlıdır:
 İlk sürümde iş emri açabilen en düşük rol il sorumlusudur. Personel iş emri
 açamaz.
 
+### Planlanan rol ve demo hesap geçişi
+
+Bir sonraki kontrollü veri geçişinde demo hesapların aşağıdaki beş rolü temsil
+etmesi hedeflenir:
+
+1. `user` - Kullanıcı
+2. `field_manager` - Saha sorumlusu
+3. `province_manager` - İl sorumlusu
+4. `region_manager` - Bölge sorumlusu
+5. `superadmin` - Süperadmin
+
+Bu hedef henüz veritabanına veya uygulama koduna uygulanmamıştır. Geçiş yalnızca
+açık kullanıcı onayından sonra, ileri yönlü Prisma migration ve tekrar
+çalıştırılabilir bootstrap/seed akışıyla yapılacaktır.
+
+Mevcut `personnel` rolünün `user` rolüne dönüşümü sırasında iş kabul etme, kendi
+işlerini ve erişebildiği RotaChat gruplarını görme davranışları korunacaktır.
+İl sorumlusu, bölge sorumlusu ve süperadmin yetkileri bu bölümün üstündeki mevcut
+coğrafi kapsam kurallarını korur. `field_manager` rolünün kendi sahasındaki
+görüntüleme, iş yönetimi, kullanıcı yönetimi ve iş emri açma sınırları uygulama
+öncesinde karara bağlanmalıdır; bu rol için kendiliğinden il sorumlusu yetkisi
+verilmez.
+
 ## 4. Coğrafi Yapı ve Saha Kodu
 
 - Hiyerarşi değiştirilebilir olmakla birlikte ilk sürümde
