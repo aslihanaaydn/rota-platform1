@@ -48,7 +48,7 @@ test("uses the real RotaChat API for a complete work-order lifecycle", async () 
       botSecret,
     });
     const workOrderId = randomUUID();
-    const group = await client.createWorkOrderGroup({
+    const initialSync = await client.syncWorkOrderGroup({
       workOrderId,
       workOrderCode: "TM-EF-9001",
       title: "Live contract test",
@@ -57,17 +57,42 @@ test("uses the real RotaChat API for a complete work-order lifecycle", async () 
       description: "Temporary in-memory integration test",
       initialBotMessage: "Work order created by the contract test.",
     });
+    const group = initialSync.conversation;
 
-    assert.equal(group.created, true);
-    assert.equal(group.reused, false);
+    assert.equal(initialSync.created, true);
     assert.equal(group.isBotManaged, true);
     assert.equal(group.externalRef, `rotatakip:work-order:${workOrderId}`);
     assert.equal(group.status, "active");
 
-    const participants = await client.addParticipants(group.id, {
-      participantIds: ["4"],
+    const repeatedInitialSync = await client.syncWorkOrderGroup({
+      workOrderId,
+      workOrderCode: "TM-EF-9001",
+      title: "Live contract test",
+      participantIds: ["2"],
+      managerIds: ["1"],
+      description: "Temporary in-memory integration test",
     });
-    assert.ok(participants.length >= 4);
+    assert.deepEqual(repeatedInitialSync.addedParticipantIds, []);
+    assert.deepEqual(repeatedInitialSync.removedParticipantIds, []);
+    assert.deepEqual(repeatedInitialSync.roleUpdatedParticipantIds, []);
+    assert.deepEqual(repeatedInitialSync.updatedFields, []);
+
+    const personnelSync = await client.syncWorkOrderGroup({
+      workOrderId,
+      workOrderCode: "TM-EF-9001",
+      title: "Live contract test updated",
+      participantIds: ["2", "4"],
+      managerIds: ["1", "4"],
+      description: "Temporary in-memory integration test",
+    });
+    assert.equal(personnelSync.created, false);
+    assert.ok(personnelSync.addedParticipantIds.length >= 1);
+    assert.ok(personnelSync.updatedFields.includes("name"));
+    assert.ok(
+      personnelSync.conversation.participants.some(
+        (participant) => participant.role === "manager",
+      ),
+    );
 
     const statusMessageId = randomUUID();
     const statusMessage = await client.sendMessage(group.id, {
@@ -87,21 +112,35 @@ test("uses the real RotaChat API for a complete work-order lifecycle", async () 
     );
 
     const completionEventId = randomUUID();
-    const completed = await client.completeWorkOrderChat(group.id, {
-      message: "Work order completed by the live contract test.",
+    await client.sendMessage(group.id, {
+      content: "Work order completed by the live contract test.",
       clientMessageId: completionEventId,
     });
-    assert.equal(completed.alreadyArchived, false);
-    assert.equal(completed.message?.clientMessageId, completionEventId);
+    const completed = await client.syncWorkOrderGroup({
+      workOrderId,
+      workOrderCode: "TM-EF-9001",
+      title: "Live contract test updated",
+      participantIds: ["2", "4"],
+      managerIds: ["1", "4"],
+      description: "Temporary in-memory integration test",
+      status: "archived",
+    });
     assert.equal(completed.conversation.status, "archived");
+    assert.deepEqual(completed.updatedFields, ["status"]);
 
-    const retried = await client.completeWorkOrderChat(group.id, {
-      message: "Work order completed by the live contract test.",
-      clientMessageId: completionEventId,
+    const retried = await client.syncWorkOrderGroup({
+      workOrderId,
+      workOrderCode: "TM-EF-9001",
+      title: "Live contract test updated",
+      participantIds: ["2", "4"],
+      managerIds: ["1", "4"],
+      description: "Temporary in-memory integration test",
+      status: "archived",
     });
-    assert.equal(retried.alreadyArchived, true);
-    assert.equal(retried.message, null);
-    assert.equal(retried.conversation.status, "archived");
+    assert.deepEqual(retried.addedParticipantIds, []);
+    assert.deepEqual(retried.removedParticipantIds, []);
+    assert.deepEqual(retried.roleUpdatedParticipantIds, []);
+    assert.deepEqual(retried.updatedFields, []);
   } finally {
     await stopProcess(apiProcess);
   }

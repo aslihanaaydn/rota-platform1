@@ -74,6 +74,8 @@ enum RotaWorkOrderAuditAction {
 enum RotaIntegrationEventType {
   work_order_created
   work_order_claimed
+  work_order_updated
+  work_order_reapproval_responded
   work_order_status_changed
 }
 

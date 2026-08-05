@@ -8,7 +8,7 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { RotaChatClient } from '@rota/rotachat-client';
+import { RotaChatClient, RotaChatClientError } from '@rota/rotachat-client';
 import type {
   Prisma,
   RotaIntegrationEvent,
@@ -192,6 +192,20 @@ export class RotaChatIntegrationService
 
   private async processEvent(event: RotaIntegrationEvent): Promise<void> {
     if (!this.client) return;
+    const earlierUnfinishedEvent = await this.prisma.rotaIntegrationEvent.count(
+      {
+        where: {
+          workOrderId: event.workOrderId,
+          status: { not: 'completed' },
+          OR: [
+            { createdAt: { lt: event.createdAt } },
+            { createdAt: event.createdAt, id: { lt: event.id } },
+          ],
+        },
+      },
+    );
+    if (earlierUnfinishedEvent > 0) return;
+
     const claimed = await this.prisma.rotaIntegrationEvent.updateMany({
       where: { id: event.id, status: { in: ['pending', 'failed'] } },
       data: { status: 'processing', attempts: { increment: 1 } },
@@ -199,13 +213,7 @@ export class RotaChatIntegrationService
     if (claimed.count !== 1) return;
 
     try {
-      if (event.type === 'work_order_created') {
-        await this.createWorkOrderGroup(event);
-      } else if (event.type === 'work_order_claimed') {
-        await this.synchronizeClaim(event);
-      } else {
-        await this.synchronizeStatus(event);
-      }
+      await this.deliverEvent(event);
       await this.prisma.rotaIntegrationEvent.update({
         where: { id: event.id },
         data: {
@@ -232,13 +240,100 @@ export class RotaChatIntegrationService
     }
   }
 
-  private async createWorkOrderGroup(event: RotaIntegrationEvent) {
-    if (!this.client) return;
+  private async deliverEvent(event: RotaIntegrationEvent) {
+    switch (event.type) {
+      case 'work_order_created':
+        await this.synchronizeWorkOrderGroup(
+          event,
+          'active',
+          'Is emri acildi ve personel kabulu bekleniyor.',
+        );
+        return;
+      case 'work_order_claimed':
+        await this.synchronizeClaim(event);
+        return;
+      case 'work_order_updated':
+        await this.synchronizeUpdate(event);
+        return;
+      case 'work_order_reapproval_responded':
+        await this.synchronizeReapproval(event);
+        return;
+      case 'work_order_status_changed':
+        await this.synchronizeStatus(event);
+        return;
+    }
+  }
+
+  private async synchronizeWorkOrderGroup(
+    event: RotaIntegrationEvent,
+    requestedStatus: 'active' | 'archived',
+    initialBotMessage?: string,
+  ) {
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
     const workOrder = await this.prisma.rotaWorkOrder.findUnique({
       where: { id: event.workOrderId },
-      include: { createdBy: true, site: true },
+      include: {
+        createdBy: true,
+        site: true,
+        assignments: {
+          include: { personnel: { select: { userId: true } } },
+          orderBy: { claimedAt: 'asc' },
+        },
+      },
     });
-    if (!workOrder) return;
+    if (!workOrder) throw new Error('Work order no longer exists.');
+
+    let status = requestedStatus;
+    let staleAfterArchive = false;
+    if (workOrder.rotaChatGroupId && requestedStatus === 'active') {
+      try {
+        const current = await this.client.getGroup(workOrder.rotaChatGroupId);
+        if (current.status === 'archived') {
+          status = 'archived';
+          staleAfterArchive = true;
+        }
+      } catch (error) {
+        if (!(error instanceof RotaChatClientError && error.statusCode === 404))
+          throw error;
+      }
+    }
+
+    const managerIds = await this.findManagerIds(workOrder);
+    const assignedUserIds = workOrder.assignments.map(
+      (assignment) => assignment.personnel.userId,
+    );
+    const participantIds = [...new Set([...managerIds, ...assignedUserIds])];
+    const result = await this.client.syncWorkOrderGroup({
+      workOrderId: workOrder.id,
+      workOrderCode: workOrder.code,
+      title: workOrder.title,
+      participantIds,
+      managerIds,
+      description: `${workOrder.operator} / ${workOrder.site.name}`,
+      status,
+      initialBotMessage,
+    });
+
+    if (workOrder.rotaChatGroupId !== result.conversation.id) {
+      await this.prisma.rotaWorkOrder.update({
+        where: { id: workOrder.id },
+        data: { rotaChatGroupId: result.conversation.id },
+      });
+    }
+
+    return {
+      canSendMessages:
+        !staleAfterArchive && result.conversation.status === 'active',
+      conversation: result.conversation,
+    };
+  }
+
+  private async findManagerIds(workOrder: {
+    createdById: string;
+    provinceId: string;
+    siteId: string;
+    createdBy: { role: string };
+  }) {
     const managerIds = [
       'province_manager',
       'region_manager',
@@ -265,74 +360,130 @@ export class RotaChatIntegrationService
       select: { userId: true },
     });
     managerIds.push(...fieldManagers.map((manager) => manager.userId));
-    const uniqueManagerIds = [...new Set(managerIds)];
-    const group = await this.client.createWorkOrderGroup({
-      workOrderId: workOrder.id,
-      workOrderCode: workOrder.code,
-      title: workOrder.title,
-      participantIds: uniqueManagerIds,
-      managerIds: uniqueManagerIds,
-      description: `${workOrder.operator} / ${workOrder.site.name}`,
-      initialBotMessage: 'İş emri açıldı ve personel kabulü bekleniyor.',
-    });
-    await this.prisma.rotaWorkOrder.update({
-      where: { id: workOrder.id },
-      data: { rotaChatGroupId: group.id },
-    });
+    return [...new Set(managerIds)];
   }
 
   private async synchronizeClaim(event: RotaIntegrationEvent) {
-    if (!this.client) return;
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
     const payload = this.asPayload(event.payload);
     const personnelId = this.requiredPayloadString(payload, 'personnelId');
-    const [workOrder, personnel] = await Promise.all([
-      this.prisma.rotaWorkOrder.findUnique({
-        where: { id: event.workOrderId },
-        select: { rotaChatGroupId: true },
-      }),
+    const vehicleId = this.optionalPayloadString(payload, 'vehicleId');
+    const [synchronized, personnel, vehicle] = await Promise.all([
+      this.synchronizeWorkOrderGroup(event, 'active'),
       this.prisma.rotaPersonnelProfile.findUnique({
         where: { id: personnelId },
         include: { user: true },
       }),
+      vehicleId
+        ? this.prisma.rotaVehicle.findUnique({
+            where: { id: vehicleId },
+            select: { plate: true },
+          })
+        : null,
     ]);
-    if (!workOrder?.rotaChatGroupId)
-      throw new Error('RotaChat group is not ready yet.');
     if (!personnel) throw new Error('Claimed personnel no longer exists.');
-    await this.client.addParticipants(workOrder.rotaChatGroupId, {
-      participantIds: [personnel.userId],
+    if (!synchronized.canSendMessages) return;
+    const vehicleDetail = vehicle ? ` Arac: ${vehicle.plate}.` : '';
+    await this.client.sendMessage(synchronized.conversation.id, {
+      content: `${personnel.fullName} isi kabul etti.${vehicleDetail}`,
+      clientMessageId: event.id,
     });
-    await this.client.sendMessage(workOrder.rotaChatGroupId, {
-      content: `${personnel.fullName} işi kabul etti.`,
+  }
+
+  private async synchronizeUpdate(event: RotaIntegrationEvent) {
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
+    const payload = this.asPayload(event.payload);
+    const status = this.statusFromPayload(payload, 'status');
+    const synchronized = await this.synchronizeWorkOrderGroup(event, status);
+    if (!synchronized.canSendMessages) return;
+    await this.client.sendMessage(synchronized.conversation.id, {
+      content: this.formatWorkOrderChanges(payload.changes),
+      clientMessageId: event.id,
+    });
+  }
+
+  private async synchronizeReapproval(event: RotaIntegrationEvent) {
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
+    const payload = this.asPayload(event.payload);
+    const approved = payload.approved;
+    if (typeof approved !== 'boolean') {
+      throw new Error('Integration event payload is missing approved.');
+    }
+    const status = this.statusFromPayload(payload, 'next');
+    const synchronized = await this.synchronizeWorkOrderGroup(event, status);
+    if (!synchronized.canSendMessages) return;
+    await this.client.sendMessage(synchronized.conversation.id, {
+      content: approved
+        ? 'Personel is emri degisikliklerini onayladi.'
+        : 'Personel is emri degisikliklerini reddetti; is yeniden bekleyenler havuzuna alindi.',
       clientMessageId: event.id,
     });
   }
 
   private async synchronizeStatus(event: RotaIntegrationEvent) {
-    if (!this.client) return;
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
     const payload = this.asPayload(event.payload);
     const previous = this.requiredPayloadString(payload, 'previous');
     const next = this.requiredPayloadString(payload, 'next');
-    const workOrder = await this.prisma.rotaWorkOrder.findUnique({
-      where: { id: event.workOrderId },
-      select: { rotaChatGroupId: true },
-    });
-    if (!workOrder?.rotaChatGroupId)
-      throw new Error('RotaChat group is not ready yet.');
 
     if (next === 'completed' || next === 'cancelled') {
-      await this.client.completeWorkOrderChat(workOrder.rotaChatGroupId, {
-        message:
+      const synchronized = await this.synchronizeWorkOrderGroup(
+        event,
+        'active',
+      );
+      if (!synchronized.canSendMessages) return;
+      await this.client.sendMessage(synchronized.conversation.id, {
+        content:
           next === 'completed'
-            ? 'İş sorumlu tarafından tamamlandı ve sohbet arşivlendi.'
-            : 'İş iptal edildi ve sohbet arşivlendi.',
+            ? 'Is sorumlu tarafindan tamamlandi ve sohbet arsivlendi.'
+            : 'Is iptal edildi ve sohbet arsivlendi.',
         clientMessageId: event.id,
       });
+      await this.synchronizeWorkOrderGroup(event, 'archived');
       return;
     }
-    await this.client.sendMessage(workOrder.rotaChatGroupId, {
-      content: `İş durumu değişti: ${previous} -> ${next}`,
+
+    const synchronized = await this.synchronizeWorkOrderGroup(event, 'active');
+    if (!synchronized.canSendMessages) return;
+    await this.client.sendMessage(synchronized.conversation.id, {
+      content: `Is durumu degisti: ${previous} -> ${next}`,
       clientMessageId: event.id,
     });
+  }
+
+  private statusFromPayload(
+    payload: Prisma.JsonObject,
+    field: string,
+  ): 'active' | 'archived' {
+    const status = this.requiredPayloadString(payload, field);
+    return status === 'completed' || status === 'cancelled'
+      ? 'archived'
+      : 'active';
+  }
+
+  private formatWorkOrderChanges(value: Prisma.JsonValue | undefined) {
+    if (!value || Array.isArray(value) || typeof value !== 'object') {
+      return 'Is emri ayrintilari guncellendi ve yeniden onay bekleniyor.';
+    }
+    const details = Object.entries(value)
+      .map(([field, change]) => {
+        if (!change || Array.isArray(change) || typeof change !== 'object')
+          return null;
+        const previous = this.formatPayloadValue(change.previous);
+        const next = this.formatPayloadValue(change.next);
+        return `${field}: ${previous} -> ${next}`;
+      })
+      .filter((detail): detail is string => Boolean(detail));
+    const message = details.length
+      ? `Is emri guncellendi. ${details.join('; ')}`
+      : 'Is emri ayrintilari guncellendi ve yeniden onay bekleniyor.';
+    return message.slice(0, 2_000);
+  }
+
+  private formatPayloadValue(value: Prisma.JsonValue | undefined) {
+    if (value === null || value === undefined) return 'bos';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
   }
 
   private asPayload(value: Prisma.JsonValue): Prisma.JsonObject {
@@ -351,6 +502,14 @@ export class RotaChatIntegrationService
       throw new Error(`Integration event payload is missing ${field}.`);
     }
     return value;
+  }
+
+  private optionalPayloadString(
+    payload: Prisma.JsonObject,
+    field: string,
+  ): string | undefined {
+    const value = payload[field];
+    return typeof value === 'string' && value.trim() ? value : undefined;
   }
 
   private assertPersistenceEnabled(): void {

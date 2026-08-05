@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/rotachat-group-sync`
+- Güncel çalışma dalı: `main`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -371,10 +371,11 @@ erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manage
 üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
-PR #14 ile `main`e birleştirildi. Sıradaki çalışma sırası:
+PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
+Sıradaki çalışma sırası:
 
-1. `codex/rotachat-group-sync` dalındaki istenen-durum bot endpoint'ini gözden
-   geçir; commit/push ve PR sonrasında CI kontrollerini doğrula.
+1. RotaTakip ve RotaChat'i gerçek kullanıcı/iş verisiyle açıp create, claim,
+   düzenleme, yeniden onay, tamamlama ve arşiv görünümünü manuel doğrula.
 2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
 3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
@@ -387,8 +388,16 @@ RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden
 kullanma, tam aktif üye ve manager rolü eşitleme, ad/politika/durum güncelleme,
 global admin/bot koruması ve aynı istek tekrarında sıfır değişiklik doğrulandı.
-Son doğrulama: 70 API unit, 18 HTTP E2E ve 3 istemci testi. Çalışma
-`codex/rotachat-group-sync` dalındadır.
+Son doğrulama: 70 API unit, 18 HTTP E2E ve 3 istemci testi. Bu altyapı PR #15 ile
+`main`e alındı.
+
+RotaTakip outbox bağlantısı tamamlandı. Grup oluşturma, claim, iş düzenleme,
+yeniden onay ve status olayları desired-state senkronizasyona bağlıdır. Geçmiş
+atamalar sohbet üyesi kalır, tamamlanma/iptal mesajı arşivden önce gider ve aynı
+işin olayları kesin sırayla işlenir. `work_order_updated` ile
+`work_order_reapproval_responded` event türlerini ekleyen 20. migration boş
+geçici PostgreSQL'de doğrulandı. 44 unit test, 3 gerçek persistence testi,
+API/web build ve gerçek RotaChat API istemci testi geçti.
 
 Saha sorumlusu MVP'si bu dalda tamamlandı: tek `siteId` JWT'ye taşınır; iş,
 araç ve personel görünürlüğü sahayla sınırlıdır; claim, yeniden onay ve diğer

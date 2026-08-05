@@ -132,8 +132,13 @@ describe('RotaChatIntegrationService group managers', () => {
     updatedAt: new Date(),
   };
 
-  const createService = (creatorRole: string) => {
-    const createWorkOrderGroup = jest.fn().mockResolvedValue({ id: 'group-1' });
+  const createService = (
+    creatorRole: string,
+    assignments: Array<{ personnel: { userId: string } }> = [],
+  ) => {
+    const syncWorkOrderGroup = jest.fn().mockResolvedValue({
+      conversation: { id: 'group-1', status: 'active' },
+    });
     const findManagers = jest
       .fn()
       .mockImplementation(({ where }) =>
@@ -146,10 +151,12 @@ describe('RotaChatIntegrationService group managers', () => {
             : [{ userId: 'field-manager-1' }],
         ),
       );
+    const countEarlierEvents = jest.fn().mockResolvedValue(0);
     const prisma = {
       enabled: true,
       rotaIntegrationEvent: {
         findMany: jest.fn().mockResolvedValue([event]),
+        count: countEarlierEvents,
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue(event),
       },
@@ -164,6 +171,8 @@ describe('RotaChatIntegrationService group managers', () => {
           createdById: 'creator-1',
           createdBy: { role: creatorRole },
           site: { name: 'Demo site' },
+          assignments,
+          rotaChatGroupId: null,
         }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -171,13 +180,18 @@ describe('RotaChatIntegrationService group managers', () => {
     } as unknown as PrismaService;
     const service = new RotaChatIntegrationService(prisma);
     Object.defineProperty(service, 'client', {
-      value: { createWorkOrderGroup },
+      value: { syncWorkOrderGroup },
     });
-    return { service, createWorkOrderGroup, findManagers };
+    return {
+      service,
+      syncWorkOrderGroup,
+      findManagers,
+      countEarlierEvents,
+    };
   };
 
   it('adds matching province managers when a region manager creates the work', async () => {
-    const { service, createWorkOrderGroup, findManagers } =
+    const { service, syncWorkOrderGroup, findManagers } =
       createService('region_manager');
 
     await service.processPendingEvents();
@@ -189,7 +203,7 @@ describe('RotaChatIntegrationService group managers', () => {
       },
       select: { userId: true },
     });
-    expect(createWorkOrderGroup).toHaveBeenCalledWith(
+    expect(syncWorkOrderGroup).toHaveBeenCalledWith(
       expect.objectContaining({
         participantIds: [
           'creator-1',
@@ -208,7 +222,7 @@ describe('RotaChatIntegrationService group managers', () => {
   });
 
   it('does not add region managers when a province manager creates the work', async () => {
-    const { service, createWorkOrderGroup, findManagers } =
+    const { service, syncWorkOrderGroup, findManagers } =
       createService('province_manager');
 
     await service.processPendingEvents();
@@ -220,11 +234,41 @@ describe('RotaChatIntegrationService group managers', () => {
         }),
       }),
     );
-    expect(createWorkOrderGroup).toHaveBeenCalledWith(
+    expect(syncWorkOrderGroup).toHaveBeenCalledWith(
       expect.objectContaining({
         participantIds: ['creator-1', 'field-manager-1'],
         managerIds: ['creator-1', 'field-manager-1'],
       }),
     );
+  });
+
+  it('keeps current and released assignment users in the desired chat membership', async () => {
+    const { service, syncWorkOrderGroup } = createService('province_manager', [
+      { personnel: { userId: 'current-worker' } },
+      { personnel: { userId: 'released-worker' } },
+    ]);
+
+    await service.processPendingEvents();
+
+    expect(syncWorkOrderGroup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        participantIds: [
+          'creator-1',
+          'field-manager-1',
+          'current-worker',
+          'released-worker',
+        ],
+      }),
+    );
+  });
+
+  it('waits for an earlier unfinished event from the same work order', async () => {
+    const { service, syncWorkOrderGroup, countEarlierEvents } =
+      createService('province_manager');
+    countEarlierEvents.mockResolvedValue(1);
+
+    await service.processPendingEvents();
+
+    expect(syncWorkOrderGroup).not.toHaveBeenCalled();
   });
 });

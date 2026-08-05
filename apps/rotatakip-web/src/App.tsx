@@ -230,7 +230,12 @@ type SiteRecord = { id: string; name: string; location: string; status: string }
 type OutboxStatus = 'pending' | 'processing' | 'completed' | 'failed'
 type OutboxEvent = {
   id: string
-  type: 'work_order_created' | 'work_order_claimed' | 'work_order_status_changed'
+  type:
+    | 'work_order_created'
+    | 'work_order_claimed'
+    | 'work_order_updated'
+    | 'work_order_reapproval_responded'
+    | 'work_order_status_changed'
   status: OutboxStatus
   attempts: number
   lastError: string | null
@@ -434,6 +439,8 @@ const outboxStatusLabels: Record<OutboxStatus, string> = {
 const outboxTypeLabels: Record<OutboxEvent['type'], string> = {
   work_order_created: 'Grup oluşturma',
   work_order_claimed: 'Personel eşitleme',
+  work_order_updated: 'İş emri güncelleme',
+  work_order_reapproval_responded: 'Yeniden onay eşitleme',
   work_order_status_changed: 'Durum eşitleme',
 }
 

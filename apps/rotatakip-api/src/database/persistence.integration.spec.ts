@@ -161,33 +161,54 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
   });
 
   it('delivers the persisted outbox lifecycle to RotaChat', async () => {
-    const groups = new Map<string, string>();
-    let archiveRequests = 0;
-    let initialParticipantCount = 0;
+    const groups = new Map<
+      string,
+      { id: string; status: string; participantIds: string[] }
+    >();
+    const syncRequests: Array<{
+      externalRef: string;
+      status: string;
+      participantIds: string[];
+    }> = [];
+    const messages: Array<{ content: string; clientMessageId: string }> = [];
     const server = createServer((request, response) => {
       const chunks: Buffer[] = [];
       request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
       request.on('end', () => {
         const path = request.url ?? '';
         let data: unknown = {};
-        if (request.method === 'POST' && path === '/api/bot/groups') {
+        if (request.method === 'PUT' && path === '/api/bot/groups/sync') {
           const body = JSON.parse(Buffer.concat(chunks).toString()) as {
             externalRef: string;
             participantIds: string[];
+            status: string;
           };
-          initialParticipantCount = body.participantIds.length;
-          const id = groups.get(body.externalRef) ?? randomUUID();
-          groups.set(body.externalRef, id);
-          data = { id, status: 'active' };
+          syncRequests.push(body);
+          const current = groups.get(body.externalRef);
+          const group = {
+            id: current?.id ?? randomUUID(),
+            status: body.status,
+            participantIds: body.participantIds,
+          };
+          groups.set(body.externalRef, group);
+          data = {
+            conversation: group,
+            created: !current,
+            addedParticipantIds: [],
+            removedParticipantIds: [],
+            roleUpdatedParticipantIds: [],
+            updatedFields: [],
+          };
         } else if (request.method === 'GET') {
-          data = { id: path.split('/')[4], status: 'active' };
-        } else if (path.endsWith('/participants')) {
-          data = [];
+          const id = path.split('/')[4];
+          data = [...groups.values()].find((group) => group.id === id);
         } else if (path.endsWith('/messages')) {
-          data = { id: randomUUID() };
-        } else if (request.method === 'PATCH') {
-          archiveRequests += 1;
-          data = { id: path.split('/')[4], status: 'archived' };
+          const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+            content: string;
+            clientMessageId: string;
+          };
+          messages.push(body);
+          data = { id: randomUUID(), ...body };
         }
         response.writeHead(200, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ success: true, data }));
@@ -204,6 +225,21 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       process.env.ROTACHAT_BOT_SECRET = 'persistence-bot-secret';
       const integration = new RotaChatIntegrationService(prisma);
       await integration.processPendingEvents();
+
+      const adminSession = await authService.login({
+        email: 'persistence-admin@example.com',
+        password: 'Persistence-admin-123!',
+      });
+      await workOrdersService.update(
+        persistedWorkOrderId,
+        { title: 'Persistence test updated' },
+        adminSession.user,
+      );
+      await workOrdersService.respondToReapproval(
+        persistedWorkOrderId,
+        { approved: true },
+        personnelSession.user,
+      );
 
       for (const status of [
         'en_route',
@@ -223,10 +259,6 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           personnelSession.user,
         ),
       ).rejects.toThrow(ForbiddenException);
-      const adminSession = await authService.login({
-        email: 'persistence-admin@example.com',
-        password: 'Persistence-admin-123!',
-      });
       await workOrdersService.updateStatus(
         persistedWorkOrderId,
         { status: 'completed' },
@@ -242,9 +274,25 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         await prisma.rotaIntegrationEvent.count({
           where: { workOrderId: persistedWorkOrderId, status: 'completed' },
         }),
-      ).toBe(6);
-      expect(archiveRequests).toBe(1);
-      expect(initialParticipantCount).toBeGreaterThan(0);
+      ).toBe(8);
+      const workOrderGroup = groups.get(
+        `rotatakip:work-order:${persistedWorkOrderId}`,
+      );
+      expect(workOrderGroup).toMatchObject({ status: 'archived' });
+      expect(workOrderGroup?.participantIds).toContain(
+        personnelSession.user.id,
+      );
+      expect(syncRequests.some((sync) => sync.status === 'archived')).toBe(
+        true,
+      );
+      expect(messages.map((message) => message.content)).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('isi kabul etti'),
+          expect.stringContaining('Is emri guncellendi'),
+          expect.stringContaining('degisikliklerini onayladi'),
+          expect.stringContaining('sohbet arsivlendi'),
+        ]),
+      );
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
