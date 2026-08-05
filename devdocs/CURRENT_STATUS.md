@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/emir-rotachat-maintenance`
 - Güncel `main` merge commit'i: `e3c9f64` (PR #5)
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -214,9 +214,32 @@ RotaChat geçişinden sonra:
   image'ları tutuluyor.
 
 RotaChat web toolchain'i Create React App/`react-scripts` yerine Vite 8 ve
-Vitest 4'e taşındı. Typecheck, 52 birim testi, production build, 38 Playwright
+Vitest 4'e taşındı. Typecheck, 52 birim testi, production build, 39 Playwright
 E2E senaryosu ve nginx production Docker image build'i başarılıdır. Eski CRA
 bağımlılık zinciri kaldırıldı.
+
+5 Ağustos RotaChat kapsam audit'inde API typecheck/build, 60 unit ve 17 E2E;
+web typecheck/build, 52 unit ve 39 Playwright E2E; canlı RotaChat istemci
+sözleşmesi, production güvenlik, smoke ve mini load kontrolleri geçti. İzole
+testler volumesüz geçici PostgreSQL üzerinde çalıştırılıp tamamen kaldırıldı;
+mevcut veriye dokunulmadı. API Docker lockfile'ındaki etkilenmiş
+`socket.io-parser 4.2.6`, `4.2.7`ye yükseltildi ve runtime production audit
+sonucu `0 vulnerability` oldu. Canlı Compose API/web/Java servisleri de sağlıklı
+olarak doğrulandı.
+
+Aynı audit devamında Reactstrap Alert geçişleri sabitlendi ve tooltip katmanı
+doğrudan `@popperjs/core` kullanan ortak bir bileşene taşındı. Playwright'taki
+`Failed prop type` uyarısı `4`ten `0`a indi. Audit sırasında bulunan yönetici
+sohbeti geçiş yarışı da giderildi: özel kanal kimliği yüklenirken gönderim alanı
+kilitleniyor, böylece hızlı gönderilen mesaj artık ana gruba yönlenmiyor. Web
+typecheck, 52 birim testi, production build ve 39 Playwright E2E yeniden geçti.
+
+RotaChat route, layout, dashboard sekmeleri, admin paneli ve konuşma ayrıntıları
+lazy yüklenecek şekilde bölündü. İlk yüklenen JS `1243.87 KB`den `440.08 KB`ye
+indi; yaklaşık `%64.6` küçüldü. Dashboard giriş chunk'ı `608.81 KB`den
+`35.98 KB`ye inerken konuşma ayrıntısı ayrı `376.29 KB` chunk oldu. 500 KB'yi
+aşan JS chunk ve Vite build uyarısı kalmadı. Typecheck, 52 birim testi,
+production build ve 39 Playwright E2E bu yapıyla tekrar geçti.
 
 Kök production npm audit sonucu `0 critical`, `2 high`, `0 moderate`, `0 low`dur.
 İki kayıt aynı React Router RSC-mode CSRF advisory'sinden gelir. RotaChat
@@ -238,21 +261,23 @@ güncellenmelidir.
   gösterilmesi
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
-- Büyük frontend JS/CSS bundle'ının route-level code splitting ile küçültülmesi
+- Global tema CSS çıktısının (`662.88 KB`) kontrollü biçimde küçültülmesi
 
 ## 8. Önerilen Sıradaki İş
 
-Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut önceliği
-RotaTakip'in bellek depolarını merkezi PostgreSQL/Prisma katmanına taşımak ve
-iş emri olaylarını RotaChat istemcisine bağlamaktır. Güncel sıra için
+Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut çalışma
+kapsamı yalnızca RotaChat'tir. RotaChat API, web, bot API, realtime iletişim,
+embed, CI, Docker ve teknik borç çalışmaları önceliklidir. Güncel sıra için
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içindeki çalışma önceliği ile
 `Next Work` listesi izlenir.
 
 ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleşme testi
 ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
 personel, araç, iş emri API'leri ve operasyon paneli PR #5 ile `main`e alındı.
-Sıradaki işlem RotaTakip'in bellek depolarını merkezi PostgreSQL şemasına taşımak
-ve gerçek iş emri olaylarını `@rota/rotachat-client` istemcisine bağlamaktır.
+Platform planında sıradaki RotaTakip işi bellek depolarını merkezi PostgreSQL
+şemasına taşımak ve gerçek iş emri olaylarını `@rota/rotachat-client`
+istemcisine bağlamaktır. Bu maddeler Emir'in RotaChat kapsamına dahil değildir;
+ilgili ekip veya ayrı görev tarafından yürütülmelidir.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

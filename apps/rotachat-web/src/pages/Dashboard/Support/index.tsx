@@ -2,7 +2,6 @@ import React, { FormEvent, useCallback, useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   Badge,
   Button,
   Form,
@@ -15,6 +14,7 @@ import {
   ModalHeader,
   Spinner,
 } from "reactstrap";
+import { Alert } from "../../../components/StableReactstrap";
 import {
   assignSupportTicket,
   claimSupportTicket,

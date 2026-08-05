@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button } from "reactstrap";
+import { Button } from "reactstrap";
+import { Alert } from "../../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../../hooks/index";
@@ -95,6 +96,7 @@ const Index = ({ isChannel }: IndexProps) => {
   >("group");
   const [managementConversation, setManagementConversation] =
     useState<any>(null);
+  const [isManagementLoading, setIsManagementLoading] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [typingUserIds, setTypingUserIds] = useState<Set<string>>(new Set());
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -121,8 +123,8 @@ const Index = ({ isChannel }: IndexProps) => {
       currentParticipant?.role === "owner" ||
       currentParticipant?.role === "manager");
   const activeConversationId =
-    conversationMode === "management" && managementConversation?.id
-      ? managementConversation.id
+    conversationMode === "management"
+      ? managementConversation?.id || null
       : chatUserDetails.id;
   const activeChatDetails =
     conversationMode === "management" && managementConversation
@@ -157,6 +159,8 @@ const Index = ({ isChannel }: IndexProps) => {
     currentParticipant?.role === "manager";
   const canSendMessage =
     groupIsActive &&
+    !isManagementLoading &&
+    Boolean(activeConversationId) &&
     (conversationMode === "management"
       ? canAccessManagementChat
       : canSendToGroup);
@@ -164,6 +168,7 @@ const Index = ({ isChannel }: IndexProps) => {
   useEffect(() => {
     setConversationMode("group");
     setManagementConversation(null);
+    setIsManagementLoading(false);
     setIsSearchOpen(false);
     setIsCatchUpOpen(false);
     setFocusedMessageId(null);
@@ -529,6 +534,7 @@ const Index = ({ isChannel }: IndexProps) => {
   };
 
   const showGroupChat = () => {
+    setIsManagementLoading(false);
     setConversationMode("group");
     setRealtimeError("");
     dispatch(getChatUserConversations(chatUserDetails.id));
@@ -541,14 +547,19 @@ const Index = ({ isChannel }: IndexProps) => {
 
     try {
       setRealtimeError("");
+      setIsManagementLoading(true);
+      setManagementConversation(null);
+      setConversationMode("management");
       const management: any = await getManagementConversation(
         chatUserDetails.id,
       );
       setManagementConversation(management);
-      setConversationMode("management");
       dispatch(getChatUserConversations(management.id));
     } catch (error: any) {
+      setConversationMode("group");
       setRealtimeError(String(error || "Management chat could not be opened"));
+    } finally {
+      setIsManagementLoading(false);
     }
   };
 
@@ -759,9 +770,11 @@ const Index = ({ isChannel }: IndexProps) => {
         draftKey={`${currentAuthUser?.id || "anonymous"}:${activeConversationId || "none"}`}
         canSend={canSendMessage}
         disabledMessage={
-          !groupIsActive
-            ? t("chat.groupStatus", { status: chatUserDetails.status })
-            : t("chat.memberSendBlocked")
+          isManagementLoading
+            ? t("chat.managerChatLoading")
+            : !groupIsActive
+              ? t("chat.groupStatus", { status: chatUserDetails.status })
+              : t("chat.memberSendBlocked")
         }
       />
     </div>

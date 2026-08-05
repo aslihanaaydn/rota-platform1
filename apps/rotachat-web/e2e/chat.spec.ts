@@ -961,14 +961,7 @@ test("logout clears the session and protects the dashboard", async ({
 
   try {
     await page.getByLabel("Open profile menu").click();
-    await page.evaluate(() => {
-      const logoutLink =
-        document.querySelector<HTMLAnchorElement>('a[href="/logout"]');
-      if (!logoutLink) {
-        throw new Error("Logout link is missing from the profile panel");
-      }
-      logoutLink.click();
-    });
+    await page.locator('a[href="/logout"]').click();
 
     await expect(page).toHaveURL(/\/logout$/);
     await expect(
@@ -995,15 +988,7 @@ test("profile details and image are saved through settings", async ({
 
   try {
     await user.page.getByLabel("Open profile menu").click();
-    await user.page.evaluate(() => {
-      const settingsButton = document.querySelector<HTMLButtonElement>(
-        ".profile-account-actions button",
-      );
-      if (!settingsButton) {
-        throw new Error("Profile settings button is missing");
-      }
-      settingsButton.click();
-    });
+    await user.page.locator(".profile-account-actions button").click();
     await expect(
       user.page.getByRole("heading", { name: "Profile settings" }),
     ).toBeVisible();

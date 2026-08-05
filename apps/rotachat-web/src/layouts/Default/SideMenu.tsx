@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 
 import { Link } from "react-router-dom";
-import { Nav, NavItem, NavLink, UncontrolledTooltip } from "reactstrap";
+import { Nav, NavItem, NavLink } from "reactstrap";
+import { UncontrolledTooltip } from "../../components/StableReactstrap";
 import { createSelector } from "reselect";
 // hooks
 import { useRedux } from "../../hooks/index";

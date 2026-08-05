@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   Badge,
   Button,
   Modal,
@@ -10,6 +9,7 @@ import {
   ModalHeader,
   Spinner,
 } from "reactstrap";
+import { Alert } from "./StableReactstrap";
 import { getCurrentUserId } from "../api/backendAdapters";
 import { getContacts, getUserProfile, inviteContact } from "../api/contacts";
 

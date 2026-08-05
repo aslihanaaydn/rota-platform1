@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   Button,
   Input,
   Modal,
@@ -9,6 +8,7 @@ import {
   ModalHeader,
   Spinner,
 } from "reactstrap";
+import { Alert } from "../../../../components/StableReactstrap";
 import { getContacts } from "../../../../api/contacts";
 
 interface ShareContactModalProps {

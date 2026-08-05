@@ -1,5 +1,6 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { TabContent, TabPane } from "reactstrap";
+import Loader from "../../components/Loader";
 
 // hooks
 import { useRedux } from "../../hooks/index";
@@ -7,14 +8,13 @@ import { createSelector } from "reselect";
 // constants
 import { TABS } from "../../constants/index";
 
-// component
-import Profile from "./Profile/index";
-import Chats from "./Chats/index";
-import Contacts from "./Contacts/index";
-import Calls from "./Calls/index";
-import Bookmark from "./Bookmark/index";
-import Settings from "./Settings/index";
-import Support from "./Support/index";
+const Profile = lazy(() => import("./Profile/index"));
+const Chats = lazy(() => import("./Chats/index"));
+const Contacts = lazy(() => import("./Contacts/index"));
+const Calls = lazy(() => import("./Calls/index"));
+const Bookmark = lazy(() => import("./Bookmark/index"));
+const Settings = lazy(() => import("./Settings/index"));
+const Support = lazy(() => import("./Support/index"));
 
 interface LeftbarProps {}
 const Leftbar = (props: LeftbarProps) => {
@@ -33,42 +33,36 @@ const Leftbar = (props: LeftbarProps) => {
   // Inside your component
   const { activeTab } = useAppSelector(errorData);
 
+  const renderActiveTab = () => {
+    switch (activeTab) {
+      case TABS.USERS:
+        return <Profile />;
+      case TABS.CONTACTS:
+        return <Contacts />;
+      case TABS.CALLS:
+        return <Calls />;
+      case TABS.BOOKMARK:
+        return <Bookmark />;
+      case TABS.SUPPORT:
+        return <Support />;
+      case TABS.SETTINGS:
+        return <Settings />;
+      case TABS.CHAT:
+      default:
+        return <Chats />;
+    }
+  };
+
   return (
-    <>
-      {/* start chat-leftsidebar */}
-      <div className="chat-leftsidebar">
+    <div className="chat-leftsidebar">
+      <Suspense fallback={<Loader />}>
         <TabContent activeTab={activeTab}>
-          {/* Start Profile tab-pane */}
-          <TabPane tabId={TABS.USERS} role="tabpanel">
-            <Profile />
-          </TabPane>
-
-          <TabPane tabId={TABS.CHAT} role="tabpanel">
-            <Chats />
-          </TabPane>
-
-          <TabPane tabId={TABS.CONTACTS} role="tabpanel">
-            <Contacts />
-          </TabPane>
-
-          <TabPane tabId={TABS.CALLS} role="tabpanel">
-            <Calls />
-          </TabPane>
-
-          <TabPane tabId={TABS.BOOKMARK} role="tabpanel">
-            <Bookmark />
-          </TabPane>
-
-          <TabPane tabId={TABS.SUPPORT} role="tabpanel">
-            <Support />
-          </TabPane>
-
-          <TabPane tabId={TABS.SETTINGS} role="tabpanel">
-            <Settings />
+          <TabPane tabId={activeTab} role="tabpanel">
+            {renderActiveTab()}
           </TabPane>
         </TabContent>
-      </div>
-    </>
+      </Suspense>
+    </div>
   );
 };
 

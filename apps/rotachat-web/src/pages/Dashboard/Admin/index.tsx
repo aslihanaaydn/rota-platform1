@@ -8,7 +8,6 @@ import React, {
 import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   Badge,
   Button,
   Form,
@@ -22,6 +21,7 @@ import {
   Spinner,
   Table,
 } from "reactstrap";
+import { Alert } from "../../../components/StableReactstrap";
 import {
   AdminAuditList,
   AdminMessageAccessAudit,

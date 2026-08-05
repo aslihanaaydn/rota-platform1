@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Form, Input } from "reactstrap";
+import { Form, Input } from "reactstrap";
+import { Alert } from "../../../../components/StableReactstrap";
 
 // components
 import StartButtons from "./StartButtons";

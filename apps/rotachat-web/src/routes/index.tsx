@@ -1,12 +1,16 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
-import DefaultLayout from "../layouts/Default/index";
-
-// layouts
-import NonAuthLayout from "../layouts/NonAuth/index";
-import { AuthProtected } from "./AuthProtected";
+import Loader from "../components/Loader";
 
 import { publicRoutes, privateRoutes } from "./allRoutes";
+
+const DefaultLayout = lazy(() => import("../layouts/Default/index"));
+const NonAuthLayout = lazy(() => import("../layouts/NonAuth/index"));
+const AuthProtected = lazy(() =>
+  import("./AuthProtected").then(module => ({
+    default: module.AuthProtected,
+  })),
+);
 
 const Index = (props: any) => {
   return (
@@ -17,11 +21,15 @@ const Index = (props: any) => {
             <Route
               path={route.path}
               element={
-                route.plain ? (
-                  route.component
-                ) : (
-                  <NonAuthLayout>{route.component}</NonAuthLayout>
-                )
+                <Suspense fallback={<Loader />}>
+                  {route.plain ? (
+                    <route.Component />
+                  ) : (
+                    <NonAuthLayout>
+                      <route.Component />
+                    </NonAuthLayout>
+                  )}
+                </Suspense>
               }
               key={idx}
             />
@@ -33,9 +41,13 @@ const Index = (props: any) => {
             <Route
               path={route.path}
               element={
-                <AuthProtected>
-                  <DefaultLayout>{route.component}</DefaultLayout>
-                </AuthProtected>
+                <Suspense fallback={<Loader />}>
+                  <AuthProtected>
+                    <DefaultLayout>
+                      <route.Component />
+                    </DefaultLayout>
+                  </AuthProtected>
+                </Suspense>
               }
               key={idx}
               // exact={true}

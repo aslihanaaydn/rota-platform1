@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Row, Col, Form } from "reactstrap";
+import { Row, Col, Form } from "reactstrap";
+import { Alert } from "../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../hooks/index";

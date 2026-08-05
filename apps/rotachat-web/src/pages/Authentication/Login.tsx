@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Row, Col, Form, Label, Button } from "reactstrap";
+import { Row, Col, Form, Label, Button } from "reactstrap";
+import { Alert } from "../../components/StableReactstrap";
 
 // router
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";

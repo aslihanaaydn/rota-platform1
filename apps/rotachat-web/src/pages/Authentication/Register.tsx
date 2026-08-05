@@ -1,5 +1,9 @@
 import React from "react";
-import { Alert, Row, Col, Form, Button, UncontrolledTooltip } from "reactstrap";
+import { Row, Col, Form, Button } from "reactstrap";
+import {
+  Alert,
+  UncontrolledTooltip,
+} from "../../components/StableReactstrap";
 
 // hooks
 import { useRedux } from "../../hooks/index";
