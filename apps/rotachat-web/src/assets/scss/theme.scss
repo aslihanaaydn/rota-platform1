@@ -1,4 +1,4 @@
-@import "./icons.scss";
+@use "./icons";
 
 @import "./bootstrap.scss";
 @import "./app.scss";
@@ -11,7 +11,7 @@
 // @import "./rtl/text-rtl";
 // @import "./rtl/structure-rtl";
 // @import "./rtl/pages-rtl";
- 
+
 @import "./custom.scss";
 
 // Emoji picker

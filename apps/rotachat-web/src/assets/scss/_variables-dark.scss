@@ -1,3 +1,4 @@
+@use "sass:color";
 // Dark color mode variables
 //
 // Custom variables for the `[data-bs-theme="dark"]` theme. Use this as a starting point for your own custom color modes by creating a new theme-specific file like `_variables-dark.scss` and adding the variables you need.
@@ -26,7 +27,7 @@ $info-bg-subtle-dark:               shade-color($info, 60%);
 $warning-bg-subtle-dark:            rgb(255, 246, 224);
 $danger-bg-subtle-dark:             shade-color($danger, 60%);
 $light-bg-subtle-dark:              $gray-800;
-$dark-bg-subtle-dark:               mix($gray-600, $black);
+$dark-bg-subtle-dark:               color.mix($gray-600, $black);
 // scss-docs-end theme-bg-subtle-dark-variables
 
 // scss-docs-start theme-border-subtle-dark-variables

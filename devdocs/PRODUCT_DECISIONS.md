@@ -343,6 +343,11 @@ Ayrı bir bildirim merkezi ilk sürüm için zorunlu değildir. Yeniden onay ve
 
 ## 14. Açık Konular
 
+RotaChat'te arama sekmesi kaldırılmıştır; sohbet içindeki sesli arama, destek,
+mesaj ve yönetim özellikleri korunacaktır. Çalışan bir özellik yalnız düşük
+kullanım tahmini nedeniyle kaldırılmayacak; kaldırma ancak güvenlik, bakım veya
+ürün çakışması gibi somut bir gerekçeyle ayrıca kararlaştırılacaktır.
+
 Aşağıdaki konular henüz kesinleşmemiştir:
 
 - Çoklu aktif personelin hangi sürümde açılacağı ve çoklu kabul yarışının kuralı
@@ -353,5 +358,3 @@ Aşağıdaki konular henüz kesinleşmemiştir:
 - Iframe içinden mesaj göndermenin hangi sürümde açılacağı
 - Bildirim altyapısının push, e-posta veya yalnızca uygulama içi olup olmayacağı
 - Mevcut Java webhook servisinin Rota Platform'da korunup korunmayacağı
-- Mevcut ellO destek ticket'ı ve sesli arama özelliklerinin RotaChat'e taşınıp
-  taşınmayacağı
