@@ -120,11 +120,12 @@ veritabanına seed uygulanmadan önce veri koruma durumu ayrıca doğrulanır.
 Mevcut `personnel` rolünün `user` rolüne dönüşümü sırasında iş kabul etme, kendi
 işlerini ve erişebildiği RotaChat gruplarını görme davranışları korunacaktır.
 İl sorumlusu, bölge sorumlusu ve süperadmin yetkileri bu bölümün üstündeki mevcut
-coğrafi kapsam kurallarını korur. `field_manager` şu anda kendi ilindeki iş ve
-araçlar için salt-okunur operasyon görünürlüğüne sahiptir; personel dizinine
-erişemez ve `province_manager` isteyen yönetim komutlarını çalıştıramaz. Rolün
-saha düzeyi, iş yönetimi, kullanıcı yönetimi ve iş emri açma sınırları kesin ürün
-kararı bekler; bu rol için kendiliğinden il sorumlusu yetkisi verilmez.
+coğrafi kapsam kurallarını korur. `field_manager` tek atanmış saha kapsamında
+iş, araç ve personeli salt-okunur görür. İş emri, personel uygunluğu ve araç
+yönetim komutlarını, claim veya yeniden onay işlemlerini çalıştıramaz; saha
+ataması zorunludur ve kendi bölge/iliyle eşleşir. İlgili saha işinin RotaChat
+grubuna manager olarak katılır. Çoklu saha ataması ileride ayrı model kararıyla
+genişletilebilir.
 
 ## 4. Coğrafi Yapı ve Saha Kodu
 

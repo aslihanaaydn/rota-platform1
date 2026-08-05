@@ -263,6 +263,7 @@ model RotaSite {
   region     RotaRegion             @relation(fields: [regionId], references: [id], onDelete: Restrict)
   province   RotaProvince           @relation(fields: [provinceId], references: [id], onDelete: Restrict)
   personnel  RotaPersonnelProfile[]
+  vehicles   RotaVehicle[]
   workOrders RotaWorkOrder[]
 
   @@index([regionId, provinceId])
@@ -299,6 +300,7 @@ model RotaVehicle {
   model       String
   regionId    String                  @db.Uuid
   provinceId  String?                 @db.Uuid
+  siteId      String?                 @db.Uuid
   status      RotaVehicleStatus       @default(available)
   latitude    Decimal?                @db.Decimal(10, 7)
   longitude   Decimal?                @db.Decimal(10, 7)
@@ -306,9 +308,11 @@ model RotaVehicle {
   updatedAt   DateTime                @updatedAt
   region      RotaRegion              @relation(fields: [regionId], references: [id], onDelete: Restrict)
   province    RotaProvince?           @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  site        RotaSite?               @relation(fields: [siteId], references: [id], onDelete: Restrict)
   assignments RotaVehicleAssignment[]
 
   @@index([regionId, provinceId, status])
+  @@index([siteId, status])
   @@map("rota_vehicles")
 }
 

@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/field-manager-site-scope`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -366,11 +366,19 @@ erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manage
 üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Sıradaki çalışma sırası:
 
-1. `field_manager` rolünün kesin saha ve yönetim yetkileri için ekip kararını
-   al; mevcut davranış il içindeki iş/araçları okuma, personel dizini ve yönetim
-   komutlarında yetkisizliktir.
+1. `codex/field-manager-site-scope` değişikliklerini gözden geçirip commit/push
+   et; CI sonrasında PR ile `main`e birleştir.
 2. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
+
+Saha sorumlusu MVP'si bu dalda tamamlandı: tek `siteId` JWT'ye taşınır; iş,
+araç ve personel görünürlüğü sahayla sınırlıdır; claim, yeniden onay ve diğer
+yazma yolları kapalıdır. Saha ataması bölge/il kapsamıyla doğrulanır ve ilgili iş
+sohbetinde manager üyeliği verilir. Nullable araç-saha ilişkisi 19. migration
+olarak eklendi. Ayrı geçici PostgreSQL ve API containerlarında migration, seed,
+kapsam, `403` ve gerçek bot grup rolü doğrulandı; geçici ortam kaldırıldı. Son
+otomatik doğrulama 7 suite/42 unit test, 1 suite/32 HTTP E2E test ve production
+build olarak geçti.
 
 ### Geçmiş Bağlam
 

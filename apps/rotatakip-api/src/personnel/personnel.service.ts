@@ -126,6 +126,7 @@ export class PersonnelService implements OnModuleInit {
       role: input.role,
       region: input.region.trim(),
       province: input.province?.trim() || undefined,
+      siteId: input.siteId?.trim() || undefined,
     });
     if (this.prisma?.enabled && user.personnelId) {
       return this.findOne(user.personnelId);
@@ -139,6 +140,7 @@ export class PersonnelService implements OnModuleInit {
       role: input.role,
       region: input.region.trim(),
       province: input.province?.trim() || undefined,
+      siteId: input.siteId?.trim() || undefined,
       availabilityStatus: 'available',
       createdAt: now,
       updatedAt: now,
@@ -157,13 +159,15 @@ export class PersonnelService implements OnModuleInit {
         input.email !== undefined ||
         input.role !== undefined ||
         input.region !== undefined ||
-        input.province !== undefined
+        input.province !== undefined ||
+        input.siteId !== undefined
       ) {
         await this.authService.updatePersonnelUser(person.userId, {
           email: input.email,
           role: input.role,
           region: input.region,
           province: input.province,
+          siteId: input.siteId,
         });
       }
       await this.prisma.rotaPersonnelProfile.update({
@@ -190,13 +194,15 @@ export class PersonnelService implements OnModuleInit {
       input.email !== undefined ||
       input.role !== undefined ||
       input.region !== undefined ||
-      input.province !== undefined
+      input.province !== undefined ||
+      input.siteId !== undefined
     ) {
       const user = await this.authService.updatePersonnelUser(person.userId, {
         email: input.email,
         role: input.role,
         region: input.region,
         province: input.province,
+        siteId: input.siteId,
       });
       person.email = user.email;
     }
@@ -205,6 +211,8 @@ export class PersonnelService implements OnModuleInit {
       person.region = this.requiredText(input.region, 'region');
     if (input.province !== undefined)
       person.province = input.province.trim() || undefined;
+    if (input.siteId !== undefined)
+      person.siteId = input.siteId.trim() || undefined;
     person.updatedAt = new Date().toISOString();
     return person;
   }
@@ -214,6 +222,11 @@ export class PersonnelService implements OnModuleInit {
     input: UpdatePersonnelAvailabilityInput,
     actor: AuthenticatedUser,
   ): Promise<Personnel> {
+    if (actor.role === 'field_manager') {
+      throw new ForbiddenException(
+        'Field managers have read-only personnel access.',
+      );
+    }
     if (!PERSONNEL_AVAILABILITY_STATUSES.includes(input.availabilityStatus)) {
       throw new BadRequestException('Invalid personnel availability status.');
     }
@@ -251,6 +264,7 @@ export class PersonnelService implements OnModuleInit {
       actor,
       person.region,
       person.province ?? '',
+      person.siteId,
     );
   }
 
@@ -279,6 +293,7 @@ export class PersonnelService implements OnModuleInit {
     user: { email: string; role: string };
     region: { name: string };
     province: { name: string } | null;
+    siteId: string | null;
   }): Personnel {
     const role: PersonnelRole =
       record.user.role === 'user'
@@ -295,6 +310,7 @@ export class PersonnelService implements OnModuleInit {
       role,
       region: record.region.name,
       province: record.province?.name,
+      siteId: record.siteId ?? undefined,
       availabilityStatus:
         record.availabilityStatus as PersonnelAvailabilityStatus,
       createdAt: record.createdAt.toISOString(),

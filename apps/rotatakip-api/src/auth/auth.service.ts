@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   OnModuleInit,
@@ -124,6 +125,11 @@ export class AuthService implements OnModuleInit {
 
     if (this.prisma?.enabled) {
       const scope = await this.ensureScope(input.region, input.province);
+      const siteId = await this.ensureSiteScope(
+        input.siteId,
+        scope,
+        input.role,
+      );
       const user = await this.prisma.user.create({
         data: {
           email,
@@ -136,6 +142,7 @@ export class AuthService implements OnModuleInit {
               phone: input.phone?.trim() || null,
               regionId: scope.regionId,
               provinceId: scope.provinceId,
+              siteId,
             },
           },
         },
@@ -155,6 +162,7 @@ export class AuthService implements OnModuleInit {
       personnelId: input.personnelId,
       region: input.region,
       province: input.province,
+      siteId: input.siteId,
       passwordHash: await bcrypt.hash(input.password, 12),
     };
     this.users.set(email, user);
@@ -168,6 +176,7 @@ export class AuthService implements OnModuleInit {
       role?: PersonnelRole;
       region?: string;
       province?: string;
+      siteId?: string;
     },
   ): Promise<AuthenticatedUser> {
     if (this.prisma?.enabled) {
@@ -189,6 +198,12 @@ export class AuthService implements OnModuleInit {
           ? existing.rotaPersonnelProfile.province?.name
           : input.province || undefined;
       const scope = await this.ensureScope(region, province);
+      const role = input.role ?? this.fromDatabaseRole(existing.role);
+      const requestedSiteId =
+        input.siteId === undefined
+          ? existing.rotaPersonnelProfile.siteId
+          : input.siteId;
+      const siteId = await this.ensureSiteScope(requestedSiteId, scope, role);
       const user = await this.prisma.user.update({
         where: { id: userId },
         data: {
@@ -198,6 +213,7 @@ export class AuthService implements OnModuleInit {
             update: {
               regionId: scope.regionId,
               provinceId: scope.provinceId,
+              siteId,
             },
           },
         },
@@ -229,6 +245,7 @@ export class AuthService implements OnModuleInit {
     if (input.role !== undefined) user.role = input.role;
     if (input.region !== undefined) user.region = input.region;
     if (input.province !== undefined) user.province = input.province;
+    if (input.siteId !== undefined) user.siteId = input.siteId || undefined;
     return this.toAuthenticatedUser(user);
   }
 
@@ -280,6 +297,7 @@ export class AuthService implements OnModuleInit {
       personnelId: user.personnelId,
       region: user.region,
       province: user.province,
+      siteId: user.siteId,
     };
   }
 
@@ -383,6 +401,38 @@ export class AuthService implements OnModuleInit {
     return { regionId: region.id, provinceId: province.id };
   }
 
+  private async ensureSiteScope(
+    siteId: string | null | undefined,
+    scope: { regionId: string; provinceId?: string },
+    role: PersonnelRole,
+  ): Promise<string | null> {
+    if (!this.prisma) throw new Error('Database is unavailable.');
+    const normalizedSiteId = siteId?.trim() || null;
+    if (!normalizedSiteId) {
+      if (role === 'field_manager') {
+        throw new BadRequestException(
+          'Field managers must be assigned to a site.',
+        );
+      }
+      return null;
+    }
+
+    const site = await this.prisma.rotaSite.findUnique({
+      where: { id: normalizedSiteId },
+      select: { regionId: true, provinceId: true },
+    });
+    if (
+      !site ||
+      site.regionId !== scope.regionId ||
+      (scope.provinceId !== undefined && site.provinceId !== scope.provinceId)
+    ) {
+      throw new BadRequestException(
+        'Selected site must belong to the personnel region and province.',
+      );
+    }
+    return normalizedSiteId;
+  }
+
   private scopeCode(value: string): string {
     return value
       .normalize('NFD')
@@ -412,6 +462,12 @@ export class AuthService implements OnModuleInit {
     return role === 'personnel' ? ('user' as const) : role;
   }
 
+  private fromDatabaseRole(role: string): PersonnelRole {
+    if (role === 'user') return 'personnel';
+    if (role === 'admin') return 'superadmin';
+    return role as PersonnelRole;
+  }
+
   private toDatabaseAuthenticatedUser(user: {
     id: string;
     email: string;
@@ -420,14 +476,10 @@ export class AuthService implements OnModuleInit {
       id: string;
       region: { name: string };
       province: null | { name: string };
+      siteId: string | null;
     };
   }): AuthenticatedUser {
-    const role: PersonnelRole =
-      user.role === 'user'
-        ? 'personnel'
-        : user.role === 'admin'
-          ? 'superadmin'
-          : (user.role as PersonnelRole);
+    const role = this.fromDatabaseRole(user.role);
     return {
       id: user.id,
       email: user.email,
@@ -435,6 +487,7 @@ export class AuthService implements OnModuleInit {
       personnelId: user.rotaPersonnelProfile?.id,
       region: user.rotaPersonnelProfile?.region.name,
       province: user.rotaPersonnelProfile?.province?.name,
+      siteId: user.rotaPersonnelProfile?.siteId ?? undefined,
     };
   }
 }

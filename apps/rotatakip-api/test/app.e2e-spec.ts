@@ -49,6 +49,10 @@ describe('AppController (e2e)', () => {
           role,
           region: 'Marmara',
           province: 'Istanbul',
+          siteId:
+            role === 'field_manager' || role === 'personnel'
+              ? 'site-1'
+              : undefined,
         })
         .expect(201);
       const login = await request(app.getHttpServer())
@@ -104,8 +108,19 @@ describe('AppController (e2e)', () => {
   });
 
   it.each([
+    ['/api/work-orders/not-used/claim', {}],
+    ['/api/work-orders/not-used/reapproval/respond', { approved: true }],
+  ] as const)('keeps field managers read-only on %s', (path, body) => {
+    return request(app.getHttpServer())
+      .post(path)
+      .set('Authorization', `Bearer ${tokens.get('field_manager')}`)
+      .send(body)
+      .expect(403);
+  });
+
+  it.each([
     ['personnel', 403],
-    ['field_manager', 403],
+    ['field_manager', 200],
     ['province_manager', 200],
     ['region_manager', 200],
     ['superadmin', 200],

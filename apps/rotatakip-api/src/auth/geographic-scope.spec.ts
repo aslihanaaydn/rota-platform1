@@ -5,12 +5,14 @@ const user = (
   role: AuthenticatedUser['role'],
   region = 'Marmara',
   province = 'Istanbul',
+  siteId = 'site-1',
 ): AuthenticatedUser => ({
   id: role,
   email: `${role}@example.com`,
   role,
   region,
   province,
+  siteId,
 });
 
 describe('canAccessGeographicScope', () => {
@@ -32,7 +34,7 @@ describe('canAccessGeographicScope', () => {
     },
   );
 
-  it.each(['field_manager', 'province_manager'] as const)(
+  it.each(['province_manager'] as const)(
     'limits %s to their province',
     (role) => {
       expect(canAccessGeographicScope(user(role), 'Marmara', 'Istanbul')).toBe(
@@ -46,4 +48,23 @@ describe('canAccessGeographicScope', () => {
       );
     },
   );
+
+  it('limits field managers to their assigned site', () => {
+    expect(
+      canAccessGeographicScope(
+        user('field_manager'),
+        'Marmara',
+        'Istanbul',
+        'site-1',
+      ),
+    ).toBe(true);
+    expect(
+      canAccessGeographicScope(
+        user('field_manager'),
+        'Marmara',
+        'Istanbul',
+        'site-2',
+      ),
+    ).toBe(false);
+  });
 });

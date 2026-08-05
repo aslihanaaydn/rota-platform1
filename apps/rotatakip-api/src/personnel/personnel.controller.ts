@@ -27,7 +27,7 @@ export class PersonnelController {
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('province_manager')
+  @Roles('field_manager')
   findAll(
     @Query('region') region?: string,
     @Query('province') province?: string,
@@ -43,7 +43,7 @@ export class PersonnelController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('province_manager')
+  @Roles('field_manager')
   findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.personnelService.findOne(id, user);
   }

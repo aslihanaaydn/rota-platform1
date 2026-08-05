@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/field-manager-site-scope`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -128,7 +128,8 @@ RotaPlatform/
 
 `packages/database` tek Prisma schema ve migration sahibidir. Mevcut RotaChat
 şeması ile migration zinciri bu pakette tutulur. RotaTakip persistence ve
-RotaChat outbox eklemeleriyle zincir 18 migration'a ulaşmıştır.
+RotaChat outbox ve araç saha kapsamı eklemeleriyle zincir 19 migration'a
+ulaşmıştır.
 
 ## 5. Çalıştırma
 
@@ -232,15 +233,19 @@ RotaChat geçişinden sonra:
   Personel ve araç liste/detay uçları artık çağıran kullanıcının bölge/il
   kapsamını uygular; personel başka kullanıcının aracını bırakamaz ve iş claim
   sırasında kapsam dışı araç seçilemez.
-- `field_manager` mevcut geçici davranış olarak kendi ilindeki iş ve araçları
-  okuyabilir; personel dizinine erişemez ve il sorumlusu isteyen yönetim
-  komutlarını çalıştıramaz.
+- `field_manager` JWT içindeki tek `siteId` kapsamında iş, araç ve personeli
+  okuyabilir. İş durumu, personel uygunluğu ve araç bırakma dahil yazma yolları
+  `403` döndürür; claim, yeniden onay ve iş düzenleme servis katmanında da
+  engellenir. Saha ataması zorunludur ve personelin bölge/il kapsamıyla
+  doğrulanır. İlgili saha işinin RotaChat grubuna manager eklenir.
+- Araçlara nullable `siteId` ilişkisi ileri yönlü 19. migration ile eklendi.
+  Eski saha atanmamış araçlar üst roller için çalışmaya devam eder.
 - Bölge sorumlusu iş açtığında ilgili il sorumlusu da RotaChat grubuna manager
   eklenir. İl sorumlusunun açtığı işte bölge sorumlusu otomatik eklenmez;
   superadmin global manager senkronizasyonu korunur.
 - Bu üyelikler ana veriden bağımsız geçici PostgreSQL ve iki API containerında
   gerçek bot/outbox akışıyla doğrulandı; geçici ortam test sonunda kaldırıldı.
-- RotaTakip API birim testleri 7 suite/38 test, HTTP E2E testleri 1 suite/30 test
+- RotaTakip API birim testleri 7 suite/42 test, HTTP E2E testleri 1 suite/32 test
   ve RotaTakip production build'i geçti. Desktop veritabanında beş demo rolün
   tamamı bulunmadığı için veri değiştiren seed uygulanmadı.
 
@@ -355,8 +360,8 @@ modül geçişi olarak izleniyor.
 
 ## 7. Henüz Yapılmayanlar
 
-- `field_manager` rolünün kesin saha ve yönetim yetkilerinin ürün kararı olarak
-  netleştirilmesi ve arayüz yetki testlerinin eklenmesi
+- `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
+- Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
@@ -364,8 +369,8 @@ modül geçişi olarak izleniyor.
 ## 8. Önerilen Sıradaki İş
 
 Merkezi persistence, rol seed'i, `5173`/`5174` Docker düzeni ve transactional
-RotaChat outbox tamamlandı. Desktopta yeni external volume ile 18 migration
-uygulandı ve full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
+RotaChat outbox tamamlandı. Güncel migration zinciri araç saha kapsamıyla 19'a
+ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 
 Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il
@@ -389,7 +394,7 @@ canlı Compose ortamında doğrulandı. Beş rolün API hiyerarşisi ve coğrafi
 otomatik testlerle, grup yöneticiliği ise izole gerçek bot/outbox akışıyla
 doğrulandı; ayrıntılar
 [`AUTHORIZATION_MATRIX.md`](./AUTHORIZATION_MATRIX.md) dosyasındadır. Sıradaki
-ürün işi `field_manager` saha/yönetim kararını netleştirmektir.
+ürün işi MSSQL `Sites` iskeletinin kaynak sistem olup olmayacağını netleştirmektir.
 MSSQL `Sites` iskeletinin kaynak sistem olup olmayacağı netleşene kadar merkezi
 PostgreSQL ana kayıt sistemi olarak kalır.
 

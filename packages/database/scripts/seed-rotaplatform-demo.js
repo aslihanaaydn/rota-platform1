@@ -121,10 +121,11 @@ async function main() {
       model: "Ford Transit",
       regionId: region.id,
       provinceId: province.id,
+      siteId: site.id,
       latitude: 41.012,
       longitude: 28.981,
     },
-    update: {},
+    update: { siteId: site.id },
   });
   await prisma.rotaVehicle.upsert({
     where: { plate: "34 RTA 002" },
@@ -133,10 +134,11 @@ async function main() {
       model: "Renault Master",
       regionId: region.id,
       provinceId: province.id,
+      siteId: site.id,
       latitude: 41.015,
       longitude: 28.975,
     },
-    update: {},
+    update: { siteId: site.id },
   });
 
   const creator = seededUsers.superadmin;

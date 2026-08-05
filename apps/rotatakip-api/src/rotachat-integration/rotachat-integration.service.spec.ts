@@ -134,12 +134,18 @@ describe('RotaChatIntegrationService group managers', () => {
 
   const createService = (creatorRole: string) => {
     const createWorkOrderGroup = jest.fn().mockResolvedValue({ id: 'group-1' });
-    const findProvinceManagers = jest
+    const findManagers = jest
       .fn()
-      .mockResolvedValue([
-        { userId: 'province-manager-1' },
-        { userId: 'province-manager-2' },
-      ]);
+      .mockImplementation(({ where }) =>
+        Promise.resolve(
+          where.user.role === 'province_manager'
+            ? [
+                { userId: 'province-manager-1' },
+                { userId: 'province-manager-2' },
+              ]
+            : [{ userId: 'field-manager-1' }],
+        ),
+      );
     const prisma = {
       enabled: true,
       rotaIntegrationEvent: {
@@ -154,28 +160,29 @@ describe('RotaChatIntegrationService group managers', () => {
           title: 'Demo work',
           operator: 'Turkcell Mobil',
           provinceId: 'province-1',
+          siteId: 'site-1',
           createdById: 'creator-1',
           createdBy: { role: creatorRole },
           site: { name: 'Demo site' },
         }),
         update: jest.fn().mockResolvedValue({}),
       },
-      rotaPersonnelProfile: { findMany: findProvinceManagers },
+      rotaPersonnelProfile: { findMany: findManagers },
     } as unknown as PrismaService;
     const service = new RotaChatIntegrationService(prisma);
     Object.defineProperty(service, 'client', {
       value: { createWorkOrderGroup },
     });
-    return { service, createWorkOrderGroup, findProvinceManagers };
+    return { service, createWorkOrderGroup, findManagers };
   };
 
   it('adds matching province managers when a region manager creates the work', async () => {
-    const { service, createWorkOrderGroup, findProvinceManagers } =
+    const { service, createWorkOrderGroup, findManagers } =
       createService('region_manager');
 
     await service.processPendingEvents();
 
-    expect(findProvinceManagers).toHaveBeenCalledWith({
+    expect(findManagers).toHaveBeenCalledWith({
       where: {
         provinceId: 'province-1',
         user: { role: 'province_manager' },
@@ -188,23 +195,35 @@ describe('RotaChatIntegrationService group managers', () => {
           'creator-1',
           'province-manager-1',
           'province-manager-2',
+          'field-manager-1',
         ],
-        managerIds: ['creator-1', 'province-manager-1', 'province-manager-2'],
+        managerIds: [
+          'creator-1',
+          'province-manager-1',
+          'province-manager-2',
+          'field-manager-1',
+        ],
       }),
     );
   });
 
   it('does not add region managers when a province manager creates the work', async () => {
-    const { service, createWorkOrderGroup, findProvinceManagers } =
+    const { service, createWorkOrderGroup, findManagers } =
       createService('province_manager');
 
     await service.processPendingEvents();
 
-    expect(findProvinceManagers).not.toHaveBeenCalled();
+    expect(findManagers).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          user: { role: 'province_manager' },
+        }),
+      }),
+    );
     expect(createWorkOrderGroup).toHaveBeenCalledWith(
       expect.objectContaining({
-        participantIds: ['creator-1'],
-        managerIds: ['creator-1'],
+        participantIds: ['creator-1', 'field-manager-1'],
+        managerIds: ['creator-1', 'field-manager-1'],
       }),
     );
   });
