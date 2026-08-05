@@ -359,7 +359,10 @@ const AudioCallOverlay = ({
                     aria-label={t("calls.declineAria")}
                     title={t("calls.decline")}
                   >
-                    <i className="mdi mdi-phone-hangup" aria-hidden="true"></i>
+                    <i
+                      className="bx bx-phone bx-phone-hangup"
+                      aria-hidden="true"
+                    ></i>
                   </Button>
                   <span>{t("calls.decline")}</span>
                 </div>
@@ -424,7 +427,10 @@ const AudioCallOverlay = ({
                     aria-label={t("calls.endCallAria")}
                     title={t("calls.endCall")}
                   >
-                    <i className="mdi mdi-phone-hangup" aria-hidden="true"></i>
+                    <i
+                      className="bx bx-phone bx-phone-hangup"
+                      aria-hidden="true"
+                    ></i>
                   </Button>
                   <span>{t("calls.end")}</span>
                 </div>

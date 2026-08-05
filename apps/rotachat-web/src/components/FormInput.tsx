@@ -61,7 +61,10 @@ const PasswordInput: React.FunctionComponent<PasswordInputProps> = ({
             )}
             aria-pressed={showPassword}
           >
-            <i className="ri-eye-fill align-middle"></i>
+            <i
+              className={`bx ${showPassword ? "bx-hide" : "bx-show"} align-middle`}
+              aria-hidden="true"
+            ></i>
           </button>
         )}
       </div>

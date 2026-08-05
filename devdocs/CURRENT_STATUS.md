@@ -249,6 +249,16 @@ advisory'sinde yer alır. Bu nedenle `react-router-dom` 7.18.2'ye exact pinlidir
 `npm audit fix --force` uygulanmamalı ve yamalı sürüm yayımlandığında pin
 güncellenmelidir.
 
+RotaChat tema çıktısında kullanılmayan Material Design Icons ve Remix Icon font
+aileleri kaldırıldı; mevcut kullanımlar Boxicons karşılıklarına taşındı. Bootstrap
+`5.3.2`den `5.3.8`e exact pin ile güncellendi. Global CSS `662.88 KB`den
+`379.98 KB`ye, üretilen font dosyaları toplamı `2534.10 KB`den `572.49 KB`ye
+indi. Eski EOT/TTF/SVG font formatları kaldırılırken modern tarayıcılar için
+WOFF2/WOFF korundu. Typecheck, 52 birim testi, production build ve 39 Playwright
+E2E senaryosu bu çıktıyla geçti. Bootstrap ve yerel tema zincirindeki eski Sass
+`@import`/fonksiyon uyarıları devam ediyor; yalnızca susturulmadı ve ayrı bir
+modül geçişi olarak izleniyor.
+
 ## 7. Henüz Yapılmayanlar
 
 - Bölgesel rol, bölge, il, saha ve iş kodu tabloları
@@ -261,7 +271,6 @@ güncellenmelidir.
   gösterilmesi
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
-- Global tema CSS çıktısının (`662.88 KB`) kontrollü biçimde küçültülmesi
 
 ## 8. Önerilen Sıradaki İş
 

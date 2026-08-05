@@ -294,9 +294,14 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   `react-router-dom` 7.18.2 exact pinlidir; yamalı sürüm yayımlandığında
   güncellenmelidir. 7.11.0'a dönülmemelidir çünkü ayrı open-redirect/XSS
   advisory'sinden etkilenir.
-- Eski Bootstrap Sass `@import`/fonksiyon uyarıları ve `662.88 KB` global tema
-  CSS çıktısı var; build veya testleri bozmuyor. Reactstrap tooltip/alert ve
-  büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
+- Kullanılmayan Material Design Icons ve Remix Icon aileleri kaldırılıp mevcut
+  kullanımlar Boxicons'a taşındı. Bootstrap `5.3.8`e exact pinlendi; global CSS
+  `662.88 KB`den `379.98 KB`ye, font çıktısı `2534.10 KB`den `572.49 KB`ye indi.
+  Typecheck, 52 unit, production build ve 39 Playwright E2E geçti.
+- Bootstrap ve yerel tema zincirindeki eski Sass `@import`/fonksiyon uyarıları
+  devam ediyor. Bunlar build veya testleri bozmuyor ve yapılandırmayla
+  susturulmadı; modern Sass modül geçişi ayrı teknik borçtur. Reactstrap
+  tooltip/alert ve büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
 - Yerel Node `24.14.0`, `jsdom 30.0.1` tarafından istenen `24.15.0` patch
   seviyesinin gerisindedir. Testler geçti; sonraki ortam kurulumunda Node güncel
   LTS patch sürümüne yükseltilmelidir.
@@ -337,9 +342,11 @@ runtime'daki `socket.io-parser` güvenlik kaydı düzeltildi.
 Reactstrap tooltip/alert transition uyarıları kaldırıldı ve bu sırada bulunan
 yönetici sohbeti geçiş yarışı düzeltildi. Route-level code splitting tamamlandı;
 ilk JS paketi `%64.6` küçüldü ve büyük JS chunk uyarısı kalktı. Sıradaki RotaChat
-işi eski Bootstrap Sass `@import` zincirini kontrollü biçimde modern modüllere
-taşımak ve bu sırada global tema CSS çıktısını küçültmektir. Ayrı kısa ömürlü
-branch ve kendi regresyon kontrolleriyle yürütülmelidir.
+işinde kullanılmayan ikon aileleri çıkarıldı, font formatları sadeleştirildi ve
+global tema CSS çıktısı `%42.7` küçültüldü. Kalan çalışma eski Bootstrap Sass
+`@import` zincirini kontrollü biçimde modern modüllere taşımaktır; geniş tema
+etkisi nedeniyle ayrı kısa ömürlü branch ve kendi regresyon kontrolleriyle
+yürütülmelidir.
 
 RotaTakip'in bellek depolarını PostgreSQL'e taşıma, iş emri olaylarını istemciye
 bağlama ve RotaTakip iframe ekranını geliştirme işleri platform planında durur;
