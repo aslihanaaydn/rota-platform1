@@ -1,6 +1,6 @@
 # Emir Laptop Handoff
 
-Son güncelleme: 5 Ağustos 2026
+Son güncelleme: 6 Ağustos 2026
 
 Bu belge desktop'tan laptop'a geçerken Rota Platform çalışmasını kaldığı yerden
 devam ettirmek içindir. Önce bu dosya, ardından
@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/ci-deduplicate-node24`
+- Güncel çalışma dalı: `codex/rotachat-group-sync`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -370,12 +370,11 @@ testleri PR #11 ile tamamlandı; personel ve araç
 erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manager
 üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
-PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13 ile `main`e
-birleştirildi. Sıradaki çalışma sırası:
+PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
+PR #14 ile `main`e birleştirildi. Sıradaki çalışma sırası:
 
-1. `codex/ci-deduplicate-node24` workflow değişikliklerini commit/push et; PR'da
-   feature push koşusunun tekrarlanmadığını ve action uyarılarının kalktığını
-   doğrulayıp `main`e birleştir.
+1. `codex/rotachat-group-sync` dalındaki istenen-durum bot endpoint'ini gözden
+   geçir; commit/push ve PR sonrasında CI kontrollerini doğrula.
 2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
 3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
@@ -383,6 +382,13 @@ birleştirildi. Sıradaki çalışma sırası:
 
 Arama sekmesi kaldırılmış durumda; sesli arama, destek ve çalışan diğer RotaChat
 özellikleri düşük kullanım varsayımıyla silinmeyecek.
+
+RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
+`syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden
+kullanma, tam aktif üye ve manager rolü eşitleme, ad/politika/durum güncelleme,
+global admin/bot koruması ve aynı istek tekrarında sıfır değişiklik doğrulandı.
+Son doğrulama: 70 API unit, 18 HTTP E2E ve 3 istemci testi. Çalışma
+`codex/rotachat-group-sync` dalındadır.
 
 Saha sorumlusu MVP'si bu dalda tamamlandı: tek `siteId` JWT'ye taşınır; iş,
 araç ve personel görünürlüğü sahayla sınırlıdır; claim, yeniden onay ve diğer

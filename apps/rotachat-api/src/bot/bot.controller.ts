@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -21,6 +22,7 @@ import { Throttle } from "@nestjs/throttler";
 import { ApiSuccessResponse } from "../common/swagger/api-success-response.decorator";
 import {
   BotGroupCreationResponseDto,
+  BotGroupSyncResponseDto,
   ConversationParticipantResponseDto,
   ConversationResponseDto,
   MessageResponseDto,
@@ -33,6 +35,7 @@ import { BotService } from "./bot.service";
 import { AddBotGroupParticipantsDto } from "./dto/add-bot-group-participants.dto";
 import { CreateBotGroupDto } from "./dto/create-bot-group.dto";
 import { CreateBotMessageDto } from "./dto/create-bot-message.dto";
+import { SyncBotGroupDto } from "./dto/sync-bot-group.dto";
 import { CreateEmbedTokenDto } from "../embed/dto/create-embed-token.dto";
 import { EmbedService } from "../embed/embed.service";
 
@@ -78,6 +81,24 @@ const updateGroupExamples = {
   },
 };
 
+const syncGroupExamples = {
+  workOrder: {
+    summary: "Create or reconcile a RotaTakip work-order group",
+    value: {
+      externalRef: "rotatakip:work-order:42",
+      name: "TM-EF-42 | Generator fuel delivery",
+      description: "Erzurum field operation",
+      participantIds: ["4", "6"],
+      managerIds: ["2"],
+      memberCanSendMessages: true,
+      membersCanLeave: false,
+      sourceName: "RotaTakip",
+      status: "active",
+      initialBotMessage: "Work order opened and waiting for personnel.",
+    },
+  },
+};
+
 @ApiTags("bot")
 @Controller("bot")
 @UseGuards(BotSecretGuard)
@@ -103,6 +124,19 @@ export class BotController {
   @ApiBody({ type: CreateBotGroupDto, examples: createGroupExamples })
   async createGroup(@Body() dto: CreateBotGroupDto) {
     return this.botService.createGroup(dto);
+  }
+
+  @Put("groups/sync")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Create or reconcile an automation group to its desired state",
+  })
+  @ApiSuccessResponse(BotGroupSyncResponseDto, {
+    description: "The converged group and the changes applied by this request",
+  })
+  @ApiBody({ type: SyncBotGroupDto, examples: syncGroupExamples })
+  syncGroup(@Body() dto: SyncBotGroupDto) {
+    return this.botService.syncGroup(dto);
   }
 
   @Post("create-group")

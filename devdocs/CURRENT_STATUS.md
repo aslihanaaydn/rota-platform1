@@ -1,6 +1,6 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 5 Ağustos 2026
+Son güncelleme: 6 Ağustos 2026
 
 ## 1. Repo Bilgisi
 
@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/ci-deduplicate-node24`
+- Güncel çalışma dalı: `codex/rotachat-group-sync`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -374,6 +374,14 @@ uyumlu sürümü veya kontrollü tema ayrıştırması bekleniyor. Typecheck, 17
 unit test, production build ve 40/40 Playwright senaryosu geçti.
 
 ## 7. Henüz Yapılmayanlar
+
+6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
+kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
+katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler
+korunur; aynı `externalRef` işlemleri uygulama içinde sıraya alınır. Tipli
+istemcide `syncGroup` ve RotaTakip'e özel `syncWorkOrderGroup` bulunur. Typecheck,
+70 API unit testi, 18 HTTP E2E testi ve 3 istemci testi geçti. Değişiklikler
+`codex/rotachat-group-sync` dalında hazırlanmıştır.
 
 - `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
 - Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
