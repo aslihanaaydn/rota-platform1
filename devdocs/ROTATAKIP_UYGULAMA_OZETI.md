@@ -82,8 +82,10 @@ mesajlarını yollar ve tamamlanan/iptal edilen grubu arşivler. RotaChat geçic
 olarak kapalıysa event kaybolmaz ve artan gecikmeyle yeniden denenir.
 
 `GET /api/work-orders/:id/chat/embed` kısa ömürlü read-only sohbet URL'sini
-üretir. Bu URL'nin iş detayı arayüzünde iframe olarak gösterilmesi sonraki UI
-işidir.
+üretir. RotaTakip web bu URL'yi genel bakış, aktif işler ve arşiv ekranlarından
+açılan iş sohbeti penceresinde iframe olarak gösterir. Kullanıcı RotaChat'e
+ayrıca giriş yapmaz; panel yükleme, yetki, grup hazırlanıyor ve yeniden deneme
+durumlarını yönetir.
 
 ## Doğrulama
 
@@ -98,6 +100,8 @@ işidir.
 - `npm run database:validate`: geçti
 - GitHub PR #5: 7/7 CI kontrolü geçti
 - Superadmin girişi ve operasyon dashboard'u gerçek tarayıcıda doğrulandı
+- Read-only iş sohbeti masaüstü ve mobil görünümde gerçek arşivli RotaChat
+  grubuna karşı doğrulandı; mesaj geçmişi, yenileme ve klavyeyle kapatma geçti
 
 Geçici PostgreSQL'de 18 migration sıfırdan deploy edildi, idempotent seed iki
 kez çalıştırıldı ve custom-format yedek ayrı recovery veritabanına başarıyla
