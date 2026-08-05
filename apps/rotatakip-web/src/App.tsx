@@ -844,8 +844,15 @@ function App() {
                   </select>
                 </label>
                 <label className="field">
-                  <span>İl / ilçe</span>
-                  <input name="location" required placeholder="Efeler / Girne Mah." />
+                  <span>Saha</span>
+                  <select name="location" defaultValue="" required>
+                    <option value="" disabled>Saha seçin</option>
+                    <option value="İstanbul / Üsküdar">İstanbul - Üsküdar Saha Noktası</option>
+                    <option value="İstanbul / Kadıköy">İstanbul - Kadıköy Saha Noktası</option>
+                    <option value="Ankara / Çankaya">Ankara - Çankaya Saha Noktası</option>
+                    <option value="İzmir / Bornova">İzmir - Bornova Saha Noktası</option>
+                    <option value="Antalya / Muratpaşa">Antalya - Muratpaşa Saha Noktası</option>
+                  </select>
                 </label>
                 <label className="field">
                   <span>Gerekli personel</span>

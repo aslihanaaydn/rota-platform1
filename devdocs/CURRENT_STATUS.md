@@ -210,6 +210,22 @@ RotaChat geçişinden sonra:
   RotaTakip API testleri 5 suite/16 test ve yeni RotaTakip API Docker image build'i
   geçti.
 
+5 Ağustos RotaTakip içerik entegrasyonunda:
+
+- Ürün sahipliği gereği RotaChat için güncel `main`, RotaTakip için
+  `glsimayyeni` dalındaki içerik esas alındı.
+- RotaTakip iş emri formundaki serbest konum alanı demo saha seçicisine
+  dönüştürüldü.
+- Daldaki MSSQL ve `Sites` servis iskeleti alındı. Kaynak koda yazılmış bağlantı
+  bilgileri kaldırıldı; tüm MSSQL ayarları `apps/rotatakip-api/.env.example`
+  içindeki ortam değişkenlerine taşındı ve bağımlılıklar yalnız RotaTakip API
+  workspace'ine yerleştirildi.
+- MSSQL/Sites iskeleti henüz Nest modülüne ve frontend saha seçicisine bağlı
+  değildir. Merkezi PostgreSQL kararıyla ilişkisi netleştirilmeden aktif veri
+  kaynağı olarak kabul edilmemelidir.
+- RotaTakip API/web production build, 16/16 API testi, iki istemci sözleşme testi
+  ve RotaChat production build geçti.
+
 4 Ağustos laptop Docker geçişinde:
 
 - Docker Engine `29.6.1` çalışır durumda doğrulandı ve yaklaşık `18.54 GB`

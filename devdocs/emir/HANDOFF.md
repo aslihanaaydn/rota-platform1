@@ -310,6 +310,20 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ## 9. Next Work
 
+`glsimayyeni` RotaTakip içeriği sahiplik kuralıyla güvenli biçimde entegre
+edildi: RotaChat dosyalarında güncel `main`, RotaTakip dosyalarında ekip dalı
+esas alındı. Uzak daldaki açık MSSQL bağlantı bilgisi main geçmişine taşınmaması
+için normal merge yerine squash içerik aktarımı kullanıldı; bağlantı ayarları
+ortam değişkenlerine çevrildi. RotaTakip iş emri ekranında demo saha seçimi
+bulunuyor. MSSQL `DatabaseService` ve `Sites` servisleri henüz uygulama modülüne
+ve frontend'e bağlı değildir.
+
+RotaTakip bağlantısındaki sonraki iş; merkezi PostgreSQL ürün kararı ile MSSQL
+iskeleti arasındaki kaynak-sistem kararını netleştirmek, ardından Sites modülünü
+yetkilendirme ve hata davranışlarıyla bağlayıp sabit frontend seçeneklerini API
+verisiyle değiştirmektir. Uzak dalda paylaşılmış veritabanı parolası ayrıca
+değiştirilmelidir.
+
 `codex/emir-rotachat-jobs` dalında ürün akışına odaklanan RotaChat İşler
 entegrasyonu hazırlandı. Ana menüde Aramalar yerine İşler açılır; kabul bekleyen
 işler solda, uygun araçlar sağda gösterilir. İş ve araç seçimi RotaChat'te
