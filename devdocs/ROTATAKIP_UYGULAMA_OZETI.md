@@ -91,7 +91,7 @@ işidir.
 - `npm run test:rotatakip`: 16 RotaTakip unit testi ve 2 RotaChat istemci testi
   geçti
 - Gerçek PostgreSQL persistence/outbox paketi: 3 test geçti; toplam RotaTakip
-  API sonucu 6 suite/19 test
+  API sonucu 6 suite/20 test
 - RotaChat client gerçek API entegrasyonu: tam iş emri sohbet yaşam döngüsü
   geçti
 - `npm run database:check:ownership`: geçti
@@ -105,3 +105,7 @@ restore edildi. Bu desktop setup'ta gerçek/mevcut PostgreSQL volume'u olmadığ
 için kullanıcı verisine migration veya veri silme işlemi uygulanmadı.
 Temiz RotaTakip API Docker imajı workspace paketleriyle birlikte build edildi,
 geçici PostgreSQL'e bağlı container'da açıldı ve `/api/health` kontrolünü geçti.
+
+Desktop full-stack testinde yeni external volume üzerine 18 migration uygulandı.
+İş oluşturma, otomatik RotaChat grubu, claim, embed, personelin tamamlanma
+talebi, yetkilinin kapatması ve sohbetin arşivlenmesi canlı API'lerle geçti.

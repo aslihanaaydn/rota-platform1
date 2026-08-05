@@ -501,6 +501,14 @@ export class WorkOrdersService {
         'Personnel can only update the status of their own work order.',
       );
     }
+    if (
+      actor.role === 'personnel' &&
+      ['completed', 'cancelled'].includes(input.status)
+    ) {
+      throw new ForbiddenException(
+        'Personnel can request completion but cannot close or cancel a work order.',
+      );
+    }
     if (!WORK_ORDER_STATUSES.includes(input.status))
       throw new BadRequestException('Invalid work order status.');
     if (!ALLOWED_TRANSITIONS[workOrder.status].includes(input.status)) {
@@ -747,7 +755,10 @@ export class WorkOrdersService {
     });
     const province = await this.prisma.rotaProvince.upsert({
       where: {
-        regionId_name: { regionId: region.id, name: provinceName },
+        regionId_code: {
+          regionId: region.id,
+          code: this.scopeCode(provinceName),
+        },
       },
       create: {
         regionId: region.id,

@@ -24,13 +24,14 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/emir-platform-persistence`
-- Güncel `main` commit'i: `852dfce`
+- Güncel çalışma dalı: `codex/full-stack-integration-fix`
+- Güncel `main` commit'i: `9280f8d`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
 - Canlı RotaChat sözleşme testi PR #3 ile `main`e birleştirildi.
 - Merkezi Prisma sahipliği PR #4 ile `main`e birleştirildi.
 - `glsimayy-rotatakip` entegrasyonu PR #5 ile `main`e birleştirildi.
+- Platform persistence ve RotaChat outbox PR #6 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -269,7 +270,7 @@ Geçiş öncesi geri dönüş yedeği:
   1 bekleyen iş; ikinci çalışma duplicate üretmedi.
 - Custom-format dump ayrı `rota_recovery` veritabanına restore edildi; 18
   migration ve 3 aktif-atama partial unique index'i doğrulandı.
-- RotaTakip API 6 suite/19 test; RotaChat client 2 test; RotaChat API 15
+- RotaTakip API 6 suite/20 test; RotaChat client 2 test; RotaChat API 15
   suite/70 test; RotaChat web 17 suite/53 test geçti.
 - RotaTakip API ve web production Docker image'ları build edildi. Web `5174`
   üzerinden `200`, Nginx `/api/health` proxy'si başarılı döndü.
@@ -278,10 +279,20 @@ Geçiş öncesi geri dönüş yedeği:
   PostgreSQL'e bağlı container'da `/api/health` kontrolünü geçti.
 - Gerçek HTTP claim işleminden sonra API container restart edildi; iş durumu
   `accepted`, assignment sayısı `1` olarak kalmaya devam etti.
-- Outbox testi `created -> claimed -> en_route -> on_site -> completed`
-  eventlerini bot HTTP sözleşmesine iletti ve arşiv çağrısını doğruladı.
+- Outbox testi `created -> claimed -> en_route -> on_site ->
+  completed_pending_approval -> completed` eventlerini bot HTTP sözleşmesine
+  iletti ve arşiv çağrısını doğruladı.
 - RotaChat client entegrasyon testi gerçek RotaChat API'ye karşı tam iş emri
   sohbet yaşam döngüsünü geçti.
+- Desktopta yeni `chat-app-demo_postgres_data` volume'u oluşturuldu; eski volume
+  olmadığı için yedeklenecek kullanıcı verisi yoktu. Sekiz Compose servisi
+  sağlıklı açıldı ve 18 migration uygulandı.
+- Canlı API akışında iş oluşturma, otomatik grup, claim, read-only embed,
+  `completed_pending_approval`, personel kapatma reddi, superadmin kapatma ve
+  arşivleme geçti. Sonuç `6/6` outbox, arşivli sohbet ve `9` mesajdı.
+- Bu testte il adı yazım varyantının unique çakışması ve boş ilk grup
+  katılımcısı kusurları bulundu; normalize il kodu ile upsert ve creator'ı ilk
+  manager/participant yapma düzeltmeleri eklendi.
 
 Laptopta hızlı doğrulama:
 
@@ -341,22 +352,18 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ### Güncel Sıra
 
-Persistence ve RotaChat outbox kodu hazırdır; gerçek/verili PostgreSQL ortamına
-henüz uygulanmamıştır. Sıradaki çalışma sırası:
+Persistence, migration ve canlı outbox akışı desktopta doğrulandı. Sıradaki
+çalışma sırası:
 
-1. Volume bulunan setup'ta tarihli custom-format dump al ve boş recovery
-   veritabanına restore ederek doğrula.
-2. `npm run database:migrate:status` ile mevcut 16 migration geçmişini doğrula,
-   ardından 18 migration'ı deploy et. Veri temizleme yapma.
-3. `npm run database:seed:demo` komutunu yalnız demo hesapları isteniyorsa çalıştır;
-   production'da `ALLOW_DEMO_SEED=true` açık onayı gerekir.
-4. RotaChat `5173` ve RotaTakip `5174` servislerini birlikte aç; beş rolün login,
-   iş görünürlüğü ve yalnız `user/personnel` claim davranışını doğrula.
-5. RotaTakip iş detayı arayüzüne `GET /api/work-orders/:id/chat/embed` sonucunu
+1. `codex/full-stack-integration-fix` dalındaki canlı test düzeltmelerini CI'dan
+   geçirip PR ile `main`e al.
+2. RotaTakip iş detayı arayüzüne `GET /api/work-orders/:id/chat/embed` sonucunu
    kullanan read-only iframe panelini ekle.
-6. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
+3. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
    retry endpoint'i ekle.
-7. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
+4. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
+   yetki matrisiyle doğrula.
+5. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
 
 ### Geçmiş Bağlam

@@ -139,16 +139,19 @@ export class RotaChatIntegrationService
       include: { createdBy: true, site: true },
     });
     if (!workOrder) return;
-    const managerIds = ['province_manager', 'region_manager'].includes(
-      workOrder.createdBy.role,
-    )
+    const managerIds = [
+      'province_manager',
+      'region_manager',
+      'superadmin',
+      'admin',
+    ].includes(workOrder.createdBy.role)
       ? [workOrder.createdById]
       : [];
     const group = await this.client.createWorkOrderGroup({
       workOrderId: workOrder.id,
       workOrderCode: workOrder.code,
       title: workOrder.title,
-      participantIds: [],
+      participantIds: managerIds,
       managerIds,
       description: `${workOrder.operator} / ${workOrder.site.name}`,
       initialBotMessage: 'İş emri açıldı ve personel kabulü bekleniyor.',

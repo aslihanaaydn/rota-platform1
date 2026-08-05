@@ -73,10 +73,10 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
         region: 'Marmara',
-        province: 'İstanbul',
+        province: 'Istanbul',
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-001',
-        address: 'İstanbul',
+        address: 'Istanbul',
         latitude: 41.0082,
         longitude: 28.9784,
         requiredPersonnelCount: 1,
@@ -163,6 +163,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
   it('delivers the persisted outbox lifecycle to RotaChat', async () => {
     const groups = new Map<string, string>();
     let archiveRequests = 0;
+    let initialParticipantCount = 0;
     const server = createServer((request, response) => {
       const chunks: Buffer[] = [];
       request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
@@ -172,7 +173,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         if (request.method === 'POST' && path === '/api/bot/groups') {
           const body = JSON.parse(Buffer.concat(chunks).toString()) as {
             externalRef: string;
+            participantIds: string[];
           };
+          initialParticipantCount = body.participantIds.length;
           const id = groups.get(body.externalRef) ?? randomUUID();
           groups.set(body.externalRef, id);
           data = { id, status: 'active' };
@@ -202,13 +205,33 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       const integration = new RotaChatIntegrationService(prisma);
       await integration.processPendingEvents();
 
-      for (const status of ['en_route', 'on_site', 'completed'] as const) {
+      for (const status of [
+        'en_route',
+        'on_site',
+        'completed_pending_approval',
+      ] as const) {
         await workOrdersService.updateStatus(
           persistedWorkOrderId,
           { status },
           personnelSession.user,
         );
       }
+      await expect(
+        workOrdersService.updateStatus(
+          persistedWorkOrderId,
+          { status: 'completed' },
+          personnelSession.user,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      const adminSession = await authService.login({
+        email: 'persistence-admin@example.com',
+        password: 'Persistence-admin-123!',
+      });
+      await workOrdersService.updateStatus(
+        persistedWorkOrderId,
+        { status: 'completed' },
+        adminSession.user,
+      );
       await integration.processPendingEvents();
 
       const persisted = await prisma.rotaWorkOrder.findUniqueOrThrow({
@@ -219,8 +242,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         await prisma.rotaIntegrationEvent.count({
           where: { workOrderId: persistedWorkOrderId, status: 'completed' },
         }),
-      ).toBe(5);
+      ).toBe(6);
       expect(archiveRequests).toBe(1);
+      expect(initialParticipantCount).toBeGreaterThan(0);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

@@ -129,6 +129,43 @@ describe('WorkOrdersService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('requires a manager to close a completed work order', async () => {
+    const workOrder = await service.create(createInput());
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+
+    await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
+    await service.updateStatus(workOrder.id, { status: 'on_site' }, personnel);
+    const awaitingApproval = await service.updateStatus(
+      workOrder.id,
+      { status: 'completed_pending_approval' },
+      personnel,
+    );
+
+    expect(awaitingApproval.status).toBe('completed_pending_approval');
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'completed' }, personnel),
+    ).rejects.toThrow(ForbiddenException);
+
+    const completed = await service.updateStatus(
+      workOrder.id,
+      { status: 'completed' },
+      {
+        id: 'manager_1',
+        email: 'manager@example.com',
+        role: 'province_manager',
+        region: 'Marmara',
+        province: 'İstanbul',
+      },
+    );
+    expect(completed.status).toBe('completed');
+  });
+
   it('requires an active person to reapprove an edited work order', async () => {
     const workOrder = await service.create(createInput());
     await service.claim(workOrder.id, { personnelId: 'personnel_1' });
