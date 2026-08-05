@@ -152,6 +152,32 @@ Network ve `5xx` hatalari kalici basarisizlik sayilmamali; is emri olayi UUID v4
 `4xx` hatalari ise kullanici eslesmesi, grup durumu veya yapilandirma problemi
 olarak incelenmelidir.
 
+## Outbox Operasyonu
+
+Yalniz `superadmin` rolu kalici outbox durumunu okuyabilir:
+
+```http
+GET /api/integrations/rotachat/outbox
+GET /api/integrations/rotachat/outbox?status=failed&limit=50
+Authorization: Bearer <rotatakip-jwt>
+```
+
+Response `pending`, `processing`, `completed`, `failed` ve toplam sayilarini;
+ayrica son eventlerin is emri, olay tipi, deneme sayisi, son hata ve zaman
+bilgilerini dondurur. `limit` 1-100 araligina sinirlanir.
+
+Yalniz `failed` durumundaki bir event atomik olarak yeniden kuyruga alinabilir:
+
+```http
+POST /api/integrations/rotachat/outbox/{eventId}/retry
+Authorization: Bearer <rotatakip-jwt>
+```
+
+Retry deneme sayisini sifirlamaz; gecmiste kac kez calistigi izlenmeye devam
+eder. Tamamlanmis, kuyrukta veya halen islenen event icin `409 Conflict`, mevcut
+olmayan event icin `404 Not Found` doner. Worker yeniden kuyruklanan eventi
+hemen veya sonraki bes saniyelik dongude isler.
+
 ## Kullanilabilir Islemler
 
 - `createGroup` ve `createWorkOrderGroup`

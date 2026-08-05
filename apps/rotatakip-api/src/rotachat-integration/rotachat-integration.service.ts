@@ -1,13 +1,19 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { RotaChatClient } from '@rota/rotachat-client';
-import type { Prisma, RotaIntegrationEvent } from '@prisma/client';
+import type {
+  Prisma,
+  RotaIntegrationEvent,
+  RotaIntegrationEventStatus,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()
@@ -70,6 +76,97 @@ export class RotaChatIntegrationService
       throw new ConflictException('RotaChat group is still being prepared.');
     }
     return this.client.createEmbedUrl(workOrder.rotaChatGroupId, userId);
+  }
+
+  async findOutboxEvents(status?: string, limit = 50) {
+    this.assertPersistenceEnabled();
+    const allowedStatuses: RotaIntegrationEventStatus[] = [
+      'pending',
+      'processing',
+      'completed',
+      'failed',
+    ];
+    const normalizedStatus = status?.trim() || undefined;
+    if (
+      normalizedStatus &&
+      !allowedStatuses.includes(normalizedStatus as RotaIntegrationEventStatus)
+    ) {
+      throw new BadRequestException('Unknown integration event status.');
+    }
+    const take = Math.min(100, Math.max(1, Number.isFinite(limit) ? limit : 50));
+    const [groupedCounts, events] = await Promise.all([
+      this.prisma.rotaIntegrationEvent.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.rotaIntegrationEvent.findMany({
+        where: normalizedStatus
+          ? { status: normalizedStatus as RotaIntegrationEventStatus }
+          : undefined,
+        orderBy: { createdAt: 'desc' },
+        take,
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          attempts: true,
+          lastError: true,
+          availableAt: true,
+          processedAt: true,
+          createdAt: true,
+          updatedAt: true,
+          workOrder: { select: { id: true, code: true, title: true } },
+        },
+      }),
+    ]);
+    const summary = {
+      total: 0,
+      pending: 0,
+      processing: 0,
+      completed: 0,
+      failed: 0,
+    };
+    for (const row of groupedCounts) {
+      summary[row.status] = row._count._all;
+      summary.total += row._count._all;
+    }
+    return { summary, items: events };
+  }
+
+  async retryOutboxEvent(id: string) {
+    this.assertPersistenceEnabled();
+    const queued = await this.prisma.rotaIntegrationEvent.updateMany({
+      where: { id, status: 'failed' },
+      data: {
+        status: 'pending',
+        availableAt: new Date(),
+        processedAt: null,
+      },
+    });
+    if (queued.count !== 1) {
+      const current = await this.prisma.rotaIntegrationEvent.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!current) throw new NotFoundException('Integration event not found.');
+      throw new ConflictException(
+        `Only failed integration events can be retried; current status is ${current.status}.`,
+      );
+    }
+    const event = await this.prisma.rotaIntegrationEvent.findUniqueOrThrow({
+      where: { id },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        attempts: true,
+        lastError: true,
+        availableAt: true,
+        workOrder: { select: { id: true, code: true, title: true } },
+      },
+    });
+    void this.processPendingEvents();
+    return event;
   }
 
   async processPendingEvents(): Promise<void> {
@@ -232,5 +329,13 @@ export class RotaChatIntegrationService
       throw new Error(`Integration event payload is missing ${field}.`);
     }
     return value;
+  }
+
+  private assertPersistenceEnabled(): void {
+    if (!this.prisma.enabled) {
+      throw new ServiceUnavailableException(
+        'Integration event operations require the PostgreSQL database.',
+      );
+    }
   }
 }
