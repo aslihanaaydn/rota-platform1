@@ -24,6 +24,7 @@
     "database:validate": "npm --workspace @rota/database run prisma:validate",
     "database:migrate:deploy": "npm --workspace @rota/database run prisma:migrate:deploy",
     "database:migrate:status": "npm --workspace @rota/database run prisma:migrate:status",
+    "database:seed:demo": "npm --workspace @rota/database run seed:demo",
     "server:temporary": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1",
     "server:temporary:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1 -Build",
     "server:temporary:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-temporary-server.ps1",

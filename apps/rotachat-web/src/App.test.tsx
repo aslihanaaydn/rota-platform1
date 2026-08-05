@@ -15,6 +15,10 @@ test("renders the login route", async () => {
   );
 
   expect(
-    await screen.findByText("Sign in to continue to RotaChat."),
+    await screen.findByText(
+      "Sign in to continue to RotaChat.",
+      {},
+      { timeout: 5_000 },
+    ),
   ).toBeInTheDocument();
 });

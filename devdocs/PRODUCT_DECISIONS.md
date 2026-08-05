@@ -1,6 +1,6 @@
 # Rota Platform Ürün ve Mimari Kararları
 
-Son güncelleme: 4 Ağustos 2026
+Son güncelleme: 5 Ağustos 2026
 
 Bu belge, RotaTakip ve RotaChat için ekip içinde kesinleştirilen iş kurallarının
 ana kaynağıdır. Burada **Açık konu** olarak belirtilmeyen maddeler ilk sürümün
@@ -31,6 +31,16 @@ değil, RotaTakip otomasyonu üzerinden bot tarafından oluşturulur.
 - Şema değişiklikleri eklemeli migration'larla yapılır.
 - İki backend bağımsız Prisma migration üretmez. Veritabanı migration'larının
   tek sahibi `packages/database` olacaktır.
+- RotaTakip iş emri, personel, araç, coğrafi kapsam ve audit kayıtları aynı
+  merkezi PostgreSQL şemasında kalıcı tutulur. Bellek deposu yalnız DB'siz unit
+  test modu için kullanılabilir.
+- RotaTakip -> RotaChat olay aktarımı doğrudan çift yazma ile yapılmaz. İş
+  transaction'ında kalıcı outbox eventi oluşturulur; idempotent worker grup,
+  üyelik, mesaj ve arşiv işlemlerini retry ederek tamamlar.
+- Veritabanındaki `superadmin`, RotaChat domaininde global `admin` yetkisine;
+  saha/il/bölge yöneticileri ise yalnız grup üyeliklerinden gelen yetkileri olan
+  normal sohbet kullanıcısına çevrilir. İş claim yetkisi kalıcı platform rolü
+  `user` üzerinden doğrulanır.
 - ellO'nun çalışan sohbet tabanı Git geçmişi korunarak `apps/rotachat-api` ve
   `apps/rotachat-web` altına taşınmıştır. Workspace, Docker, CI ve çalıştırma
   yolları bu dizinleri kullanır.

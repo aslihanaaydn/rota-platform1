@@ -17,29 +17,41 @@ describe('VehiclesService', () => {
     service = new VehiclesService();
   });
 
-  it('creates an available vehicle', () => {
-    const vehicle = service.create(createInput());
+  it('creates an available vehicle', async () => {
+    const vehicle = await service.create(createInput());
 
     expect(vehicle.plate).toBe('34 ABC 123');
     expect(vehicle.status).toBe('available');
   });
 
-  it('assigns and releases a vehicle', () => {
-    const vehicle = service.create(createInput());
-    service.assign(vehicle.id, { personnelId: 'personnel_1', workOrderId: 'wo_1' });
-    const released = service.release(vehicle.id);
+  it('assigns and releases a vehicle', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(vehicle.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
+    const released = await service.release(vehicle.id);
 
     expect(released.status).toBe('available');
     expect(released.currentPersonnelId).toBeUndefined();
   });
 
-  it('prevents a person from holding two vehicles', () => {
-    const first = service.create(createInput());
-    const second = service.create({ ...createInput(), plate: '34 ABC 124' });
-    service.assign(first.id, { personnelId: 'personnel_1', workOrderId: 'wo_1' });
+  it('prevents a person from holding two vehicles', async () => {
+    const first = await service.create(createInput());
+    const second = await service.create({
+      ...createInput(),
+      plate: '34 ABC 124',
+    });
+    await service.assign(first.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
 
-    expect(() =>
-      service.assign(second.id, { personnelId: 'personnel_1', workOrderId: 'wo_2' }),
-    ).toThrow(ConflictException);
+    await expect(
+      service.assign(second.id, {
+        personnelId: 'personnel_1',
+        workOrderId: 'wo_2',
+      }),
+    ).rejects.toThrow(ConflictException);
   });
 });

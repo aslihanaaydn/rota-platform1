@@ -20,7 +20,9 @@ export interface LoginResponse {
 }
 
 export interface CreatePersonnelUserInput {
-  personnelId: string;
+  personnelId?: string;
+  fullName: string;
+  phone?: string;
   email: string;
   password: string;
   role: PersonnelRole;
