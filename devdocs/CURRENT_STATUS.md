@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/rotachat-sass-modules`
+- Güncel çalışma dalı: `codex/ci-deduplicate-node24`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -83,6 +83,12 @@ pushlanmıştır.
   güncellendi.
 - Backend ve frontend CI iş akışları RotaChat adı ve yeni çalışma dizinleriyle
   yenilendi.
+- CI workflow'ları feature branch push'u ile PR açılışında aynı testi iki kez
+  çalıştırmayacak şekilde düzenlendi. Push kontrolleri yalnız `main`, PR
+  kontrolleri yalnız `main` hedefi için çalışır; aynı PR/ref'in eski koşusu
+  `concurrency` ile iptal edilir. Resmi action runtime'ları
+  `actions/checkout@v6`, `actions/setup-node@v6` ve `actions/setup-java@v5`
+  sürümlerine yükseltilerek Node 24 uyumluluğu sağlandı.
 - Teknik dokümanlardaki çalıştırılabilir eski `backend`/`frontend` yolları
   güncellendi.
 

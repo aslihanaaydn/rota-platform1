@@ -2,6 +2,8 @@ name: RotaChat API CI
 
 on:
   push:
+    branches:
+      - main
     paths:
       - ".github/workflows/rotachat-api-ci.yml"
       - "apps/rotachat-api/**"
@@ -10,6 +12,8 @@ on:
       - "docs/postman/**"
       - "README.md"
   pull_request:
+    branches:
+      - main
     paths:
       - ".github/workflows/rotachat-api-ci.yml"
       - "apps/rotachat-api/**"
@@ -17,6 +21,10 @@ on:
       - "docs/backend-contracts.md"
       - "docs/postman/**"
       - "README.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -61,10 +69,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
