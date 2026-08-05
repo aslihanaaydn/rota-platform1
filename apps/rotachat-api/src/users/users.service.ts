@@ -9,7 +9,7 @@ import { ConfigService } from "@nestjs/config";
 import { Prisma, UserRole as PrismaUserRole } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import { PrismaService } from "../database/prisma.service";
-import { UserRole } from "./user-role.enum";
+import { toChatUserRole, UserRole } from "./user-role.enum";
 import { PublicUser, UserRecord } from "./user.types";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 
@@ -497,7 +497,7 @@ export class UsersService implements OnModuleInit {
       username: user.username,
       email: user.email,
       passwordHash: user.passwordHash,
-      role: user.role as UserRole,
+      role: toChatUserRole(user.role),
       about: user.about,
       location: user.location,
       profileImage: user.profileImage,

@@ -6,8 +6,8 @@ Son güncelleme: 5 Ağustos 2026
 
 `apps/rotatakip-api` içinde NestJS backend; `apps/rotatakip-web` içinde
 React/Vite frontend geliştirildi. `glsimayy-rotatakip` dalı entegrasyon
-düzeltmeleriyle birlikte PR #5 üzerinden `main`e alındı. Veritabanı katmanına
-henüz RotaTakip modelleri eklenmedi.
+düzeltmeleriyle birlikte PR #5 üzerinden `main`e alındı. Auth, coğrafi kapsam,
+personel, araç, iş emri ve audit kayıtları merkezi Prisma şemasında kalıcıdır.
 
 ## Kimlik doğrulama ve roller
 
@@ -72,17 +72,36 @@ henüz RotaTakip modelleri eklenmedi.
 
 ## Önemli teknik not
 
-Şu an iş emri, araç ve personel kayıtları backendde geçici bellek üzerinde çalışmaktadır. Backend yeniden başlatılırsa bu geçici kayıtlar silinir. Kalıcı kullanım için sonraki aşamada mevcut veritabanı katmanına repository/persistence entegrasyonu yapılmalıdır.
+RotaTakip Docker/runtime ortamında RotaChat ile aynı PostgreSQL veritabanını ve
+`packages/database/prisma` altındaki tek migration zincirini kullanır. Unit
+testlerde `DATABASE_URL` verilmediğinde izole bellek modu devreye girer.
+
+İş oluşturma, claim ve durum değişiklikleri aynı transaction içinde kalıcı
+outbox eventlerine yazılır. Worker RotaChat grubunu açar, personeli ekler, bot
+mesajlarını yollar ve tamamlanan/iptal edilen grubu arşivler. RotaChat geçici
+olarak kapalıysa event kaybolmaz ve artan gecikmeyle yeniden denenir.
+
+`GET /api/work-orders/:id/chat/embed` kısa ömürlü read-only sohbet URL'sini
+üretir. Bu URL'nin iş detayı arayüzünde iframe olarak gösterilmesi sonraki UI
+işidir.
 
 ## Doğrulama
 
 - `npm run build:rotatakip`: geçti
-- `npm run test:rotatakip`: 14 RotaTakip API testi ve 2 RotaChat istemci testi
+- `npm run test:rotatakip`: 16 RotaTakip unit testi ve 2 RotaChat istemci testi
+  geçti
+- Gerçek PostgreSQL persistence/outbox paketi: 3 test geçti; toplam RotaTakip
+  API sonucu 6 suite/19 test
+- RotaChat client gerçek API entegrasyonu: tam iş emri sohbet yaşam döngüsü
   geçti
 - `npm run database:check:ownership`: geçti
 - `npm run database:validate`: geçti
 - GitHub PR #5: 7/7 CI kontrolü geçti
 - Superadmin girişi ve operasyon dashboard'u gerçek tarayıcıda doğrulandı
 
-Mevcut PostgreSQL verisine merge sırasında migration uygulanmadı veya veri
-silme işlemi yapılmadı.
+Geçici PostgreSQL'de 18 migration sıfırdan deploy edildi, idempotent seed iki
+kez çalıştırıldı ve custom-format yedek ayrı recovery veritabanına başarıyla
+restore edildi. Bu desktop setup'ta gerçek/mevcut PostgreSQL volume'u olmadığı
+için kullanıcı verisine migration veya veri silme işlemi uygulanmadı.
+Temiz RotaTakip API Docker imajı workspace paketleriyle birlikte build edildi,
+geçici PostgreSQL'e bağlı container'da açıldı ve `/api/health` kontrolünü geçti.

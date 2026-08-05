@@ -1,27 +1,28 @@
 export enum UserRole {
-  Personnel = 'personnel',
-  ProvinceManager = 'province_manager',
-  RegionManager = 'region_manager',
-  Superadmin = 'superadmin',
+  Personnel = "personnel",
+  FieldManager = "field_manager",
+  ProvinceManager = "province_manager",
+  RegionManager = "region_manager",
+  Superadmin = "superadmin",
 }
 
 export enum WorkOrderStatus {
-  Waiting = 'waiting',
-  Accepted = 'accepted',
-  EnRoute = 'en_route',
-  OnSite = 'on_site',
-  Paused = 'paused',
-  PendingCompletion = 'pending_completion',
-  Completed = 'completed',
-  Cancelled = 'cancelled',
+  Waiting = "waiting",
+  Accepted = "accepted",
+  EnRoute = "en_route",
+  OnSite = "on_site",
+  Paused = "paused",
+  PendingCompletion = "pending_completion",
+  Completed = "completed",
+  Cancelled = "cancelled",
 }
 
 export enum WorkerProgressStatus {
-  Accepted = 'accepted',
-  EnRoute = 'en_route',
-  OnSite = 'on_site',
-  Paused = 'paused',
-  Finished = 'finished',
+  Accepted = "accepted",
+  EnRoute = "en_route",
+  OnSite = "on_site",
+  Paused = "paused",
+  Finished = "finished",
 }
 
 export interface WorkOrderSummary {
@@ -44,4 +45,4 @@ export interface ApiSuccessResponse<T> {
   data: T;
 }
 
-export * from './rotachat.js';
+export * from "./rotachat.js";

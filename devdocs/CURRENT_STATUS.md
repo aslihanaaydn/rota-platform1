@@ -10,8 +10,8 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/emir-rotachat-maintenance`
-- Güncel `main` merge commit'i: `e3c9f64` (PR #5)
+- Güncel çalışma dalı: `codex/emir-platform-persistence`
+- Güncel `main` commit'i: `852dfce`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -127,7 +127,8 @@ RotaPlatform/
 ```
 
 `packages/database` tek Prisma schema ve migration sahibidir. Mevcut RotaChat
-şeması ile 16 migration SQL içeriği değiştirilmeden bu pakete taşınmıştır.
+şeması ile migration zinciri bu pakette tutulur. RotaTakip persistence ve
+RotaChat outbox eklemeleriyle zincir 18 migration'a ulaşmıştır.
 
 ## 5. Çalıştırma
 
@@ -171,7 +172,7 @@ RotaChat geçişinden sonra:
 - RotaChat API production build: geçti
 - RotaChat web production build: geçti
 - RotaChat API typecheck ve test typecheck: geçti
-- RotaChat API unit testleri: 14 suite, 64 test geçti
+- RotaChat API unit testleri: 15 suite, 70 test geçti
 - RotaChat API E2E testleri: 1 suite, 17 test geçti
 - RotaChat web testleri: 17 suite, 53 test geçti
 - Java webhook: 20 test geçti; canlı health servisi `rotachat-java-webhook`
@@ -181,15 +182,45 @@ RotaChat geçişinden sonra:
   ve 70 şemayla yenilendi
 - Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
-- RotaTakip API testleri: 5 suite, 16 test geçti
-- RotaChat entegrasyon istemcisi: 2 test geçti
+- RotaTakip API testleri: 6 suite, 19 test geçti (3 gerçek PostgreSQL testi)
+- RotaChat entegrasyon istemcisi: 2 birim testi ve gerçek API'ye karşı 1 tam
+  iş emri sohbet yaşam döngüsü testi geçti
 - RotaTakip superadmin girişi ve operasyon paneli: tarayıcıda doğrulandı
 - GitHub PR #5: 7/7 CI kontrolü geçti
 - Docker Compose config doğrulaması: geçti
 - Canlı API health: `success: true`, servis `rotachat-api`
 - RotaChat giriş ekranı ve Türkçe görünen marka: tarayıcıda doğrulandı
 
+5 Ağustos platform persistence çalışmasında:
+
+- RotaTakip auth, personel, araç, iş emri, assignment, decline ve audit kayıtları
+  merkezi PostgreSQL/Prisma şemasına taşındı. `DATABASE_URL` yoksa yalnız unit
+  testler için bellek modu korunur; Docker/runtime kalıcı veritabanını kullanır.
+- Coğrafi bölge, il ve saha tabloları; araç ve iş atama geçmişleri ile aktif
+  personel/araç yarışlarını engelleyen partial unique indexler eklendi.
+- Beş hedef rolü, bir demo sahayı, iki aracı ve bir bekleyen işi idempotent
+  oluşturan `npm run database:seed:demo` komutu eklendi. Production ortamında
+  ayrıca `ALLOW_DEMO_SEED=true` verilmeden çalışmaz.
+- RotaChat `superadmin` rolünü global admin, diğer operasyon yöneticilerini
+  normal sohbet kullanıcısı olarak yorumlar. İş claim yetkisi token rolünden
+  değil kalıcı `users.role = user` kaydından doğrulanır.
+- İş oluşturma, claim ve durum olayları transactional outbox'a yazılır. Worker
+  RotaChat grubunu açar, personeli ekler, idempotent bot mesajlarını yollar ve
+  tamamlanan/iptal edilen iş grubunu arşivler; geçici hatalar retry edilir.
+- `GET /api/work-orders/:id/chat/embed` ilgili kullanıcı için kısa ömürlü,
+  read-only RotaChat iframe URL'si üretir.
+- RotaTakip web production Docker/Nginx servisi Compose'a eklendi. RotaChat
+  `5173`, RotaTakip `5174` portunda birlikte çalışır.
+- Geçici PostgreSQL'de 18 migration sıfırdan deploy edildi; seed iki kez
+  çalıştırıldı, custom dump ayrı recovery veritabanına restore edildi ve API
+  container restartından sonra iş/araç claim kaydı korundu.
+- RotaTakip API imajı temiz Docker build context'inde merkezi contracts ve
+  RotaChat client workspace'lerini de derleyecek şekilde doğrulandı. İmaj gerçek
+  PostgreSQL bağlantısıyla açıldı ve `/api/health` başarılı döndü.
+
 5 Ağustos RotaChat İşler entegrasyonunda:
+
+Bu alt bölüm persistence geçişinden önceki ara aşamanın tarihsel kaydıdır.
 
 - Ana menüdeki Aramalar sekmesi İşler ile değiştirildi; sesli arama sohbet
   eylemlerinde korunuyor.
@@ -203,9 +234,9 @@ RotaChat geçişinden sonra:
   işlemi yapabiliyor.
 - Kaydedilen Mesajlar, arşivlenmiş sohbetlerdeki kayıtları arşiv etiketiyle
   göstermeye devam ediyor; sol menü profil baş harfleri ortalandı.
-- Compose'a RotaTakip API servisi ve üretim Dockerfile'ı eklendi. RotaTakip'in iş
-  ve araç depoları hâlâ bellek içidir; servis yeniden başlayınca bu kayıtlar
-  sıfırlanır.
+- Compose'a RotaTakip API servisi ve üretim Dockerfile'ı eklendi. Bu ara aşamada
+  iş ve araç depoları bellek içindeydi; sonraki persistence çalışmasıyla merkezi
+  PostgreSQL'e taşındı.
 - RotaChat web birim testleri 17 suite/53 test, Playwright paketi 40/40 senaryo,
   RotaTakip API testleri 5 suite/16 test ve yeni RotaTakip API Docker image build'i
   geçti.
@@ -311,24 +342,19 @@ modül geçişi olarak izleniyor.
   `field_manager` ve `user` rollerini temsil edecek şekilde yeniden oluşturulması
 - `field_manager` rolünün kesin yetki matrisinin ürün kararı olarak
   netleştirilmesi ve bütün roller için API + arayüz yetki testlerinin eklenmesi
-- RotaTakip'in bellekte çalışan auth, personel, araç, iş emri ve audit
-  depolarının PostgreSQL/Prisma repository'lerine taşınması
-- Çok personelli iş emri ve kalıcı araç/konum/atama geçmişi
-- RotaTakip'in gerçek iş emri olaylarının hazır `@rota/rotachat-client` paketine
-  bağlanması
-- RotaTakip iş detayında istemcinin ürettiği read-only RotaChat iframe URL'sinin
-  gösterilmesi
+- Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
+- RotaTakip iş detayında backend'in ürettiği read-only RotaChat iframe URL'sinin
+  arayüzde gösterilmesi
+- Outbox başarısızlıkları için yönetim ekranı, metrik ve manuel retry işlemi
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
 
 ## 8. Önerilen Sıradaki İş
 
-Bir sonraki çalışma, kullanıcı ayrıca başlatma onayı verene kadar yalnızca plan
-olarak bekletilir. Bu çalışmada önce veri yedeği ve migration/seed tasarımı
-hazırlanacak; ardından ortak veritabanı şeması güncellenecek, geliştirme verileri
-temizlenecek ve beş rolü temsil eden hesaplar oluşturulacaktır. Son aşamada
-RotaChat `5173`, RotaTakip `5174` üzerinde birlikte çalıştırılıp rol bazlı erişim,
-iş akışı ve RotaChat entegrasyonu uçtan uca doğrulanacaktır.
+Merkezi persistence, rol seed'i, `5173`/`5174` Docker düzeni ve transactional
+RotaChat outbox tamamlandı. Gerçek/verili setup'ta migration henüz uygulanmadı;
+orada ilk adım mevcut dump'ı almak ve restore hedefinde doğrulamak, ardından 18
+migration'ı deploy etmektir. Geliştirme verileri otomatik temizlenmemelidir.
 
 Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut çalışma
 kapsamı yalnızca RotaChat'tir. RotaChat API, web, bot API, realtime iletişim,
@@ -339,10 +365,10 @@ embed, CI, Docker ve teknik borç çalışmaları önceliklidir. Güncel sıra i
 ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleşme testi
 ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
 personel, araç, iş emri API'leri ve operasyon paneli PR #5 ile `main`e alındı.
-Platform planında sıradaki RotaTakip işi bellek depolarını merkezi PostgreSQL
-şemasına taşımak ve gerçek iş emri olaylarını `@rota/rotachat-client`
-istemcisine bağlamaktır. Bu maddeler Emir'in RotaChat kapsamına dahil değildir;
-ilgili ekip veya ayrı görev tarafından yürütülmelidir.
+Sıradaki ürün işi RotaTakip iş detayı ekranında read-only RotaChat iframe'ini
+göstermek ve outbox için operasyonel görünürlük/manual retry eklemektir. MSSQL
+`Sites` iskeletinin kaynak sistem olup olmayacağı netleşene kadar merkezi
+PostgreSQL ana kayıt sistemi olarak kalır.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

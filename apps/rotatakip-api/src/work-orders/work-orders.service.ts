@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../auth/auth-user.interface';
 import { canAccessGeographicScope } from '../auth/geographic-scope';
+import { PrismaService } from '../database/prisma.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import type {
   ClaimWorkOrderInput,
@@ -43,6 +45,19 @@ const ALLOWED_TRANSITIONS: Readonly<
   cancelled: [],
 };
 
+const WORK_ORDER_INCLUDE = {
+  region: true,
+  province: true,
+  site: true,
+  assignments: { orderBy: { claimedAt: 'asc' as const } },
+  declines: true,
+  audits: { orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.RotaWorkOrderInclude;
+
+type PersistedWorkOrder = Prisma.RotaWorkOrderGetPayload<{
+  include: typeof WORK_ORDER_INCLUDE;
+}>;
+
 @Injectable()
 export class WorkOrdersService {
   // This temporary store will be replaced by the persistence layer.
@@ -50,22 +65,53 @@ export class WorkOrdersService {
   private sequence = 0;
   private auditSequence = 0;
 
-  constructor(private readonly vehiclesService: VehiclesService) {}
+  constructor(
+    private readonly vehiclesService: VehiclesService,
+    private readonly prisma?: PrismaService,
+  ) {}
 
-  findAll(status?: WorkOrderStatus, actor?: AuthenticatedUser): WorkOrder[] {
+  async findAll(
+    status?: WorkOrderStatus,
+    actor?: AuthenticatedUser,
+  ): Promise<WorkOrder[]> {
     if (status && !WORK_ORDER_STATUSES.includes(status))
       throw new BadRequestException('Invalid work order status.');
+    if (this.prisma?.enabled) {
+      const records = await this.prisma.rotaWorkOrder.findMany({
+        where: { status },
+        include: WORK_ORDER_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+      });
+      return records
+        .map((record) => this.toWorkOrder(record))
+        .filter((workOrder) => !actor || this.canRead(workOrder, actor));
+    }
+
     return [...this.workOrders.values()]
       .filter((workOrder) => !status || workOrder.status === status)
       .filter((workOrder) => !actor || this.canRead(workOrder, actor))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  findPending(actor?: AuthenticatedUser): WorkOrder[] {
+  async findPending(actor?: AuthenticatedUser): Promise<WorkOrder[]> {
     return this.findAll('pending', actor);
   }
 
-  findOne(id: string, actor?: AuthenticatedUser): WorkOrder {
+  async findOne(id: string, actor?: AuthenticatedUser): Promise<WorkOrder> {
+    if (this.prisma?.enabled) {
+      const record = await this.prisma.rotaWorkOrder.findUnique({
+        where: { id },
+        include: WORK_ORDER_INCLUDE,
+      });
+      if (!record) throw new NotFoundException('Work order was not found.');
+      const workOrder = this.toWorkOrder(record);
+      if (actor && !this.canRead(workOrder, actor))
+        throw new ForbiddenException(
+          'Work order is outside your geographic scope.',
+        );
+      return workOrder;
+    }
+
     const workOrder = this.workOrders.get(id);
     if (!workOrder) throw new NotFoundException('Work order was not found.');
     if (actor && !this.canRead(workOrder, actor))
@@ -75,11 +121,17 @@ export class WorkOrdersService {
     return workOrder;
   }
 
-  findAuditTrail(id: string, actor?: AuthenticatedUser): WorkOrderAuditEntry[] {
-    return this.findOne(id, actor).auditTrail;
+  async findAuditTrail(
+    id: string,
+    actor?: AuthenticatedUser,
+  ): Promise<WorkOrderAuditEntry[]> {
+    return (await this.findOne(id, actor)).auditTrail;
   }
 
-  create(input: CreateWorkOrderInput, actor?: AuthenticatedUser): WorkOrder {
+  async create(
+    input: CreateWorkOrderInput,
+    actor?: AuthenticatedUser,
+  ): Promise<WorkOrder> {
     this.validateCreateInput(input);
     if (
       actor &&
@@ -89,6 +141,47 @@ export class WorkOrdersService {
         'Work order is outside your geographic scope.',
       );
     }
+    if (this.prisma?.enabled) {
+      const scope = await this.ensureScopeAndSite(input);
+      const createdById = actor?.id ?? input.createdBy.trim();
+      const creator = await this.prisma.user.findUnique({
+        where: { id: createdById },
+      });
+      if (!creator)
+        throw new BadRequestException('Work order creator was not found.');
+      const record = await this.prisma.rotaWorkOrder.create({
+        data: {
+          code: input.code.trim(),
+          title: input.title.trim(),
+          description: input.description.trim(),
+          operator: input.operator,
+          workType: input.workType,
+          regionId: scope.regionId,
+          provinceId: scope.provinceId,
+          siteId: scope.siteId,
+          mapPinCode: input.mapPinCode.trim(),
+          address: input.address.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+          requiredPersonnelCount: input.requiredPersonnelCount ?? 1,
+          vehicleRequired: input.vehicleRequired ?? false,
+          createdById,
+          audits: {
+            create: {
+              action: 'created',
+              actorId: createdById,
+              actorRole: actor?.role ?? 'system',
+            },
+          },
+          integrationEvents: {
+            create: { type: 'work_order_created', payload: {} },
+          },
+        },
+        include: WORK_ORDER_INCLUDE,
+      });
+      return this.toWorkOrder(record);
+    }
+
     const now = new Date().toISOString();
     const workOrder: WorkOrder = {
       id: `wo_${++this.sequence}`,
@@ -123,13 +216,13 @@ export class WorkOrdersService {
     return workOrder;
   }
 
-  claim(
+  async claim(
     id: string,
     input: ClaimWorkOrderInput,
     actor?: AuthenticatedUser,
-  ): WorkOrder {
+  ): Promise<WorkOrder> {
     this.assertNonEmpty(input.personnelId, 'personnelId');
-    const workOrder = this.findOne(id, actor);
+    const workOrder = await this.findOne(id, actor);
     if (
       !['pending', 'paused'].includes(workOrder.status) ||
       workOrder.requiresReapproval
@@ -138,6 +231,10 @@ export class WorkOrdersService {
         'Only available pending or paused work orders can be claimed.',
       );
     }
+    if (this.prisma?.enabled) {
+      return this.claimPersistedWorkOrder(id, input, workOrder);
+    }
+
     const activeWorkOrder = [...this.workOrders.values()].find(
       (candidate) =>
         candidate.currentPersonnelId === input.personnelId &&
@@ -155,7 +252,7 @@ export class WorkOrdersService {
       );
     }
     if (vehicleId) {
-      this.vehiclesService.assertAssignable(
+      await this.vehiclesService.assertAssignable(
         vehicleId,
         input.personnelId.trim(),
       );
@@ -170,7 +267,7 @@ export class WorkOrdersService {
     workOrder.status = 'accepted';
     workOrder.updatedAt = now;
     if (vehicleId) {
-      this.vehiclesService.assign(vehicleId, {
+      await this.vehiclesService.assign(vehicleId, {
         personnelId: input.personnelId.trim(),
         workOrderId: workOrder.id,
       });
@@ -178,16 +275,27 @@ export class WorkOrdersService {
     return workOrder;
   }
 
-  decline(id: string, actor: AuthenticatedUser): WorkOrder {
+  async decline(id: string, actor: AuthenticatedUser): Promise<WorkOrder> {
     if (actor.role !== 'personnel' || !actor.personnelId) {
       throw new ForbiddenException(
         'Only a linked personnel account can decline a work order.',
       );
     }
-    const workOrder = this.findOne(id, actor);
+    const workOrder = await this.findOne(id, actor);
     if (workOrder.status !== 'pending') {
       throw new ConflictException('Only pending work orders can be declined.');
     }
+    if (this.prisma?.enabled) {
+      const personnelId = await this.resolvePersonnelId(actor.personnelId);
+      await this.prisma.rotaWorkOrderDecline.upsert({
+        where: { workOrderId_personnelId: { workOrderId: id, personnelId } },
+        create: { workOrderId: id, personnelId },
+        update: {},
+      });
+      await this.createAudit(id, 'declined', actor);
+      return this.findOne(id, actor);
+    }
+
     if (!workOrder.declinedPersonnelIds.includes(actor.personnelId)) {
       workOrder.declinedPersonnelIds.push(actor.personnelId);
       workOrder.updatedAt = new Date().toISOString();
@@ -196,11 +304,11 @@ export class WorkOrdersService {
     return workOrder;
   }
 
-  update(
+  async update(
     id: string,
     input: UpdateWorkOrderInput,
     actor: AuthenticatedUser,
-  ): WorkOrder {
+  ): Promise<WorkOrder> {
     if (actor.role === 'personnel')
       throw new ForbiddenException('Personnel cannot edit a work order.');
     const rawInput = input as Record<string, unknown>;
@@ -210,7 +318,7 @@ export class WorkOrdersService {
       );
     }
 
-    const workOrder = this.findOne(id, actor);
+    const workOrder = await this.findOne(id, actor);
     const changes: NonNullable<WorkOrderAuditEntry['changes']> = {};
     const editableFields: Array<keyof UpdateWorkOrderInput> = [
       'code',
@@ -247,16 +355,52 @@ export class WorkOrdersService {
       workOrder.requiresReapproval = true;
       workOrder.reapprovalRequestedAt = now;
     }
+    if (this.prisma?.enabled) {
+      const scope = await this.ensureScopeAndSite({
+        ...workOrder,
+      });
+      await this.prisma.rotaWorkOrder.update({
+        where: { id },
+        data: {
+          code: workOrder.code,
+          title: workOrder.title,
+          description: workOrder.description,
+          regionId: scope.regionId,
+          provinceId: scope.provinceId,
+          siteId: scope.siteId,
+          mapPinCode: workOrder.mapPinCode,
+          address: workOrder.address,
+          latitude: workOrder.latitude,
+          longitude: workOrder.longitude,
+          requiredPersonnelCount: workOrder.requiredPersonnelCount,
+          vehicleRequired: workOrder.vehicleRequired,
+          requiresReapproval: workOrder.requiresReapproval,
+          reapprovalRequestedAt: workOrder.reapprovalRequestedAt
+            ? new Date(workOrder.reapprovalRequestedAt)
+            : null,
+          audits: {
+            create: {
+              action: 'updated',
+              actorId: await this.resolveAuditActorId(actor.id),
+              actorRole: actor.role,
+              changes: changes as object,
+            },
+          },
+        },
+      });
+      return this.findOne(id, actor);
+    }
+
     this.appendAudit(workOrder, 'updated', actor, changes);
     return workOrder;
   }
 
-  respondToReapproval(
+  async respondToReapproval(
     id: string,
     input: RespondToReapprovalInput,
     actor: AuthenticatedUser,
-  ): WorkOrder {
-    const workOrder = this.findOne(id, actor);
+  ): Promise<WorkOrder> {
+    const workOrder = await this.findOne(id, actor);
     if (!workOrder.requiresReapproval)
       throw new ConflictException(
         'This work order does not require reapproval.',
@@ -276,6 +420,58 @@ export class WorkOrdersService {
     workOrder.requiresReapproval = false;
     workOrder.reapprovalRequestedAt = undefined;
     workOrder.updatedAt = now;
+    if (this.prisma?.enabled) {
+      const action = input.approved
+        ? 'reapproval_accepted'
+        : 'reapproval_rejected';
+      await this.prisma.$transaction(async (transaction) => {
+        if (!input.approved && workOrder.currentPersonnelId) {
+          await transaction.rotaWorkOrderAssignment.updateMany({
+            where: {
+              workOrderId: id,
+              personnelId: workOrder.currentPersonnelId,
+              releasedAt: null,
+            },
+            data: {
+              releasedAt: new Date(now),
+              releaseReason: 'reapproval_rejected',
+            },
+          });
+          await transaction.rotaPersonnelProfile.update({
+            where: { id: workOrder.currentPersonnelId },
+            data: { availabilityStatus: 'available' },
+          });
+        }
+        await transaction.rotaWorkOrder.update({
+          where: { id },
+          data: {
+            requiresReapproval: false,
+            reapprovalRequestedAt: null,
+            currentPersonnelId: input.approved
+              ? workOrder.currentPersonnelId
+              : null,
+            status: input.approved ? workOrder.status : 'pending',
+            audits: {
+              create: {
+                action,
+                actorId: await this.resolveAuditActorId(actor.id),
+                actorRole: actor.role,
+              },
+            },
+            integrationEvents: input.approved
+              ? undefined
+              : {
+                  create: {
+                    type: 'work_order_status_changed',
+                    payload: { previous: workOrder.status, next: 'pending' },
+                  },
+                },
+          },
+        });
+      });
+      return this.findOne(id, actor);
+    }
+
     if (input.approved) {
       this.appendAudit(workOrder, 'reapproval_accepted', actor);
       return workOrder;
@@ -287,12 +483,12 @@ export class WorkOrdersService {
     return workOrder;
   }
 
-  updateStatus(
+  async updateStatus(
     id: string,
     input: UpdateWorkOrderStatusInput,
     actor: AuthenticatedUser,
-  ): WorkOrder {
-    const workOrder = this.findOne(id, actor);
+  ): Promise<WorkOrder> {
+    const workOrder = await this.findOne(id, actor);
     if (workOrder.requiresReapproval)
       throw new ConflictException(
         'Work order status cannot change while reapproval is pending.',
@@ -315,6 +511,58 @@ export class WorkOrdersService {
 
     const previousStatus = workOrder.status;
     const now = new Date().toISOString();
+    if (this.prisma?.enabled) {
+      const shouldRelease = ['paused', 'completed', 'cancelled'].includes(
+        input.status,
+      );
+      await this.prisma.$transaction(async (transaction) => {
+        if (shouldRelease && workOrder.currentPersonnelId) {
+          await transaction.rotaWorkOrderAssignment.updateMany({
+            where: {
+              workOrderId: id,
+              personnelId: workOrder.currentPersonnelId,
+              releasedAt: null,
+            },
+            data: {
+              releasedAt: new Date(now),
+              releaseReason: input.status as
+                'paused' | 'completed' | 'cancelled',
+            },
+          });
+          await transaction.rotaPersonnelProfile.update({
+            where: { id: workOrder.currentPersonnelId },
+            data: { availabilityStatus: 'available' },
+          });
+        }
+        await transaction.rotaWorkOrder.update({
+          where: { id },
+          data: {
+            status: input.status,
+            currentPersonnelId: shouldRelease
+              ? null
+              : workOrder.currentPersonnelId,
+            audits: {
+              create: {
+                action: 'status_changed',
+                actorId: await this.resolveAuditActorId(actor.id),
+                actorRole: actor.role,
+                changes: {
+                  status: { previous: previousStatus, next: input.status },
+                },
+              },
+            },
+            integrationEvents: {
+              create: {
+                type: 'work_order_status_changed',
+                payload: { previous: previousStatus, next: input.status },
+              },
+            },
+          },
+        });
+      });
+      return this.findOne(id, actor);
+    }
+
     if (
       input.status === 'paused' ||
       input.status === 'completed' ||
@@ -328,6 +576,270 @@ export class WorkOrdersService {
       status: { previous: previousStatus, next: input.status },
     });
     return workOrder;
+  }
+
+  private async claimPersistedWorkOrder(
+    id: string,
+    input: ClaimWorkOrderInput,
+    current: WorkOrder,
+  ): Promise<WorkOrder> {
+    if (!this.prisma) throw new Error('Database is unavailable.');
+    const personnelId = await this.resolvePersonnelId(input.personnelId, true);
+    const vehicleId = input.vehicleId?.trim();
+    if (current.vehicleRequired && !vehicleId) {
+      throw new BadRequestException(
+        'This work order requires an available vehicle.',
+      );
+    }
+
+    try {
+      await this.prisma.$transaction(
+        async (transaction) => {
+          const workOrder = await transaction.rotaWorkOrder.findUnique({
+            where: { id },
+          });
+          if (
+            !workOrder ||
+            !['pending', 'paused'].includes(workOrder.status) ||
+            workOrder.requiresReapproval ||
+            workOrder.currentPersonnelId
+          ) {
+            throw new ConflictException(
+              'Only available pending or paused work orders can be claimed.',
+            );
+          }
+
+          const activeWorkOrder = await transaction.rotaWorkOrder.findFirst({
+            where: {
+              currentPersonnelId: personnelId,
+              status: { in: ACTIVE_STATUSES },
+            },
+          });
+          if (activeWorkOrder) {
+            throw new ConflictException(
+              'Personnel already has an active work order.',
+            );
+          }
+
+          if (vehicleId) {
+            const vehicle = await transaction.rotaVehicle.findUnique({
+              where: { id: vehicleId },
+            });
+            if (!vehicle || vehicle.status !== 'available') {
+              throw new ConflictException(
+                'Yalnızca uygun durumdaki araçlar atanabilir.',
+              );
+            }
+            const personnelVehicle =
+              await transaction.rotaVehicleAssignment.findFirst({
+                where: { personnelId, releasedAt: null },
+              });
+            if (personnelVehicle) {
+              throw new ConflictException(
+                'Personelin halihazırda atanmış bir aracı var.',
+              );
+            }
+            await transaction.rotaVehicleAssignment.create({
+              data: { vehicleId, personnelId, workOrderId: id },
+            });
+            await transaction.rotaVehicle.update({
+              where: { id: vehicleId },
+              data: { status: 'assigned' },
+            });
+          }
+
+          await transaction.rotaWorkOrderAssignment.create({
+            data: { workOrderId: id, personnelId },
+          });
+          await transaction.rotaWorkOrder.update({
+            where: { id },
+            data: {
+              status: 'accepted',
+              currentPersonnelId: personnelId,
+              integrationEvents: {
+                create: {
+                  type: 'work_order_claimed',
+                  payload: { personnelId },
+                },
+              },
+            },
+          });
+          await transaction.rotaPersonnelProfile.update({
+            where: { id: personnelId },
+            data: { availabilityStatus: 'busy' },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error.code === 'P2034' || error.code === 'P2002')
+      ) {
+        throw new ConflictException(
+          'Work order or vehicle was claimed by another request.',
+        );
+      }
+      throw error;
+    }
+
+    return this.findOne(id);
+  }
+
+  private async resolvePersonnelId(
+    value: string,
+    requireWorker = false,
+  ): Promise<string> {
+    if (!this.prisma) return value;
+    const profile = await this.prisma.rotaPersonnelProfile.findFirst({
+      where: { OR: [{ id: value }, { userId: value }] },
+      include: { user: true },
+    });
+    if (!profile) throw new NotFoundException('Personnel was not found.');
+    if (requireWorker && profile.user.role !== 'user') {
+      throw new ForbiddenException('Only personnel can claim a work order.');
+    }
+    return profile.id;
+  }
+
+  private async resolveAuditActorId(value: string): Promise<string | null> {
+    if (!this.prisma) return null;
+    const actor = await this.prisma.user.findUnique({ where: { id: value } });
+    return actor?.id ?? null;
+  }
+
+  private async createAudit(
+    workOrderId: string,
+    action: WorkOrderAuditEntry['action'],
+    actor: AuthenticatedUser,
+    changes?: WorkOrderAuditEntry['changes'],
+  ): Promise<void> {
+    if (!this.prisma) return;
+    await this.prisma.rotaWorkOrderAudit.create({
+      data: {
+        workOrderId,
+        action,
+        actorId: await this.resolveAuditActorId(actor.id),
+        actorRole: actor.role,
+        changes: changes as Prisma.InputJsonValue | undefined,
+      },
+    });
+  }
+
+  private async ensureScopeAndSite(input: {
+    region: string;
+    province: string;
+    siteId: string;
+    mapPinCode: string;
+    address: string;
+    latitude: number;
+    longitude: number;
+  }): Promise<{ regionId: string; provinceId: string; siteId: string }> {
+    if (!this.prisma) throw new Error('Database is unavailable.');
+    const regionName = input.region.trim();
+    const provinceName = input.province.trim();
+    const region = await this.prisma.rotaRegion.upsert({
+      where: { name: regionName },
+      create: { name: regionName, code: this.scopeCode(regionName) },
+      update: {},
+    });
+    const province = await this.prisma.rotaProvince.upsert({
+      where: {
+        regionId_name: { regionId: region.id, name: provinceName },
+      },
+      create: {
+        regionId: region.id,
+        name: provinceName,
+        code: this.scopeCode(provinceName),
+      },
+      update: {},
+    });
+
+    const siteById = await this.prisma.rotaSite
+      .findUnique({
+        where: { id: input.siteId },
+      })
+      .catch(() => null);
+    const existingSite =
+      siteById ??
+      (await this.prisma.rotaSite.findFirst({
+        where: {
+          OR: [
+            { code: input.siteId.trim() },
+            { mapPinCode: input.mapPinCode.trim() },
+          ],
+        },
+      }));
+    const site =
+      existingSite ??
+      (await this.prisma.rotaSite.create({
+        data: {
+          regionId: region.id,
+          provinceId: province.id,
+          code: input.siteId.trim(),
+          mapPinCode: input.mapPinCode.trim(),
+          name: input.siteId.trim(),
+          address: input.address.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+        },
+      }));
+    return { regionId: region.id, provinceId: province.id, siteId: site.id };
+  }
+
+  private scopeCode(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toUpperCase();
+  }
+
+  private toWorkOrder(record: PersistedWorkOrder): WorkOrder {
+    return {
+      id: record.id,
+      code: record.code,
+      title: record.title,
+      description: record.description,
+      operator: record.operator,
+      workType: record.workType,
+      region: record.region.name,
+      province: record.province.name,
+      siteId: record.site.id,
+      mapPinCode: record.mapPinCode,
+      address: record.address,
+      latitude: record.latitude.toNumber(),
+      longitude: record.longitude.toNumber(),
+      requiredPersonnelCount: record.requiredPersonnelCount,
+      vehicleRequired: record.vehicleRequired,
+      status: record.status,
+      createdBy: record.createdById,
+      currentPersonnelId: record.currentPersonnelId ?? undefined,
+      declinedPersonnelIds: record.declines.map(
+        (decline) => decline.personnelId,
+      ),
+      assignments: record.assignments.map((assignment) => ({
+        personnelId: assignment.personnelId,
+        claimedAt: assignment.claimedAt.toISOString(),
+        releasedAt: assignment.releasedAt?.toISOString(),
+        releaseReason: assignment.releaseReason ?? undefined,
+      })),
+      requiresReapproval: record.requiresReapproval,
+      reapprovalRequestedAt: record.reapprovalRequestedAt?.toISOString(),
+      auditTrail: record.audits.map((audit) => ({
+        id: audit.id,
+        action: audit.action,
+        actorId: audit.actorId ?? 'system',
+        actorRole: audit.actorRole,
+        createdAt: audit.createdAt.toISOString(),
+        changes: audit.changes as WorkOrderAuditEntry['changes'],
+      })),
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
   }
 
   private appendAudit(

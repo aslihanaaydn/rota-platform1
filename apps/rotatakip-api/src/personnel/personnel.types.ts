@@ -1,5 +1,6 @@
 export const PERSONNEL_ROLES = [
   'personnel',
+  'field_manager',
   'province_manager',
   'region_manager',
   'superadmin',

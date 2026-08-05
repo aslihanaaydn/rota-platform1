@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
 import {
   AssignVehicleInput,
   CreateVehicleInput,
@@ -19,13 +20,28 @@ export class VehiclesService {
   private readonly vehicles = new Map<string, Vehicle>();
   private sequence = 0;
 
-  findAll(filters?: {
+  constructor(private readonly prisma?: PrismaService) {}
+
+  async findAll(filters?: {
     region?: string;
     province?: string;
     status?: VehicleStatus;
-  }): Vehicle[] {
+  }): Promise<Vehicle[]> {
     if (filters?.status && !VEHICLE_STATUSES.includes(filters.status)) {
       throw new BadRequestException('Geçersiz araç durumu.');
+    }
+
+    if (this.prisma?.enabled) {
+      const records = await this.prisma.rotaVehicle.findMany({
+        where: {
+          region: filters?.region ? { name: filters.region } : undefined,
+          province: filters?.province ? { name: filters.province } : undefined,
+          status: filters?.status,
+        },
+        include: this.vehicleInclude,
+        orderBy: { plate: 'asc' },
+      });
+      return records.map((record) => this.toVehicle(record));
     }
 
     return [...this.vehicles.values()]
@@ -42,7 +58,16 @@ export class VehiclesService {
       .sort((left, right) => left.plate.localeCompare(right.plate, 'tr'));
   }
 
-  findOne(id: string): Vehicle {
+  async findOne(id: string): Promise<Vehicle> {
+    if (this.prisma?.enabled) {
+      const record = await this.prisma.rotaVehicle.findUnique({
+        where: { id },
+        include: this.vehicleInclude,
+      });
+      if (!record) throw new NotFoundException('Araç bulunamadı.');
+      return this.toVehicle(record);
+    }
+
     const vehicle = this.vehicles.get(id);
 
     if (!vehicle) {
@@ -52,9 +77,30 @@ export class VehiclesService {
     return vehicle;
   }
 
-  create(input: CreateVehicleInput): Vehicle {
+  async create(input: CreateVehicleInput): Promise<Vehicle> {
     this.validateCreateInput(input);
     const plate = input.plate.trim().toLocaleUpperCase('tr-TR');
+    if (this.prisma?.enabled) {
+      const existing = await this.prisma.rotaVehicle.findUnique({
+        where: { plate },
+      });
+      if (existing)
+        throw new ConflictException('Bu plakayla kayıtlı bir araç zaten var.');
+      const scope = await this.ensureScope(input.region, input.province);
+      const record = await this.prisma.rotaVehicle.create({
+        data: {
+          plate,
+          model: input.model.trim(),
+          regionId: scope.regionId,
+          provinceId: scope.provinceId,
+          latitude: input.latitude,
+          longitude: input.longitude,
+        },
+        include: this.vehicleInclude,
+      });
+      return this.toVehicle(record);
+    }
+
     if (
       [...this.vehicles.values()].some((vehicle) => vehicle.plate === plate)
     ) {
@@ -79,8 +125,8 @@ export class VehiclesService {
     return vehicle;
   }
 
-  update(id: string, input: UpdateVehicleInput): Vehicle {
-    const vehicle = this.findOne(id);
+  async update(id: string, input: UpdateVehicleInput): Promise<Vehicle> {
+    const vehicle = await this.findOne(id);
     if (input.status && !VEHICLE_STATUSES.includes(input.status)) {
       throw new BadRequestException('Geçersiz araç durumu.');
     }
@@ -91,6 +137,45 @@ export class VehiclesService {
     ) {
       throw new ConflictException('Atanmış araç önce serbest bırakılmalıdır.');
     }
+    if (this.prisma?.enabled) {
+      const plate = input.plate
+        ? this.requiredText(input.plate, 'plate').toLocaleUpperCase('tr-TR')
+        : undefined;
+      if (plate) {
+        const duplicate = await this.prisma.rotaVehicle.findFirst({
+          where: { plate, id: { not: id } },
+        });
+        if (duplicate)
+          throw new ConflictException(
+            'Bu plakayla kayıtlı bir araç zaten var.',
+          );
+      }
+      const scope =
+        input.region !== undefined || input.province !== undefined
+          ? await this.ensureScope(
+              input.region ?? vehicle.region,
+              input.province === undefined ? vehicle.province : input.province,
+            )
+          : undefined;
+      const record = await this.prisma.rotaVehicle.update({
+        where: { id },
+        data: {
+          plate,
+          model:
+            input.model === undefined
+              ? undefined
+              : this.requiredText(input.model, 'model'),
+          regionId: scope?.regionId,
+          provinceId: scope?.provinceId,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          status: input.status,
+        },
+        include: this.vehicleInclude,
+      });
+      return this.toVehicle(record);
+    }
+
     if (input.plate !== undefined) {
       const plate = this.requiredText(input.plate, 'plate').toLocaleUpperCase(
         'tr-TR',
@@ -121,13 +206,50 @@ export class VehiclesService {
     return vehicle;
   }
 
-  assign(id: string, input: AssignVehicleInput): Vehicle {
+  async assign(id: string, input: AssignVehicleInput): Promise<Vehicle> {
     const personnelId = input.personnelId?.trim();
     const workOrderId = this.requiredText(
       input.workOrderId ?? '',
       'workOrderId',
     );
-    const vehicle = this.assertAssignable(id, personnelId);
+    const vehicle = await this.assertAssignable(id, personnelId);
+
+    if (this.prisma?.enabled) {
+      if (!personnelId)
+        throw new BadRequestException('personnelId zorunludur.');
+      try {
+        await this.prisma.$transaction(async (transaction) => {
+          const activeVehicle =
+            await transaction.rotaVehicleAssignment.findFirst({
+              where: { personnelId, releasedAt: null },
+            });
+          if (activeVehicle)
+            throw new ConflictException(
+              'Personelin halihazırda atanmış bir aracı var.',
+            );
+          await transaction.rotaVehicleAssignment.create({
+            data: { vehicleId: id, personnelId, workOrderId },
+          });
+          await transaction.rotaVehicle.update({
+            where: { id },
+            data: { status: 'assigned' },
+          });
+        });
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictException(
+            'Araç başka bir işlem tarafından atandı.',
+          );
+        }
+        throw error;
+      }
+      return this.findOne(id);
+    }
 
     vehicle.status = 'assigned';
     vehicle.currentPersonnelId = personnelId || undefined;
@@ -137,8 +259,8 @@ export class VehiclesService {
     return vehicle;
   }
 
-  assertAssignable(id: string, personnelId?: string): Vehicle {
-    const vehicle = this.findOne(id);
+  async assertAssignable(id: string, personnelId?: string): Promise<Vehicle> {
+    const vehicle = await this.findOne(id);
 
     if (vehicle.status !== 'available') {
       throw new ConflictException(
@@ -147,9 +269,15 @@ export class VehiclesService {
     }
     if (
       personnelId &&
-      [...this.vehicles.values()].some(
-        (candidate) => candidate.currentPersonnelId === personnelId,
-      )
+      (this.prisma?.enabled
+        ? Boolean(
+            await this.prisma.rotaVehicleAssignment.findFirst({
+              where: { personnelId, releasedAt: null },
+            }),
+          )
+        : [...this.vehicles.values()].some(
+            (candidate) => candidate.currentPersonnelId === personnelId,
+          ))
     ) {
       throw new ConflictException(
         'Personelin halihazırda atanmış bir aracı var.',
@@ -159,12 +287,26 @@ export class VehiclesService {
     return vehicle;
   }
 
-  release(id: string): Vehicle {
-    const vehicle = this.findOne(id);
+  async release(id: string): Promise<Vehicle> {
+    const vehicle = await this.findOne(id);
     if (!vehicle.currentPersonnelId && !vehicle.currentWorkOrderId) {
       throw new ConflictException(
         'Araçta aktif bir iş emri ataması bulunmuyor.',
       );
+    }
+
+    if (this.prisma?.enabled) {
+      await this.prisma.$transaction([
+        this.prisma.rotaVehicleAssignment.updateMany({
+          where: { vehicleId: id, releasedAt: null },
+          data: { releasedAt: new Date(), releaseReason: 'manual' },
+        }),
+        this.prisma.rotaVehicle.update({
+          where: { id },
+          data: { status: 'available' },
+        }),
+      ]);
+      return this.findOne(id);
     }
 
     vehicle.status = 'available';
@@ -196,5 +338,92 @@ export class VehiclesService {
       throw new BadRequestException(`${fieldName} zorunludur.`);
     }
     return value.trim();
+  }
+
+  private readonly vehicleInclude = {
+    region: true,
+    province: true,
+    assignments: {
+      where: { releasedAt: null },
+      orderBy: { assignedAt: 'desc' as const },
+      take: 1,
+    },
+  };
+
+  private toVehicle(record: {
+    id: string;
+    plate: string;
+    model: string;
+    status: string;
+    latitude: { toNumber(): number } | null;
+    longitude: { toNumber(): number } | null;
+    createdAt: Date;
+    updatedAt: Date;
+    region: { name: string };
+    province: { name: string } | null;
+    assignments: Array<{
+      personnelId: string;
+      workOrderId: string;
+      assignedAt: Date;
+    }>;
+  }): Vehicle {
+    const assignment = record.assignments[0];
+    return {
+      id: record.id,
+      plate: record.plate,
+      model: record.model,
+      region: record.region.name,
+      province: record.province?.name,
+      status: record.status as VehicleStatus,
+      latitude: record.latitude?.toNumber(),
+      longitude: record.longitude?.toNumber(),
+      currentPersonnelId: assignment?.personnelId,
+      currentWorkOrderId: assignment?.workOrderId,
+      assignedAt: assignment?.assignedAt.toISOString(),
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+  }
+
+  private async ensureScope(
+    regionName: string,
+    provinceName?: string,
+  ): Promise<{ regionId: string; provinceId?: string }> {
+    if (!this.prisma) throw new Error('Database is unavailable.');
+    const regionNameTrimmed = regionName.trim();
+    const region = await this.prisma.rotaRegion.upsert({
+      where: { name: regionNameTrimmed },
+      create: {
+        name: regionNameTrimmed,
+        code: this.scopeCode(regionNameTrimmed),
+      },
+      update: {},
+    });
+    if (!provinceName?.trim()) return { regionId: region.id };
+    const provinceNameTrimmed = provinceName.trim();
+    const province = await this.prisma.rotaProvince.upsert({
+      where: {
+        regionId_name: {
+          regionId: region.id,
+          name: provinceNameTrimmed,
+        },
+      },
+      create: {
+        regionId: region.id,
+        name: provinceNameTrimmed,
+        code: this.scopeCode(provinceNameTrimmed),
+      },
+      update: {},
+    });
+    return { regionId: region.id, provinceId: province.id };
+  }
+
+  private scopeCode(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toUpperCase();
   }
 }

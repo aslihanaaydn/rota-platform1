@@ -10,6 +10,78 @@ datasource db {
 enum UserRole {
   admin
   user
+  field_manager
+  province_manager
+  region_manager
+  superadmin
+}
+
+enum RotaPersonnelAvailabilityStatus {
+  available
+  busy
+  paused
+  offline
+}
+
+enum RotaVehicleStatus {
+  available
+  assigned
+  maintenance
+  inactive
+}
+
+enum RotaWorkOrderOperator {
+  turkcell_mobile
+  vodafone_mobile
+  turkcell_fixed
+  vodafone_fixed
+}
+
+enum RotaWorkOrderType {
+  fuel_supply
+  fault_response
+  periodic_maintenance
+  site_inspection
+}
+
+enum RotaWorkOrderStatus {
+  pending
+  accepted
+  en_route
+  on_site
+  paused
+  completed_pending_approval
+  completed
+  cancelled
+}
+
+enum RotaWorkOrderAssignmentReleaseReason {
+  paused
+  cancelled
+  completed
+  reapproval_rejected
+}
+
+enum RotaWorkOrderAuditAction {
+  created
+  updated
+  declined
+  reapproval_accepted
+  reapproval_rejected
+  status_changed
+}
+
+enum RotaIntegrationEventType {
+  work_order_created
+  work_order_claimed
+  work_order_status_changed
+}
+
+enum RotaIntegrationEventStatus {
+  pending
+  processing
+  completed
+  failed
 }
 
 enum ConversationType {
@@ -134,9 +206,231 @@ model User {
   adminMessageAccessAudits   AdminMessageAccessAudit[] @relation("AdminMessageAccessActor")
   messageReportsSubmitted    MessageReport[]           @relation("MessageReportReporter")
   messageReportsReviewed     MessageReport[]           @relation("MessageReportReviewer")
+  rotaPersonnelProfile       RotaPersonnelProfile?
+  rotaWorkOrdersCreated      RotaWorkOrder[]           @relation("RotaWorkOrderCreator")
+  rotaWorkOrderAudits        RotaWorkOrderAudit[]      @relation("RotaWorkOrderAuditActor")
 
   @@index([role])
   @@map("users")
+}
+
+model RotaRegion {
+  id         String                 @id @default(uuid()) @db.Uuid
+  code       String                 @unique
+  name       String                 @unique
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+  provinces  RotaProvince[]
+  sites      RotaSite[]
+  personnel  RotaPersonnelProfile[]
+  vehicles   RotaVehicle[]
+  workOrders RotaWorkOrder[]
+
+  @@map("rota_regions")
+}
+
+model RotaProvince {
+  id         String                 @id @default(uuid()) @db.Uuid
+  regionId   String                 @db.Uuid
+  code       String
+  name       String
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+  region     RotaRegion             @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  sites      RotaSite[]
+  personnel  RotaPersonnelProfile[]
+  vehicles   RotaVehicle[]
+  workOrders RotaWorkOrder[]
+
+  @@unique([regionId, code])
+  @@unique([regionId, name])
+  @@index([name])
+  @@map("rota_provinces")
+}
+
+model RotaSite {
+  id         String                 @id @default(uuid()) @db.Uuid
+  regionId   String                 @db.Uuid
+  provinceId String                 @db.Uuid
+  code       String                 @unique
+  mapPinCode String                 @unique
+  name       String
+  address    String
+  latitude   Decimal                @db.Decimal(10, 7)
+  longitude  Decimal                @db.Decimal(10, 7)
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+  region     RotaRegion             @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  province   RotaProvince           @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  personnel  RotaPersonnelProfile[]
+  workOrders RotaWorkOrder[]
+
+  @@index([regionId, provinceId])
+  @@map("rota_sites")
+}
+
+model RotaPersonnelProfile {
+  id                 String                          @id @default(uuid()) @db.Uuid
+  userId             String                          @unique @db.Uuid
+  fullName           String
+  phone              String?
+  availabilityStatus RotaPersonnelAvailabilityStatus @default(available)
+  regionId           String                          @db.Uuid
+  provinceId         String?                         @db.Uuid
+  siteId             String?                         @db.Uuid
+  createdAt          DateTime                        @default(now())
+  updatedAt          DateTime                        @updatedAt
+  user               User                            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  region             RotaRegion                      @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  province           RotaProvince?                   @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  site               RotaSite?                       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  activeWorkOrders   RotaWorkOrder[]                 @relation("RotaWorkOrderCurrentPersonnel")
+  workAssignments    RotaWorkOrderAssignment[]
+  workDeclines       RotaWorkOrderDecline[]
+  vehicleAssignments RotaVehicleAssignment[]
+
+  @@index([regionId, provinceId, availabilityStatus])
+  @@map("rota_personnel_profiles")
+}
+
+model RotaVehicle {
+  id          String                  @id @default(uuid()) @db.Uuid
+  plate       String                  @unique
+  model       String
+  regionId    String                  @db.Uuid
+  provinceId  String?                 @db.Uuid
+  status      RotaVehicleStatus       @default(available)
+  latitude    Decimal?                @db.Decimal(10, 7)
+  longitude   Decimal?                @db.Decimal(10, 7)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  region      RotaRegion              @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  province    RotaProvince?           @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  assignments RotaVehicleAssignment[]
+
+  @@index([regionId, provinceId, status])
+  @@map("rota_vehicles")
+}
+
+model RotaWorkOrder {
+  id                     String                    @id @default(uuid()) @db.Uuid
+  code                   String                    @unique
+  title                  String
+  description            String                    @db.Text
+  operator               RotaWorkOrderOperator
+  workType               RotaWorkOrderType
+  regionId               String                    @db.Uuid
+  provinceId             String                    @db.Uuid
+  siteId                 String                    @db.Uuid
+  mapPinCode             String
+  address                String
+  latitude               Decimal                   @db.Decimal(10, 7)
+  longitude              Decimal                   @db.Decimal(10, 7)
+  requiredPersonnelCount Int                       @default(1)
+  vehicleRequired        Boolean                   @default(false)
+  status                 RotaWorkOrderStatus       @default(pending)
+  createdById            String                    @db.Uuid
+  currentPersonnelId     String?                   @db.Uuid
+  requiresReapproval     Boolean                   @default(false)
+  reapprovalRequestedAt  DateTime?
+  rotaChatGroupId        String?                   @unique @db.Uuid
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+  region                 RotaRegion                @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  province               RotaProvince              @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  site                   RotaSite                  @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  createdBy              User                      @relation("RotaWorkOrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  currentPersonnel       RotaPersonnelProfile?     @relation("RotaWorkOrderCurrentPersonnel", fields: [currentPersonnelId], references: [id], onDelete: SetNull)
+  assignments            RotaWorkOrderAssignment[]
+  declines               RotaWorkOrderDecline[]
+  audits                 RotaWorkOrderAudit[]
+  vehicleAssignments     RotaVehicleAssignment[]
+  integrationEvents      RotaIntegrationEvent[]
+
+  @@index([regionId, provinceId, status, createdAt])
+  @@index([currentPersonnelId, status])
+  @@index([createdById])
+  @@map("rota_work_orders")
+}
+
+model RotaIntegrationEvent {
+  id          String                     @id @default(uuid()) @db.Uuid
+  workOrderId String                     @db.Uuid
+  type        RotaIntegrationEventType
+  status      RotaIntegrationEventStatus @default(pending)
+  payload     Json
+  attempts    Int                        @default(0)
+  lastError   String?                    @db.Text
+  availableAt DateTime                   @default(now())
+  processedAt DateTime?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+  workOrder   RotaWorkOrder              @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt, createdAt])
+  @@index([workOrderId, createdAt])
+  @@map("rota_integration_events")
+}
+
+model RotaWorkOrderAssignment {
+  id            String                                @id @default(uuid()) @db.Uuid
+  workOrderId   String                                @db.Uuid
+  personnelId   String                                @db.Uuid
+  claimedAt     DateTime                              @default(now())
+  releasedAt    DateTime?
+  releaseReason RotaWorkOrderAssignmentReleaseReason?
+  workOrder     RotaWorkOrder                         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  personnel     RotaPersonnelProfile                  @relation(fields: [personnelId], references: [id], onDelete: Restrict)
+
+  @@index([workOrderId, claimedAt])
+  @@index([personnelId, releasedAt])
+  @@map("rota_work_order_assignments")
+}
+
+model RotaWorkOrderDecline {
+  workOrderId String               @db.Uuid
+  personnelId String               @db.Uuid
+  createdAt   DateTime             @default(now())
+  workOrder   RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  personnel   RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+
+  @@id([workOrderId, personnelId])
+  @@index([personnelId, createdAt])
+  @@map("rota_work_order_declines")
+}
+
+model RotaWorkOrderAudit {
+  id          String                   @id @default(uuid()) @db.Uuid
+  workOrderId String                   @db.Uuid
+  action      RotaWorkOrderAuditAction
+  actorId     String?                  @db.Uuid
+  actorRole   String
+  changes     Json?
+  createdAt   DateTime                 @default(now())
+  workOrder   RotaWorkOrder            @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  actor       User?                    @relation("RotaWorkOrderAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workOrderId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("rota_work_order_audits")
+}
+
+model RotaVehicleAssignment {
+  id            String               @id @default(uuid()) @db.Uuid
+  vehicleId     String               @db.Uuid
+  personnelId   String               @db.Uuid
+  workOrderId   String               @db.Uuid
+  assignedAt    DateTime             @default(now())
+  releasedAt    DateTime?
+  releaseReason String?
+  vehicle       RotaVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  personnel     RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Restrict)
+  workOrder     RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, releasedAt])
+  @@index([personnelId, releasedAt])
+  @@index([workOrderId, assignedAt])
+  @@map("rota_vehicle_assignments")
 }
 
 model ContactInvitation {

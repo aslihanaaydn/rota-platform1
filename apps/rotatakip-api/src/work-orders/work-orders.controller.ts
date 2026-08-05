@@ -23,10 +23,14 @@ import type {
   WorkOrderStatus,
 } from './work-order.types';
 import { WorkOrdersService } from './work-orders.service';
+import { RotaChatIntegrationService } from '../rotachat-integration/rotachat-integration.service';
 
 @Controller('work-orders')
 export class WorkOrdersController {
-  constructor(private readonly workOrdersService: WorkOrdersService) {}
+  constructor(
+    private readonly workOrdersService: WorkOrdersService,
+    private readonly rotaChatIntegration: RotaChatIntegrationService,
+  ) {}
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -130,6 +134,17 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.workOrdersService.findAuditTrail(id, user);
+  }
+
+  @Get(':id/chat/embed')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  async createChatEmbed(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    await this.workOrdersService.findOne(id, user);
+    return this.rotaChatIntegration.createEmbedUrl(id, user.id);
   }
 
   @Patch(':id/status')
