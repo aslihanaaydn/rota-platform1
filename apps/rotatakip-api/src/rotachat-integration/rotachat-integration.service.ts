@@ -93,7 +93,10 @@ export class RotaChatIntegrationService
     ) {
       throw new BadRequestException('Unknown integration event status.');
     }
-    const take = Math.min(100, Math.max(1, Number.isFinite(limit) ? limit : 50));
+    const take = Math.min(
+      100,
+      Math.max(1, Number.isFinite(limit) ? limit : 50),
+    );
     const [groupedCounts, events] = await Promise.all([
       this.prisma.rotaIntegrationEvent.groupBy({
         by: ['status'],
@@ -244,12 +247,23 @@ export class RotaChatIntegrationService
     ].includes(workOrder.createdBy.role)
       ? [workOrder.createdById]
       : [];
+    if (workOrder.createdBy.role === 'region_manager') {
+      const provinceManagers = await this.prisma.rotaPersonnelProfile.findMany({
+        where: {
+          provinceId: workOrder.provinceId,
+          user: { role: 'province_manager' },
+        },
+        select: { userId: true },
+      });
+      managerIds.push(...provinceManagers.map((manager) => manager.userId));
+    }
+    const uniqueManagerIds = [...new Set(managerIds)];
     const group = await this.client.createWorkOrderGroup({
       workOrderId: workOrder.id,
       workOrderCode: workOrder.code,
       title: workOrder.title,
-      participantIds: managerIds,
-      managerIds,
+      participantIds: uniqueManagerIds,
+      managerIds: uniqueManagerIds,
       description: `${workOrder.operator} / ${workOrder.site.name}`,
       initialBotMessage: 'İş emri açıldı ve personel kabulü bekleniyor.',
     });

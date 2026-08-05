@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import { ForbiddenException } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import { PersonnelService } from './personnel.service';
 
@@ -45,5 +46,66 @@ describe('PersonnelService', () => {
     expect(await service.findAll({ availabilityStatus: 'busy' })).toHaveLength(
       1,
     );
+  });
+
+  it('limits province managers to personnel in their province', async () => {
+    const istanbul = await service.create({
+      fullName: 'Istanbul Personnel',
+      email: 'istanbul@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const kocaeli = await service.create({
+      fullName: 'Kocaeli Personnel',
+      email: 'kocaeli@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Kocaeli',
+    });
+    const actor = {
+      id: 'province-manager',
+      email: 'province-manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: 'Istanbul',
+    };
+
+    await expect(service.findAll(undefined, actor)).resolves.toEqual([
+      istanbul,
+    ]);
+    await expect(service.findOne(kocaeli.id, actor)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('allows region managers to see personnel across their region only', async () => {
+    await service.create({
+      fullName: 'Marmara Personnel',
+      email: 'marmara@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    await service.create({
+      fullName: 'Aegean Personnel',
+      email: 'aegean@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Aegean',
+      province: 'Izmir',
+    });
+
+    const visible = await service.findAll(undefined, {
+      id: 'region-manager',
+      email: 'region-manager@example.com',
+      role: 'region_manager',
+      region: 'Marmara',
+    });
+
+    expect(visible.map((person) => person.region)).toEqual(['Marmara']);
   });
 });

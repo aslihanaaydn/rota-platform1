@@ -103,9 +103,9 @@ describe('RotaChatIntegrationService outbox operations', () => {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       findUnique: jest.fn().mockResolvedValue(null),
     });
-    await expect(missingService.retryOutboxEvent('missing')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      missingService.retryOutboxEvent('missing'),
+    ).rejects.toBeInstanceOf(NotFoundException);
 
     const completedService = createService({
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -114,5 +114,98 @@ describe('RotaChatIntegrationService outbox operations', () => {
     await expect(
       completedService.retryOutboxEvent('completed'),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('RotaChatIntegrationService group managers', () => {
+  const event = {
+    id: 'event-1',
+    workOrderId: 'work-1',
+    type: 'work_order_created',
+    payload: {},
+    status: 'pending',
+    attempts: 0,
+    lastError: null,
+    availableAt: new Date(),
+    processedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  const createService = (creatorRole: string) => {
+    const createWorkOrderGroup = jest.fn().mockResolvedValue({ id: 'group-1' });
+    const findProvinceManagers = jest
+      .fn()
+      .mockResolvedValue([
+        { userId: 'province-manager-1' },
+        { userId: 'province-manager-2' },
+      ]);
+    const prisma = {
+      enabled: true,
+      rotaIntegrationEvent: {
+        findMany: jest.fn().mockResolvedValue([event]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn().mockResolvedValue(event),
+      },
+      rotaWorkOrder: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'work-1',
+          code: 'TM-EF-1',
+          title: 'Demo work',
+          operator: 'Turkcell Mobil',
+          provinceId: 'province-1',
+          createdById: 'creator-1',
+          createdBy: { role: creatorRole },
+          site: { name: 'Demo site' },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      rotaPersonnelProfile: { findMany: findProvinceManagers },
+    } as unknown as PrismaService;
+    const service = new RotaChatIntegrationService(prisma);
+    Object.defineProperty(service, 'client', {
+      value: { createWorkOrderGroup },
+    });
+    return { service, createWorkOrderGroup, findProvinceManagers };
+  };
+
+  it('adds matching province managers when a region manager creates the work', async () => {
+    const { service, createWorkOrderGroup, findProvinceManagers } =
+      createService('region_manager');
+
+    await service.processPendingEvents();
+
+    expect(findProvinceManagers).toHaveBeenCalledWith({
+      where: {
+        provinceId: 'province-1',
+        user: { role: 'province_manager' },
+      },
+      select: { userId: true },
+    });
+    expect(createWorkOrderGroup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        participantIds: [
+          'creator-1',
+          'province-manager-1',
+          'province-manager-2',
+        ],
+        managerIds: ['creator-1', 'province-manager-1', 'province-manager-2'],
+      }),
+    );
+  });
+
+  it('does not add region managers when a province manager creates the work', async () => {
+    const { service, createWorkOrderGroup, findProvinceManagers } =
+      createService('province_manager');
+
+    await service.processPendingEvents();
+
+    expect(findProvinceManagers).not.toHaveBeenCalled();
+    expect(createWorkOrderGroup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        participantIds: ['creator-1'],
+        managerIds: ['creator-1'],
+      }),
+    );
   });
 });

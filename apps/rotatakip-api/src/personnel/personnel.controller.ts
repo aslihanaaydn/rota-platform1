@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -22,16 +31,21 @@ export class PersonnelController {
   findAll(
     @Query('region') region?: string,
     @Query('province') province?: string,
-    @Query('availabilityStatus') availabilityStatus?: PersonnelAvailabilityStatus,
+    @Query('availabilityStatus')
+    availabilityStatus?: PersonnelAvailabilityStatus,
+    @CurrentUser() user?: AuthenticatedUser,
   ) {
-    return this.personnelService.findAll({ region, province, availabilityStatus });
+    return this.personnelService.findAll(
+      { region, province, availabilityStatus },
+      user,
+    );
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('province_manager')
-  findOne(@Param('id') id: string) {
-    return this.personnelService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.personnelService.findOne(id, user);
   }
 
   @Post()

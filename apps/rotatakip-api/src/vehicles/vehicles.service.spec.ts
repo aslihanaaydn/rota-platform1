@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { VehiclesService } from './vehicles.service';
 
 const createInput = () => ({
@@ -53,5 +53,63 @@ describe('VehiclesService', () => {
         workOrderId: 'wo_2',
       }),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('limits vehicle visibility to the authenticated geographic scope', async () => {
+    const istanbul = await service.create(createInput());
+    const izmir = await service.create({
+      ...createInput(),
+      plate: '35 ABC 123',
+      region: 'Aegean',
+      province: 'Izmir',
+    });
+    const actor = {
+      id: 'worker',
+      email: 'worker@example.com',
+      role: 'personnel' as const,
+      personnelId: 'worker',
+      region: 'Marmara',
+      province: 'Istanbul',
+    };
+
+    await expect(service.findAll(undefined, actor)).resolves.toEqual([
+      istanbul,
+    ]);
+    await expect(service.findOne(izmir.id, actor)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('prevents personnel from releasing another personnel vehicle', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(vehicle.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
+
+    await expect(
+      service.release(vehicle.id, {
+        id: 'personnel_2',
+        email: 'personnel-2@example.com',
+        role: 'personnel',
+        personnelId: 'personnel_2',
+        region: 'Marmara',
+        province: 'Istanbul',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('prevents region managers from creating vehicles outside their region', async () => {
+    await expect(
+      service.create(
+        { ...createInput(), region: 'Aegean', province: 'Izmir' },
+        {
+          id: 'region-manager',
+          email: 'region-manager@example.com',
+          role: 'region_manager',
+          region: 'Marmara',
+        },
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/outbox-operations`
+- Güncel çalışma dalı: `main`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -36,6 +36,9 @@ bölümünden devam et.
   `main`e birleştirildi.
 - Full-stack doküman finalizasyonu PR #8 ile `main`e birleştirildi.
 - RotaTakip read-only iş sohbeti PR #9 ile `main`e birleştirildi.
+- RotaTakip outbox operasyon ekranı PR #10 ile `main`e birleştirildi.
+- Beş rol yetki matrisi ve coğrafi kapsam düzeltmeleri PR #11 ile `main`e
+  birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -357,10 +360,15 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 ### Güncel Sıra
 
 Persistence, migration, canlı outbox akışı, read-only iş sohbeti ve outbox
-operasyon ekranı desktopta doğrulandı. Sıradaki çalışma sırası:
+operasyon ekranı desktopta doğrulandı. Beş rolün API hiyerarşisi/coğrafi kapsam
+testleri PR #11 ile tamamlandı; personel ve araç
+erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manager
+üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
+geçici ortam kaldırıldı ve ana database değiştirilmedi. Sıradaki çalışma sırası:
 
-1. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
-   yetki matrisiyle doğrula.
+1. `field_manager` rolünün kesin saha ve yönetim yetkileri için ekip kararını
+   al; mevcut davranış il içindeki iş/araçları okuma, personel dizini ve yönetim
+   komutlarında yetkisizliktir.
 2. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
 

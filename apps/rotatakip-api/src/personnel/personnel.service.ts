@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import type { AuthenticatedUser } from '../auth/auth-user.interface';
+import { canAccessGeographicScope } from '../auth/geographic-scope';
 import { PrismaService } from '../database/prisma.service';
 import type {
   CreatePersonnelInput,
@@ -51,11 +52,14 @@ export class PersonnelService implements OnModuleInit {
     });
   }
 
-  async findAll(filters?: {
-    region?: string;
-    province?: string;
-    availabilityStatus?: PersonnelAvailabilityStatus;
-  }): Promise<Personnel[]> {
+  async findAll(
+    filters?: {
+      region?: string;
+      province?: string;
+      availabilityStatus?: PersonnelAvailabilityStatus;
+    },
+    actor?: AuthenticatedUser,
+  ): Promise<Personnel[]> {
     if (
       filters?.availabilityStatus &&
       !PERSONNEL_AVAILABILITY_STATUSES.includes(filters.availabilityStatus)
@@ -72,7 +76,9 @@ export class PersonnelService implements OnModuleInit {
         include: { user: true, region: true, province: true },
         orderBy: { fullName: 'asc' },
       });
-      return records.map((record) => this.toPersonnel(record));
+      return records
+        .map((record) => this.toPersonnel(record))
+        .filter((person) => !actor || this.canAccess(person, actor));
     }
 
     return [...this.personnel.values()]
@@ -85,21 +91,25 @@ export class PersonnelService implements OnModuleInit {
           !filters?.availabilityStatus ||
           person.availabilityStatus === filters.availabilityStatus,
       )
+      .filter((person) => !actor || this.canAccess(person, actor))
       .sort((left, right) => left.fullName.localeCompare(right.fullName, 'tr'));
   }
 
-  async findOne(id: string): Promise<Personnel> {
+  async findOne(id: string, actor?: AuthenticatedUser): Promise<Personnel> {
     if (this.prisma?.enabled) {
       const record = await this.prisma.rotaPersonnelProfile.findUnique({
         where: { id },
         include: { user: true, region: true, province: true },
       });
       if (!record) throw new NotFoundException('Personnel was not found.');
-      return this.toPersonnel(record);
+      const person = this.toPersonnel(record);
+      this.assertCanAccess(person, actor);
+      return person;
     }
 
     const person = this.personnel.get(id);
     if (!person) throw new NotFoundException('Personnel was not found.');
+    this.assertCanAccess(person, actor);
     return person;
   }
 
@@ -213,6 +223,7 @@ export class PersonnelService implements OnModuleInit {
         'Personnel can only update their own availability.',
       );
     }
+    if (actor.role !== 'personnel') this.assertCanAccess(person, actor);
     if (this.prisma?.enabled) {
       await this.prisma.rotaPersonnelProfile.update({
         where: { id },
@@ -233,6 +244,22 @@ export class PersonnelService implements OnModuleInit {
     this.requiredText(input.region, 'region');
     if (!PERSONNEL_ROLES.includes(input.role))
       throw new BadRequestException('Invalid personnel role.');
+  }
+
+  private canAccess(person: Personnel, actor: AuthenticatedUser): boolean {
+    return canAccessGeographicScope(
+      actor,
+      person.region,
+      person.province ?? '',
+    );
+  }
+
+  private assertCanAccess(person: Personnel, actor?: AuthenticatedUser): void {
+    if (actor && !this.canAccess(person, actor)) {
+      throw new ForbiddenException(
+        'Personnel is outside the authenticated geographic scope.',
+      );
+    }
   }
 
   private requiredText(value: string, fieldName: string): string {

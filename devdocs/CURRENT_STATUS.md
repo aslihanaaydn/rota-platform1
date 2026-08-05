@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/outbox-operations`
+- Güncel çalışma dalı: `main`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -228,6 +228,21 @@ RotaChat geçişinden sonra:
 - RotaTakip API imajı temiz Docker build context'inde merkezi contracts ve
   RotaChat client workspace'lerini de derleyecek şekilde doğrulandı. İmaj gerçek
   PostgreSQL bağlantısıyla açıldı ve `/api/health` başarılı döndü.
+- Beş rolün hiyerarşi ve HTTP endpoint matrisi otomatik testlerle sabitlendi.
+  Personel ve araç liste/detay uçları artık çağıran kullanıcının bölge/il
+  kapsamını uygular; personel başka kullanıcının aracını bırakamaz ve iş claim
+  sırasında kapsam dışı araç seçilemez.
+- `field_manager` mevcut geçici davranış olarak kendi ilindeki iş ve araçları
+  okuyabilir; personel dizinine erişemez ve il sorumlusu isteyen yönetim
+  komutlarını çalıştıramaz.
+- Bölge sorumlusu iş açtığında ilgili il sorumlusu da RotaChat grubuna manager
+  eklenir. İl sorumlusunun açtığı işte bölge sorumlusu otomatik eklenmez;
+  superadmin global manager senkronizasyonu korunur.
+- Bu üyelikler ana veriden bağımsız geçici PostgreSQL ve iki API containerında
+  gerçek bot/outbox akışıyla doğrulandı; geçici ortam test sonunda kaldırıldı.
+- RotaTakip API birim testleri 7 suite/38 test, HTTP E2E testleri 1 suite/30 test
+  ve RotaTakip production build'i geçti. Desktop veritabanında beş demo rolün
+  tamamı bulunmadığı için veri değiştiren seed uygulanmadı.
 
 5 Ağustos RotaChat İşler entegrasyonunda:
 
@@ -340,8 +355,8 @@ modül geçişi olarak izleniyor.
 
 ## 7. Henüz Yapılmayanlar
 
-- `field_manager` rolünün kesin yetki matrisinin ürün kararı olarak
-  netleştirilmesi ve bütün roller için API + arayüz yetki testlerinin eklenmesi
+- `field_manager` rolünün kesin saha ve yönetim yetkilerinin ürün kararı olarak
+  netleştirilmesi ve arayüz yetki testlerinin eklenmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
@@ -370,8 +385,11 @@ ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleş
 ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
 personel, araç, iş emri API'leri ve operasyon paneli PR #5 ile `main`e alındı.
 Read-only RotaChat iframe'i ile outbox operasyon ekranı RotaTakip'e bağlandı ve
-canlı Compose ortamında doğrulandı. Sıradaki ürün işi beş rolün bölge/il
-görünürlüğünü ve grup yöneticiliğini geniş canlı yetki matrisiyle doğrulamaktır.
+canlı Compose ortamında doğrulandı. Beş rolün API hiyerarşisi ve coğrafi kapsamı
+otomatik testlerle, grup yöneticiliği ise izole gerçek bot/outbox akışıyla
+doğrulandı; ayrıntılar
+[`AUTHORIZATION_MATRIX.md`](./AUTHORIZATION_MATRIX.md) dosyasındadır. Sıradaki
+ürün işi `field_manager` saha/yönetim kararını netleştirmektir.
 MSSQL `Sites` iskeletinin kaynak sistem olup olmayacağı netleşene kadar merkezi
 PostgreSQL ana kayıt sistemi olarak kalır.
 

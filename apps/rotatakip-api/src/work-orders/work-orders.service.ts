@@ -223,6 +223,9 @@ export class WorkOrdersService {
   ): Promise<WorkOrder> {
     this.assertNonEmpty(input.personnelId, 'personnelId');
     const workOrder = await this.findOne(id, actor);
+    if (input.vehicleId?.trim() && actor) {
+      await this.vehiclesService.findOne(input.vehicleId.trim(), actor);
+    }
     if (
       !['pending', 'paused'].includes(workOrder.status) ||
       workOrder.requiresReapproval

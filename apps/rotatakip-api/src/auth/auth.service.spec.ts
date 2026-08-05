@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import type { PersonnelRole } from '../personnel/personnel.types';
 import { AuthService } from './auth.service';
 
 describe('AuthService', () => {
@@ -28,5 +29,39 @@ describe('AuthService', () => {
     expect(await service.verifyAccessToken(result.accessToken)).toMatchObject({
       email: 'admin@example.com',
     });
+  });
+
+  it.each<[PersonnelRole, PersonnelRole[]]>([
+    ['personnel', ['personnel']],
+    ['field_manager', ['personnel', 'field_manager']],
+    ['province_manager', ['personnel', 'field_manager', 'province_manager']],
+    [
+      'region_manager',
+      ['personnel', 'field_manager', 'province_manager', 'region_manager'],
+    ],
+    [
+      'superadmin',
+      [
+        'personnel',
+        'field_manager',
+        'province_manager',
+        'region_manager',
+        'superadmin',
+      ],
+    ],
+  ])('applies the role hierarchy for %s', (role, allowedRequirements) => {
+    const roles: PersonnelRole[] = [
+      'personnel',
+      'field_manager',
+      'province_manager',
+      'region_manager',
+      'superadmin',
+    ];
+
+    for (const requiredRole of roles) {
+      expect(service.hasRequiredRole(role, [requiredRole])).toBe(
+        allowedRequirements.includes(requiredRole),
+      );
+    }
   });
 });

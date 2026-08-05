@@ -1,9 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/auth-user.interface';
+import { canAccessGeographicScope } from '../auth/geographic-scope';
 import { PrismaService } from '../database/prisma.service';
 import {
   AssignVehicleInput,
@@ -22,11 +25,14 @@ export class VehiclesService {
 
   constructor(private readonly prisma?: PrismaService) {}
 
-  async findAll(filters?: {
-    region?: string;
-    province?: string;
-    status?: VehicleStatus;
-  }): Promise<Vehicle[]> {
+  async findAll(
+    filters?: {
+      region?: string;
+      province?: string;
+      status?: VehicleStatus;
+    },
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle[]> {
     if (filters?.status && !VEHICLE_STATUSES.includes(filters.status)) {
       throw new BadRequestException('Geçersiz araç durumu.');
     }
@@ -41,7 +47,9 @@ export class VehiclesService {
         include: this.vehicleInclude,
         orderBy: { plate: 'asc' },
       });
-      return records.map((record) => this.toVehicle(record));
+      return records
+        .map((record) => this.toVehicle(record))
+        .filter((vehicle) => !actor || this.canAccess(vehicle, actor));
     }
 
     return [...this.vehicles.values()]
@@ -55,17 +63,20 @@ export class VehiclesService {
       .filter(
         (vehicle) => !filters?.status || vehicle.status === filters.status,
       )
+      .filter((vehicle) => !actor || this.canAccess(vehicle, actor))
       .sort((left, right) => left.plate.localeCompare(right.plate, 'tr'));
   }
 
-  async findOne(id: string): Promise<Vehicle> {
+  async findOne(id: string, actor?: AuthenticatedUser): Promise<Vehicle> {
     if (this.prisma?.enabled) {
       const record = await this.prisma.rotaVehicle.findUnique({
         where: { id },
         include: this.vehicleInclude,
       });
       if (!record) throw new NotFoundException('Araç bulunamadı.');
-      return this.toVehicle(record);
+      const vehicle = this.toVehicle(record);
+      this.assertCanAccess(vehicle, actor);
+      return vehicle;
     }
 
     const vehicle = this.vehicles.get(id);
@@ -74,11 +85,16 @@ export class VehiclesService {
       throw new NotFoundException('Araç bulunamadı.');
     }
 
+    this.assertCanAccess(vehicle, actor);
     return vehicle;
   }
 
-  async create(input: CreateVehicleInput): Promise<Vehicle> {
+  async create(
+    input: CreateVehicleInput,
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle> {
     this.validateCreateInput(input);
+    this.assertInputScope(input.region, input.province, actor);
     const plate = input.plate.trim().toLocaleUpperCase('tr-TR');
     if (this.prisma?.enabled) {
       const existing = await this.prisma.rotaVehicle.findUnique({
@@ -206,13 +222,17 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async assign(id: string, input: AssignVehicleInput): Promise<Vehicle> {
+  async assign(
+    id: string,
+    input: AssignVehicleInput,
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle> {
     const personnelId = input.personnelId?.trim();
     const workOrderId = this.requiredText(
       input.workOrderId ?? '',
       'workOrderId',
     );
-    const vehicle = await this.assertAssignable(id, personnelId);
+    const vehicle = await this.assertAssignable(id, personnelId, actor);
 
     if (this.prisma?.enabled) {
       if (!personnelId)
@@ -259,8 +279,12 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async assertAssignable(id: string, personnelId?: string): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
+  async assertAssignable(
+    id: string,
+    personnelId?: string,
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle> {
+    const vehicle = await this.findOne(id, actor);
 
     if (vehicle.status !== 'available') {
       throw new ConflictException(
@@ -287,8 +311,16 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async release(id: string): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
+  async release(id: string, actor?: AuthenticatedUser): Promise<Vehicle> {
+    const vehicle = await this.findOne(id, actor);
+    if (
+      actor?.role === 'personnel' &&
+      actor.personnelId !== vehicle.currentPersonnelId
+    ) {
+      throw new ForbiddenException(
+        'Personnel can only release their own assigned vehicle.',
+      );
+    }
     if (!vehicle.currentPersonnelId && !vehicle.currentWorkOrderId) {
       throw new ConflictException(
         'Araçta aktif bir iş emri ataması bulunmuyor.',
@@ -325,6 +357,37 @@ export class VehiclesService {
       this.assertCoordinate(input.latitude, 'latitude');
     if (input.longitude !== undefined)
       this.assertCoordinate(input.longitude, 'longitude');
+  }
+
+  private canAccess(vehicle: Vehicle, actor: AuthenticatedUser): boolean {
+    return canAccessGeographicScope(
+      actor,
+      vehicle.region,
+      vehicle.province ?? '',
+    );
+  }
+
+  private assertCanAccess(vehicle: Vehicle, actor?: AuthenticatedUser): void {
+    if (actor && !this.canAccess(vehicle, actor)) {
+      throw new ForbiddenException(
+        'Vehicle is outside the authenticated geographic scope.',
+      );
+    }
+  }
+
+  private assertInputScope(
+    region: string,
+    province: string | undefined,
+    actor?: AuthenticatedUser,
+  ): void {
+    if (
+      actor &&
+      !canAccessGeographicScope(actor, region.trim(), province?.trim() ?? '')
+    ) {
+      throw new ForbiddenException(
+        'Vehicle is outside the authenticated geographic scope.',
+      );
+    }
   }
 
   private assertCoordinate(value: number, fieldName: string): void {

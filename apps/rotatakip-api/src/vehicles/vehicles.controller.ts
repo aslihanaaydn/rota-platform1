@@ -1,7 +1,17 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import type { AuthenticatedUser } from '../auth/auth-user.interface';
 import type {
   AssignVehicleInput,
   CreateVehicleInput,
@@ -20,35 +30,43 @@ export class VehiclesController {
     @Query('region') region?: string,
     @Query('province') province?: string,
     @Query('status') status?: VehicleStatus,
+    @CurrentUser() user?: AuthenticatedUser,
   ) {
-    return this.vehiclesService.findAll({ region, province, status });
+    return this.vehiclesService.findAll({ region, province, status }, user);
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
-  findOne(@Param('id') id: string) {
-    return this.vehiclesService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.vehiclesService.findOne(id, user);
   }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('region_manager')
-  create(@Body() input: CreateVehicleInput) {
-    return this.vehiclesService.create(input);
+  create(
+    @Body() input: CreateVehicleInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.vehiclesService.create(input, user);
   }
 
   @Post(':id/assign')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('province_manager')
-  assign(@Param('id') id: string, @Body() input: AssignVehicleInput) {
-    return this.vehiclesService.assign(id, input);
+  assign(
+    @Param('id') id: string,
+    @Body() input: AssignVehicleInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.vehiclesService.assign(id, input, user);
   }
 
   @Post(':id/release')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
-  release(@Param('id') id: string) {
-    return this.vehiclesService.release(id);
+  release(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.vehiclesService.release(id, user);
   }
 }
