@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/rotachat-sass-modules`
+- Güncel çalışma dalı: `codex/ci-deduplicate-node24`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -370,10 +370,12 @@ testleri PR #11 ile tamamlandı; personel ve araç
 erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manager
 üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
-PR #12 ile `main`e birleştirildi. Sıradaki çalışma sırası:
+PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13 ile `main`e
+birleştirildi. Sıradaki çalışma sırası:
 
-1. `codex/rotachat-sass-modules` güvenli Sass dilimini gözden geçirip commit/push
-   et; CI sonrasında PR ile `main`e birleştir.
+1. `codex/ci-deduplicate-node24` workflow değişikliklerini commit/push et; PR'da
+   feature push koşusunun tekrarlanmadığını ve action uyarılarının kalktığını
+   doğrulayıp `main`e birleştir.
 2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
 3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
