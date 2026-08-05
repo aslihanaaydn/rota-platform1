@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/rotatakip-chat-iframe`
+- Güncel çalışma dalı: `codex/outbox-operations`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -34,6 +34,8 @@ bölümünden devam et.
 - Platform persistence ve RotaChat outbox PR #6 ile `main`e birleştirildi.
 - Canlı full-stack iş emri/grup yaşam döngüsü düzeltmeleri PR #7 ile
   `main`e birleştirildi.
+- Full-stack doküman finalizasyonu PR #8 ile `main`e birleştirildi.
+- RotaTakip read-only iş sohbeti PR #9 ile `main`e birleştirildi.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -354,14 +356,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ### Güncel Sıra
 
-Persistence, migration, canlı outbox akışı ve RotaTakip içindeki read-only iş
-sohbeti desktopta doğrulandı. Sıradaki çalışma sırası:
+Persistence, migration, canlı outbox akışı, read-only iş sohbeti ve outbox
+operasyon ekranı desktopta doğrulandı. Sıradaki çalışma sırası:
 
-1. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
-   retry endpoint'i ekle.
-2. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
+1. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
    yetki matrisiyle doğrula.
-3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
+2. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
 
 ### Geçmiş Bağlam
@@ -446,3 +446,10 @@ ve arşiv ekranlarına bağlandı. Gerçek arşivli grup masaüstü/mobil taray�
 doğrulandı; RotaTakip web build/lint ve 20 RotaTakip testi geçti. Mevcut
 PostgreSQL verisi silinmemeli ve bütün şema değişiklikleri yalnız
 `packages/database/prisma` altında ileri yönlü migration ile yapılmalıdır.
+
+`codex/outbox-operations` dalında superadmin outbox özet/liste endpoint'i,
+yalnız başarısız event için atomik manuel retry ve RotaTakip Entegrasyon ekranı
+eklendi. Dört yeni outbox testi dahil 21 RotaTakip unit testi ve iki istemci
+testi geçti. Canlı Compose verisinde 11/11 event tamamlanmış göründü; personel
+erişimi `403`, tamamlanmış event retry'ı `409` döndü. Masaüstü ve mobil tablo
+kaydırma alanları doğrulandı; mevcut veriye yapay hata eklenmedi.

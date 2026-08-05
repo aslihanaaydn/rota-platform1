@@ -16,8 +16,10 @@ import {
   MoreHorizontal,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Users,
+  Workflow,
   X,
   XCircle,
 } from 'lucide-react'
@@ -225,6 +227,23 @@ type ApiPersonnel = { id: string; fullName: string; region: string; availability
 type VehicleRecord = { id: string; plate: string; model: string; status: string; currentWorkOrderId?: string }
 type ApiVehicle = { id: string; plate: string; model: string; status: string; currentWorkOrderId?: string }
 type SiteRecord = { id: string; name: string; location: string; status: string }
+type OutboxStatus = 'pending' | 'processing' | 'completed' | 'failed'
+type OutboxEvent = {
+  id: string
+  type: 'work_order_created' | 'work_order_claimed' | 'work_order_status_changed'
+  status: OutboxStatus
+  attempts: number
+  lastError: string | null
+  availableAt: string
+  processedAt: string | null
+  createdAt: string
+  updatedAt: string
+  workOrder: { id: string; code: string; title: string }
+}
+type OutboxResponse = {
+  summary: Record<OutboxStatus, number> & { total: number }
+  items: OutboxEvent[]
+}
 
 const navItems = [
   { label: 'Genel Bakış', icon: LayoutDashboard, active: true },
@@ -405,6 +424,125 @@ function SitesScreen({ sites }: { sites: SiteRecord[] }) {
   )
 }
 
+const outboxStatusLabels: Record<OutboxStatus, string> = {
+  pending: 'Kuyrukta',
+  processing: 'İşleniyor',
+  completed: 'Tamamlandı',
+  failed: 'Başarısız',
+}
+
+const outboxTypeLabels: Record<OutboxEvent['type'], string> = {
+  work_order_created: 'Grup oluşturma',
+  work_order_claimed: 'Personel eşitleme',
+  work_order_status_changed: 'Durum eşitleme',
+}
+
+function IntegrationScreen({ accessToken }: { accessToken: string }) {
+  const [statusFilter, setStatusFilter] = useState<'all' | OutboxStatus>('all')
+  const [data, setData] = useState<OutboxResponse | null>(null)
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    const loadEvents = async () => {
+      try {
+        const query = statusFilter === 'all' ? '' : `?status=${statusFilter}`
+        const response = await fetch(`${API_URL}/integrations/rotachat/outbox${query}`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        })
+        const result = await response.json().catch(() => null) as OutboxResponse | { message?: string } | null
+        if (!response.ok || !result || !('items' in result)) {
+          throw new Error(result && 'message' in result ? result.message ?? 'Entegrasyon kayıtları alınamadı.' : 'Entegrasyon kayıtları alınamadı.')
+        }
+        if (active) {
+          setData(result)
+          setError('')
+        }
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Entegrasyon kayıtları alınamadı.')
+      } finally {
+        if (active) setIsLoading(false)
+      }
+    }
+
+    setIsLoading(true)
+    void loadEvents()
+    const refreshTimer = window.setInterval(() => { void loadEvents() }, 10_000)
+    return () => {
+      active = false
+      window.clearInterval(refreshTimer)
+    }
+  }, [accessToken, reloadKey, statusFilter])
+
+  const retryEvent = async (eventId: string) => {
+    setRetryingId(eventId)
+    setError('')
+    try {
+      const response = await fetch(`${API_URL}/integrations/rotachat/outbox/${eventId}/retry`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      const result = await response.json().catch(() => null) as { message?: string } | null
+      if (!response.ok) throw new Error(result?.message ?? 'Event yeniden kuyruğa alınamadı.')
+      setReloadKey((current) => current + 1)
+    } catch (retryError) {
+      setError(retryError instanceof Error ? retryError.message : 'Event yeniden kuyruğa alınamadı.')
+    } finally {
+      setRetryingId(null)
+    }
+  }
+
+  const formatDate = (value: string) => new Date(value).toLocaleString('tr-TR')
+  const summary = data?.summary ?? { total: 0, pending: 0, processing: 0, completed: 0, failed: 0 }
+
+  return (
+    <section className="assignment-page integration-page">
+      <div className="page-heading">
+        <div><h1>RotaChat entegrasyonu</h1><p>İş emri olaylarının sohbet sistemine aktarım durumunu izleyin.</p></div>
+        <button className="secondary-button" type="button" disabled={isLoading} onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={17} /> Yenile</button>
+      </div>
+
+      <div className="integration-summary" aria-label="Entegrasyon durumu">
+        <button type="button" className={statusFilter === 'failed' ? 'selected' : ''} onClick={() => setStatusFilter('failed')}><span>Başarısız</span><strong>{summary.failed}</strong></button>
+        <button type="button" className={statusFilter === 'pending' ? 'selected' : ''} onClick={() => setStatusFilter('pending')}><span>Kuyrukta</span><strong>{summary.pending}</strong></button>
+        <button type="button" className={statusFilter === 'processing' ? 'selected' : ''} onClick={() => setStatusFilter('processing')}><span>İşleniyor</span><strong>{summary.processing}</strong></button>
+        <button type="button" className={statusFilter === 'completed' ? 'selected' : ''} onClick={() => setStatusFilter('completed')}><span>Tamamlandı</span><strong>{summary.completed}</strong></button>
+      </div>
+
+      <div className="integration-panel">
+        <div className="integration-toolbar">
+          <div><h2>Event geçmişi</h2><span>Son {data?.items.length ?? 0} / toplam {summary.total} kayıt</span></div>
+          <div className="integration-filters" role="tablist" aria-label="Event durumu">
+            {([['all', 'Tümü'], ['failed', 'Başarısız'], ['pending', 'Kuyrukta'], ['processing', 'İşleniyor'], ['completed', 'Tamamlandı']] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={statusFilter === value} className={statusFilter === value ? 'selected' : ''} onClick={() => setStatusFilter(value)}>{label}</button>)}
+          </div>
+        </div>
+        {error && <div className="integration-error" role="alert">{error}</div>}
+        <div className="table-wrap">
+          <table className="integration-table">
+            <thead><tr><th>İş emri</th><th>Olay</th><th>Durum</th><th>Deneme</th><th>Zaman</th><th>Son hata</th><th><span className="sr-only">İşlem</span></th></tr></thead>
+            <tbody>
+              {data?.items.map((event) => <tr key={event.id}>
+                <td><strong className="work-code">{event.workOrder.code}</strong><span>{event.workOrder.title}</span></td>
+                <td>{outboxTypeLabels[event.type]}</td>
+                <td><span className={`status-badge integration-status-${event.status}`}>{outboxStatusLabels[event.status]}</span></td>
+                <td>{event.attempts}</td>
+                <td><span>{formatDate(event.createdAt)}</span>{event.status === 'failed' && <small>Sonraki: {formatDate(event.availableAt)}</small>}</td>
+                <td><span className="integration-error-message" title={event.lastError ?? ''}>{event.lastError ?? '—'}</span></td>
+                <td>{event.status === 'failed' && <button className="secondary-button retry-button" type="button" disabled={retryingId === event.id} onClick={() => { void retryEvent(event.id) }}><RotateCcw size={16} /> {retryingId === event.id ? 'Kuyruklanıyor' : 'Yeniden dene'}</button>}</td>
+              </tr>)}
+            </tbody>
+          </table>
+          {isLoading && !data && <div className="empty-state"><RefreshCw className="spin" size={24} /><strong>Eventler yükleniyor</strong></div>}
+          {!isLoading && data?.items.length === 0 && <div className="empty-state"><Workflow size={25} /><strong>Bu durumda event bulunmuyor</strong><span>Worker kayıtları burada otomatik güncellenir.</span></div>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 type ProfileInfo = { initials: string; fullName: string; firstName: string; lastName: string; role: string; region: string }
 
 function ProfileScreen({ profile }: { profile: ProfileInfo }) {
@@ -442,7 +580,7 @@ function App() {
   const [chatWorkOrder, setChatWorkOrder] = useState<WorkOrder | null>(null)
   const [newOrderRegion, setNewOrderRegion] = useState<TurkeyRegion | null>(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [activePage, setActivePage] = useState<'overview' | 'assignment' | 'active' | 'personnel' | 'vehicles' | 'sites' | 'archive' | 'profile'>('overview')
+  const [activePage, setActivePage] = useState<'overview' | 'assignment' | 'active' | 'personnel' | 'vehicles' | 'sites' | 'archive' | 'integration' | 'profile'>('overview')
 
   useEffect(() => {
     if (!session) return
@@ -681,6 +819,10 @@ function App() {
             <ClipboardCheck size={19} />
             <span>Arşiv</span>
           </button>
+          {session.user.role === 'superadmin' && <button className={`nav-item ${activePage === 'integration' ? 'active' : ''}`} type="button" onClick={() => { setActivePage('integration'); setIsSidebarOpen(false) }}>
+            <Workflow size={19} />
+            <span>Entegrasyon</span>
+          </button>}
         </nav>
 
         <button className={`sidebar-user ${activePage === 'profile' ? 'active' : ''}`} type="button" onClick={() => { setActivePage('profile'); setIsSidebarOpen(false) }}>
@@ -748,6 +890,7 @@ function App() {
         {activePage === 'personnel' && <PersonnelScreen personnel={personnel} />}
         {activePage === 'vehicles' && <VehiclesScreen vehicles={vehicles} />}
         {activePage === 'sites' && <SitesScreen sites={sites} />}
+        {activePage === 'integration' && <IntegrationScreen accessToken={session.accessToken} />}
         {activePage === 'profile' && <ProfileScreen profile={profile} />}
         <div className={`content-area ${activePage === 'overview' ? '' : 'overview-hidden'}`}>
           <section className="page-heading">

@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/rotatakip-chat-iframe`
+- Güncel çalışma dalı: `codex/outbox-operations`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -214,6 +214,12 @@ RotaChat geçişinden sonra:
   hazırlanıyor, yetki hatası, yenileme ve responsive pencere durumları vardır.
 - Gerçek Compose ortamında arşivlenmiş işin 9 mesajlık sohbet geçmişi iframe
   içinde masaüstü ve mobil görünümde doğrulandı.
+- Superadmin için outbox durum sayaçları, filtrelenebilir event geçmişi ve
+  yalnız başarısız eventlerde görünen manuel retry işlemi RotaTakip yönetim
+  ekranına eklendi. Personel endpoint'ten `403`; başarısız dışındaki retry
+  isteği `409` alır.
+- Canlı Compose verisindeki 11 eventin tamamı `completed` olarak görüntülendi;
+  başarısız, kuyrukta ve işleniyor sayaçları sıfırdı.
 - RotaTakip web production Docker/Nginx servisi Compose'a eklendi. RotaChat
   `5173`, RotaTakip `5174` portunda birlikte çalışır.
 - Geçici PostgreSQL'de 18 migration sıfırdan deploy edildi; seed iki kez
@@ -337,7 +343,6 @@ modül geçişi olarak izleniyor.
 - `field_manager` rolünün kesin yetki matrisinin ürün kararı olarak
   netleştirilmesi ve bütün roller için API + arayüz yetki testlerinin eklenmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
-- Outbox başarısızlıkları için yönetim ekranı, metrik ve manuel retry işlemi
 - RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
 - Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
 
@@ -364,11 +369,11 @@ embed, CI, Docker ve teknik borç çalışmaları önceliklidir. Güncel sıra i
 ellO -> RotaChat dönüşümü, tipli entegrasyon istemcisi, canlı API sözleşme testi
 ve merkezi Prisma sahipliği `main`e alındı. `glsimayy-rotatakip` dalındaki JWT,
 personel, araç, iş emri API'leri ve operasyon paneli PR #5 ile `main`e alındı.
-Read-only RotaChat iframe'i RotaTakip iş ekranlarına bağlandı ve canlı Compose
-ortamında doğrulandı. Sıradaki ürün işi outbox için operasyonel görünürlük,
-başarısız event sayacı ve manuel retry eklemektir. MSSQL `Sites` iskeletinin
-kaynak sistem olup olmayacağı netleşene kadar merkezi PostgreSQL ana kayıt
-sistemi olarak kalır.
+Read-only RotaChat iframe'i ile outbox operasyon ekranı RotaTakip'e bağlandı ve
+canlı Compose ortamında doğrulandı. Sıradaki ürün işi beş rolün bölge/il
+görünürlüğünü ve grup yöneticiliğini geniş canlı yetki matrisiyle doğrulamaktır.
+MSSQL `Sites` iskeletinin kaynak sistem olup olmayacağı netleşene kadar merkezi
+PostgreSQL ana kayıt sistemi olarak kalır.
 
 Laptop devam talimatları ve doğrulama komutları
 [`devdocs/emir/HANDOFF.md`](./emir/HANDOFF.md) içinde tutulur.

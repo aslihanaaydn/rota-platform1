@@ -87,10 +87,16 @@ açılan iş sohbeti penceresinde iframe olarak gösterir. Kullanıcı RotaChat'
 ayrıca giriş yapmaz; panel yükleme, yetki, grup hazırlanıyor ve yeniden deneme
 durumlarını yönetir.
 
+`GET /api/integrations/rotachat/outbox` superadmin için event sayaçlarını ve
+son eventleri döndürür. RotaTakip yönetim menüsündeki Entegrasyon ekranı bu
+kayıtları on saniyede bir yeniler. `POST
+/api/integrations/rotachat/outbox/:id/retry` yalnız `failed` eventi atomik olarak
+yeniden kuyruğa alır; personel erişimi ve geçersiz durum retry'ı engellenir.
+
 ## Doğrulama
 
 - `npm run build:rotatakip`: geçti
-- `npm run test:rotatakip`: 16 RotaTakip unit testi ve 2 RotaChat istemci testi
+- `npm run test:rotatakip`: 21 RotaTakip unit testi ve 2 RotaChat istemci testi
   geçti
 - Gerçek PostgreSQL persistence/outbox paketi: 3 test geçti; toplam RotaTakip
   API sonucu 6 suite/20 test
@@ -102,6 +108,8 @@ durumlarını yönetir.
 - Superadmin girişi ve operasyon dashboard'u gerçek tarayıcıda doğrulandı
 - Read-only iş sohbeti masaüstü ve mobil görünümde gerçek arşivli RotaChat
   grubuna karşı doğrulandı; mesaj geçmişi, yenileme ve klavyeyle kapatma geçti
+- Entegrasyon ekranı canlı 11 tamamlanmış eventle masaüstü/mobil doğrulandı;
+  personel erişimi `403`, tamamlanmış event retry'ı `409` döndü
 
 Geçici PostgreSQL'de 18 migration sıfırdan deploy edildi, idempotent seed iki
 kez çalıştırıldı ve custom-format yedek ayrı recovery veritabanına başarıyla
