@@ -10,7 +10,7 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/field-manager-site-scope`
+- Güncel çalışma dalı: `codex/rotachat-sass-modules`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -358,13 +358,22 @@ E2E senaryosu bu çıktıyla geçti. Bootstrap ve yerel tema zincirindeki eski S
 `@import`/fonksiyon uyarıları devam ediyor; yalnızca susturulmadı ve ayrı bir
 modül geçişi olarak izleniyor.
 
+6 Ağustos'ta güvenli Sass modernizasyon dilimi uygulandı. Bağımsız ikon zinciri
+`@use` modüllerine, projeye ait `mix`, `quote` ve `darken` çağrıları resmi Sass
+modüllerine taşındı. Eski/yeni expanded CSS çıktıları seçici ve değer düzeyinde
+eşdeğer doğrulandı; production CSS boyutu değişmedi. Tam giriş zincirini `@use`
+yapmak Bootstrap 5.3'ün aşağı yönlü `.small` benzeri `@extend` davranışını
+değiştirdiği için uygulanmadı. Kalan uyarılar susturulmadı; Bootstrap'ın modül
+uyumlu sürümü veya kontrollü tema ayrıştırması bekleniyor. Typecheck, 17 suite/53
+unit test, production build ve 40/40 Playwright senaryosu geçti.
+
 ## 7. Henüz Yapılmayanlar
 
 - `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
 - Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
-- RotaChat'te Rota Platform için gereksiz özelliklerin ürün kararıyla azaltılması
-- Eski Bootstrap SCSS `@import` zincirinin modern Sass modüllerine taşınması
+- Bootstrap tema zincirinin modül uyumlu upstream sürüme geçirilmesi veya özel
+  tema katmanının kontrollü biçimde ayrıştırılması
 
 ## 8. Önerilen Sıradaki İş
 

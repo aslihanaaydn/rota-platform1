@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/field-manager-site-scope`
+- Güncel çalışma dalı: `codex/rotachat-sass-modules`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -347,7 +347,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   Typecheck, 52 unit, production build ve 39 Playwright E2E geçti.
 - Bootstrap ve yerel tema zincirindeki eski Sass `@import`/fonksiyon uyarıları
   devam ediyor. Bunlar build veya testleri bozmuyor ve yapılandırmayla
-  susturulmadı; modern Sass modül geçişi ayrı teknik borçtur. Reactstrap
+  susturulmadı. 6 Ağustos'ta ikon zinciri `@use` modüllerine ve projeye ait eski
+  global fonksiyonlar resmi Sass modüllerine taşındı. Expanded CSS çıktısı eski
+  sürümle eşdeğer, 53 unit ve 40/40 Playwright testi geçti. Tam giriş zinciri
+  Bootstrap 5.3'ün aşağı yönlü `@extend` davranışını değiştirdiği için zorlanmadı;
+  kalan geçiş upstream Bootstrap desteği veya kontrollü tema ayrıştırması ister.
+  Reactstrap
   tooltip/alert ve büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
 - Yerel Node `24.14.0`, `jsdom 30.0.1` tarafından istenen `24.15.0` patch
   seviyesinin gerisindedir. Testler geçti; sonraki ortam kurulumunda Node güncel
@@ -364,12 +369,18 @@ operasyon ekranı desktopta doğrulandı. Beş rolün API hiyerarşisi/coğrafi 
 testleri PR #11 ile tamamlandı; personel ve araç
 erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manager
 üyelikleri ayrı geçici PostgreSQL ve iki API containerında canlı doğrulandı;
-geçici ortam kaldırıldı ve ana database değiştirilmedi. Sıradaki çalışma sırası:
+geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
+PR #12 ile `main`e birleştirildi. Sıradaki çalışma sırası:
 
-1. `codex/field-manager-site-scope` değişikliklerini gözden geçirip commit/push
+1. `codex/rotachat-sass-modules` güvenli Sass dilimini gözden geçirip commit/push
    et; CI sonrasında PR ile `main`e birleştir.
-2. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
+2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
+   modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
+3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
+
+Arama sekmesi kaldırılmış durumda; sesli arama, destek ve çalışan diğer RotaChat
+özellikleri düşük kullanım varsayımıyla silinmeyecek.
 
 Saha sorumlusu MVP'si bu dalda tamamlandı: tek `siteId` JWT'ye taşınır; iş,
 araç ve personel görünürlüğü sahayla sınırlıdır; claim, yeniden onay ve diğer
