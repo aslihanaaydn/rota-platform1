@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/rotatakip-chat-iframe`
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
 - RotaTakip entegrasyon istemcisi PR #2 ile `main`e birleştirildi.
@@ -354,16 +354,14 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
 
 ### Güncel Sıra
 
-Persistence, migration ve canlı outbox akışı desktopta doğrulandı. Sıradaki
-çalışma sırası:
+Persistence, migration, canlı outbox akışı ve RotaTakip içindeki read-only iş
+sohbeti desktopta doğrulandı. Sıradaki çalışma sırası:
 
-1. RotaTakip iş detayı arayüzüne `GET /api/work-orders/:id/chat/embed` sonucunu
-   kullanan read-only iframe panelini ekle.
-2. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
+1. Outbox eventleri için başarısız event sayacı, yönetici görünümü ve manuel
    retry endpoint'i ekle.
-3. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
+2. Beş rolün bölge/il görünürlüğü ve grup yöneticiliğini geniş canlı
    yetki matrisiyle doğrula.
-4. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
+3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
    ekip kararı gelmeden onu Nest modülüne bağlama.
 
 ### Geçmiş Bağlam
@@ -443,6 +441,8 @@ yürütülmelidir.
 RotaTakip'in bellek depolarını PostgreSQL'e taşıma ve iş emri olaylarını
 `@rota/rotachat-client` üzerinden transactional outbox'a bağlama işleri
 `codex/emir-platform-persistence` branch'inde tamamlandı. Backend read-only embed
-endpoint'i hazırdır; kalan ürün işi iframe'i RotaTakip iş detayı arayüzünde
-göstermektir. Mevcut PostgreSQL verisi silinmemeli ve bütün şema değişiklikleri
-yalnız `packages/database/prisma` altında ileri yönlü migration ile yapılmalıdır.
+endpoint'i `codex/rotatakip-chat-iframe` dalında RotaTakip genel bakış, aktif işler
+ve arşiv ekranlarına bağlandı. Gerçek arşivli grup masaüstü/mobil tarayıcıda
+doğrulandı; RotaTakip web build/lint ve 20 RotaTakip testi geçti. Mevcut
+PostgreSQL verisi silinmemeli ve bütün şema değişiklikleri yalnız
+`packages/database/prisma` altında ileri yönlü migration ile yapılmalıdır.

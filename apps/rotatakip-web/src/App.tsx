@@ -9,10 +9,13 @@ import {
   ClipboardCheck,
   Clock3,
   LayoutDashboard,
+  LockKeyhole,
   MapPin,
   Menu,
+  MessageSquareText,
   MoreHorizontal,
   Plus,
+  RefreshCw,
   Search,
   Users,
   X,
@@ -69,6 +72,11 @@ type ApiWorkOrder = {
   createdAt: string
 }
 
+type ChatEmbedResponse = {
+  url: string
+  expiresAt: string
+}
+
 const apiStatusToUiStatus: Record<string, WorkStatus> = {
   pending: 'waiting',
   accepted: 'active',
@@ -103,6 +111,103 @@ function toUiWorkOrder(workOrder: ApiWorkOrder): WorkOrder {
     region: turkeyRegions.includes(workOrder.region as TurkeyRegion) ? workOrder.region as TurkeyRegion : undefined,
     apiStatus: workOrder.status,
   }
+}
+
+function WorkOrderChatDialog({
+  workOrder,
+  accessToken,
+  onClose,
+}: {
+  workOrder: WorkOrder
+  accessToken: string
+  onClose: () => void
+}) {
+  const [embedUrl, setEmbedUrl] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [onClose])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    const loadEmbed = async () => {
+      setIsLoading(true)
+      setError(null)
+      setEmbedUrl(null)
+
+      try {
+        const response = await fetch(`${API_URL}/work-orders/${workOrder.id}/chat/embed`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        })
+        const result = await response.json().catch(() => null) as ChatEmbedResponse | { message?: string | string[] } | null
+
+        if (!response.ok || !result || !('url' in result)) {
+          const responseMessage = result && 'message' in result ? result.message : null
+          const message = Array.isArray(responseMessage) ? responseMessage.join(' ') : responseMessage
+          if (response.status === 409) throw new Error('Sohbet grubu hazırlanıyor. Birkaç saniye sonra yeniden deneyin.')
+          if (response.status === 403) throw new Error('Bu işin sohbetini görüntüleme yetkiniz bulunmuyor.')
+          throw new Error(message || 'İş sohbeti yüklenemedi.')
+        }
+
+        setEmbedUrl(result.url)
+      } catch (loadError) {
+        if (controller.signal.aborted) return
+        setError(loadError instanceof Error ? loadError.message : 'İş sohbeti yüklenemedi.')
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false)
+      }
+    }
+
+    void loadEmbed()
+    return () => controller.abort()
+  }, [accessToken, reloadKey, workOrder.id])
+
+  return (
+    <div className="modal-backdrop chat-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <section className="chat-dialog" role="dialog" aria-modal="true" aria-labelledby="work-chat-title">
+        <header className="chat-dialog-header">
+          <div className="chat-dialog-heading">
+            <span className="chat-dialog-icon"><MessageSquareText size={21} /></span>
+            <div>
+              <span>{workOrder.code}</span>
+              <h2 id="work-chat-title">{workOrder.title}</h2>
+              <p>{workOrder.location} · {workOrder.operator}</p>
+            </div>
+          </div>
+          <div className="chat-dialog-actions">
+            <span className="chat-readonly"><LockKeyhole size={15} /> Salt okunur</span>
+            <button className="icon-button" type="button" aria-label="Sohbet bağlantısını yenile" title="Sohbeti yenile" disabled={isLoading} onClick={() => setReloadKey((current) => current + 1)}>
+              <RefreshCw size={18} />
+            </button>
+            <button className="icon-button" type="button" aria-label="Pencereyi kapat" title="Kapat" onClick={onClose}>
+              <X size={20} />
+            </button>
+          </div>
+        </header>
+
+        <div className="chat-dialog-body">
+          {isLoading && <div className="chat-dialog-state" role="status"><RefreshCw className="spin" size={28} /><strong>İş sohbeti açılıyor</strong><span>Güvenli bağlantı hazırlanıyor.</span></div>}
+          {!isLoading && error && <div className="chat-dialog-state chat-dialog-error" role="alert"><XCircle size={30} /><strong>Sohbet açılamadı</strong><span>{error}</span><button className="secondary-button" type="button" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={17} /> Yeniden dene</button></div>}
+          {!isLoading && embedUrl && <iframe className="work-chat-frame" src={embedUrl} title={`${workOrder.code} iş emri sohbeti`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" />}
+        </div>
+      </section>
+    </div>
+  )
 }
 
 type TurkeyRegion = 'Marmara' | 'Ege' | 'Akdeniz' | 'İç Anadolu' | 'Karadeniz' | 'Doğu Anadolu' | 'Güneydoğu Anadolu'
@@ -228,7 +333,7 @@ function PendingOrdersScreen({
   )
 }
 
-function ActiveOrdersScreen({ workOrders, canUpdate, onUpdate }: { workOrders: WorkOrder[]; canUpdate: boolean; onUpdate: (workOrderId: string, status: string) => void }) {
+function ActiveOrdersScreen({ workOrders, canUpdate, onUpdate, onOpenChat }: { workOrders: WorkOrder[]; canUpdate: boolean; onUpdate: (workOrderId: string, status: string) => void; onOpenChat: (workOrder: WorkOrder) => void }) {
   const activeOrders = [...workOrders]
     .filter((workOrder) => workOrder.status === 'active')
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
@@ -248,7 +353,10 @@ function ActiveOrdersScreen({ workOrders, canUpdate, onUpdate }: { workOrders: W
               <span className="status-badge status-active">{{ accepted: 'İş alındı', en_route: 'Yolda', on_site: 'Yapım aşamasında', paused: 'Ara verildi' }[order.apiStatus ?? 'accepted'] ?? 'Sahada'}</span>
               <div><strong>{order.code}</strong><h2>{order.title}</h2><p><MapPin size={15} /> {order.location}{order.region ? ` · ${order.region}` : ''}</p></div>
               <div className="active-order-personnel"><span>Personel</span><strong>{order.personnel}</strong></div>
-              {canUpdate && <div className="work-progress-actions">{(order.apiStatus === 'accepted' || order.apiStatus === 'en_route') && <button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'on_site')}>Yapım aşamasına al</button>}{order.apiStatus === 'on_site' && <><button className="secondary-button" type="button" onClick={() => onUpdate(order.id, 'paused')}>Ara ver</button><button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'completed')}>Tamamlandı</button></>}{order.apiStatus === 'paused' && <button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'on_site')}>Devam et</button>}</div>}
+              <div className="work-progress-actions">
+                <button className="secondary-button" type="button" onClick={() => onOpenChat(order)}><MessageSquareText size={17} /> Sohbet</button>
+                {canUpdate && <>{(order.apiStatus === 'accepted' || order.apiStatus === 'en_route') && <button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'on_site')}>Yapım aşamasına al</button>}{order.apiStatus === 'on_site' && <><button className="secondary-button" type="button" onClick={() => onUpdate(order.id, 'paused')}>Ara ver</button><button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'completed')}>Tamamlandı</button></>}{order.apiStatus === 'paused' && <button className="primary-button" type="button" onClick={() => onUpdate(order.id, 'on_site')}>Devam et</button>}</>}
+              </div>
             </article>
           ))}
         </div>
@@ -257,7 +365,7 @@ function ActiveOrdersScreen({ workOrders, canUpdate, onUpdate }: { workOrders: W
   )
 }
 
-function ArchiveScreen({ workOrders }: { workOrders: WorkOrder[] }) {
+function ArchiveScreen({ workOrders, onOpenChat }: { workOrders: WorkOrder[]; onOpenChat: (workOrder: WorkOrder) => void }) {
   const completedOrders = [...workOrders]
     .filter((workOrder) => workOrder.apiStatus === 'completed')
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
@@ -265,7 +373,7 @@ function ArchiveScreen({ workOrders }: { workOrders: WorkOrder[] }) {
   return (
     <section className="assignment-page">
       <div className="page-heading"><div><h1>Arşiv</h1><p>Tamamlanan iş emirleri burada saklanır.</p></div><span className="assignment-count active-count">{completedOrders.length} tamamlanan iş</span></div>
-      {completedOrders.length === 0 ? <div className="assignment-no-orders"><ClipboardCheck size={34} /><h2>Arşivde iş bulunmuyor</h2><p>Tamamlanan iş emirleri burada görünecek.</p></div> : <div className="active-orders-list">{completedOrders.map((order) => <article key={order.id} className="active-order-card"><span className="status-badge status-active">Tamamlandı</span><div><strong>{order.code}</strong><h2>{order.title}</h2><p><MapPin size={15} /> {order.location}{order.region ? ` · ${order.region}` : ''}</p></div><div className="active-order-personnel"><span>Personel</span><strong>{order.personnel}</strong></div></article>)}</div>}
+      {completedOrders.length === 0 ? <div className="assignment-no-orders"><ClipboardCheck size={34} /><h2>Arşivde iş bulunmuyor</h2><p>Tamamlanan iş emirleri burada görünecek.</p></div> : <div className="active-orders-list">{completedOrders.map((order) => <article key={order.id} className="active-order-card"><span className="status-badge status-active">Tamamlandı</span><div><strong>{order.code}</strong><h2>{order.title}</h2><p><MapPin size={15} /> {order.location}{order.region ? ` · ${order.region}` : ''}</p></div><div className="archive-order-actions"><div className="active-order-personnel"><span>Personel</span><strong>{order.personnel}</strong></div><button className="secondary-button" type="button" onClick={() => onOpenChat(order)}><MessageSquareText size={17} /> Sohbet</button></div></article>)}</div>}
     </section>
   )
 }
@@ -331,6 +439,7 @@ function App() {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState<'all' | WorkStatus>('all')
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [chatWorkOrder, setChatWorkOrder] = useState<WorkOrder | null>(null)
   const [newOrderRegion, setNewOrderRegion] = useState<TurkeyRegion | null>(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [activePage, setActivePage] = useState<'overview' | 'assignment' | 'active' | 'personnel' | 'vehicles' | 'sites' | 'archive' | 'profile'>('overview')
@@ -522,28 +631,9 @@ function App() {
       setWorkOrders((current) => [toUiWorkOrder(result), ...current])
       setIsModalOpen(false)
       setNewOrderRegion(null)
-      return
     } catch (createError) {
       window.alert(createError instanceof Error ? createError.message : 'İş emri oluşturulamadı.')
-      return
     }
-
-    setWorkOrders((current) => [
-      {
-        id: String(Date.now()),
-        code: `${operatorCode[operator]}-EF-${132202 + current.length}`,
-        title: String(form.get('title')),
-        operator,
-        location: String(form.get('location')),
-        status: 'waiting',
-        personnel: 'Atama bekliyor',
-        createdAt: 'Şimdi',
-        region: newOrderRegion ?? undefined,
-      },
-      ...current,
-    ])
-    setIsModalOpen(false)
-    setNewOrderRegion(null)
   }
 
   return (
@@ -653,8 +743,8 @@ function App() {
         </header>
 
         {activePage === 'assignment' && <PendingOrdersScreen workOrders={workOrders} vehicles={vehicles} personnel={personnel} canRespond={session.user.role === 'personnel'} onAccept={(workOrderId) => { void respondToWorkOrder(workOrderId, 'claim') }} onDecline={(workOrderId) => { void respondToWorkOrder(workOrderId, 'decline') }} onAssignVehicle={(workOrderId, vehicleId) => { void assignVehicleToWorkOrder(workOrderId, vehicleId) }} onAssignPersonnel={(workOrderId, personnelId) => { void assignPersonnelToWorkOrder(workOrderId, personnelId) }} />}
-        {activePage === 'active' && <ActiveOrdersScreen workOrders={workOrders} canUpdate={session.user.role === 'personnel'} onUpdate={(workOrderId, status) => { void updateWorkOrderProgress(workOrderId, status) }} />}
-        {activePage === 'archive' && <ArchiveScreen workOrders={workOrders} />}
+        {activePage === 'active' && <ActiveOrdersScreen workOrders={workOrders} canUpdate={session.user.role === 'personnel'} onUpdate={(workOrderId, status) => { void updateWorkOrderProgress(workOrderId, status) }} onOpenChat={setChatWorkOrder} />}
+        {activePage === 'archive' && <ArchiveScreen workOrders={workOrders} onOpenChat={setChatWorkOrder} />}
         {activePage === 'personnel' && <PersonnelScreen personnel={personnel} />}
         {activePage === 'vehicles' && <VehiclesScreen vehicles={vehicles} />}
         {activePage === 'sites' && <SitesScreen sites={sites} />}
@@ -778,8 +868,9 @@ function App() {
                           <button
                             className="icon-button row-action"
                             type="button"
-                            aria-label={`${workOrder.code} işlemleri`}
-                            title="İşlemler"
+                            aria-label={`${workOrder.code} sohbetini aç`}
+                            title="İş sohbetini aç"
+                            onClick={() => setChatWorkOrder(workOrder)}
                           >
                             <MoreHorizontal size={20} />
                           </button>
@@ -800,6 +891,8 @@ function App() {
           </section>
         </div>
       </main>
+
+      {chatWorkOrder && <WorkOrderChatDialog workOrder={chatWorkOrder} accessToken={session.accessToken} onClose={() => setChatWorkOrder(null)} />}
 
       {isModalOpen && (
         <div className="modal-backdrop" role="presentation">
