@@ -64,6 +64,9 @@ services:
       AUTH_BOOTSTRAP_PASSWORD: ${ROTATAKIP_ADMIN_PASSWORD:-change-me-in-production}
       AUTH_BOOTSTRAP_PERSONNEL_EMAIL: ${ROTATAKIP_PERSONNEL_EMAIL:-personel@example.com}
       AUTH_BOOTSTRAP_PERSONNEL_PASSWORD: ${ROTATAKIP_PERSONNEL_PASSWORD:-change-me-in-production}
+      ROTACHAT_API_URL: http://rotachat-api:3000/api
+      ROTACHAT_WEB_URL: ${ROTACHAT_WEB_URL:-http://localhost:5173}
+      ROTACHAT_BOT_SECRET: ${BOT_WEBHOOK_SECRET:?set BOT_WEBHOOK_SECRET in root .env}
     ports:
       - "127.0.0.1:3100:3100"
     depends_on:
@@ -136,7 +139,7 @@ services:
       BOT_WEBHOOK_SECRET: ${BOT_WEBHOOK_SECRET:?set BOT_WEBHOOK_SECRET in root .env}
       ROTATAKIP_API_URL: http://rotatakip-api:3100/api
       ROTATAKIP_DEFAULT_REGION: ${ROTATAKIP_DEFAULT_REGION:-Marmara}
-      ROTATAKIP_DEFAULT_PROVINCE: ${ROTATAKIP_DEFAULT_PROVINCE:-İstanbul}
+      ROTATAKIP_DEFAULT_PROVINCE: ${ROTATAKIP_DEFAULT_PROVINCE:-Istanbul}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

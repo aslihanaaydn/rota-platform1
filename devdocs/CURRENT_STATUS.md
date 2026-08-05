@@ -10,8 +10,8 @@ Son güncelleme: 5 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/emir-platform-persistence`
-- Güncel `main` commit'i: `852dfce`
+- Güncel çalışma dalı: `codex/full-stack-integration-fix`
+- Güncel `main` commit'i: `9280f8d`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
 - Rota Platform foundation commit'i: `6e750c3`
@@ -182,7 +182,7 @@ RotaChat geçişinden sonra:
   ve 70 şemayla yenilendi
 - Veri modeli: 13 model, 14 enum ve 27 ilişkiyle yeniden üretildi
 - RotaTakip API/web build: geçti
-- RotaTakip API testleri: 6 suite, 19 test geçti (3 gerçek PostgreSQL testi)
+- RotaTakip API testleri: 6 suite, 20 test geçti (3 gerçek PostgreSQL testi)
 - RotaChat entegrasyon istemcisi: 2 birim testi ve gerçek API'ye karşı 1 tam
   iş emri sohbet yaşam döngüsü testi geçti
 - RotaTakip superadmin girişi ve operasyon paneli: tarayıcıda doğrulandı
@@ -329,17 +329,6 @@ modül geçişi olarak izleniyor.
 
 ## 7. Henüz Yapılmayanlar
 
-- Bölgesel rol, bölge, il, saha ve iş kodu tabloları
-- RotaChat web adresinin `http://localhost:5173`, RotaTakip web adresinin
-  `http://localhost:5174` olarak geliştirme, Docker ve dokümantasyon genelinde
-  tek biçimde sabitlenmesi
-- Kullanıcı onayı sonrasında mevcut geliştirme verilerinin kontrollü olarak
-  temizlenmesi; korunması gereken sistem kayıtları belirlenerek geri dönüş
-  yedeği alınması
-- Merkezi Prisma şemasının RotaChat ve RotaTakip'in kalıcı ihtiyaçlarını birlikte
-  karşılayacak biçimde ileri yönlü migrationlarla genişletilmesi
-- Demo hesapların `superadmin`, `region_manager`, `province_manager`,
-  `field_manager` ve `user` rollerini temsil edecek şekilde yeniden oluşturulması
 - `field_manager` rolünün kesin yetki matrisinin ürün kararı olarak
   netleştirilmesi ve bütün roller için API + arayüz yetki testlerinin eklenmesi
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
@@ -352,9 +341,16 @@ modül geçişi olarak izleniyor.
 ## 8. Önerilen Sıradaki İş
 
 Merkezi persistence, rol seed'i, `5173`/`5174` Docker düzeni ve transactional
-RotaChat outbox tamamlandı. Gerçek/verili setup'ta migration henüz uygulanmadı;
-orada ilk adım mevcut dump'ı almak ve restore hedefinde doğrulamak, ardından 18
-migration'ı deploy etmektir. Geliştirme verileri otomatik temizlenmemelidir.
+RotaChat outbox tamamlandı. Desktopta yeni external volume ile 18 migration
+uygulandı ve full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
+mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
+
+Canlı testte iki entegrasyon kusuru bulundu ve `codex/full-stack-integration-fix`
+dalında düzeltildi: il upsert'i normalize `(regionId, code)` anahtarını kullanır;
+RotaChat grubu işi açan yetkiliyi ilk manager/participant olarak yollar. Personel
+artık doğrudan `completed` veya `cancelled` yapamaz; `completed_pending_approval`
+sonrasında yetkili kapatır. Canlı sonuç: `6/6` outbox tamamlandı, sohbet `9`
+mesajla arşivlendi ve arşivli embed URL'si üretildi.
 
 Bu bölüm platformun genel geliştirme planını gösterir. Emir'in mevcut çalışma
 kapsamı yalnızca RotaChat'tir. RotaChat API, web, bot API, realtime iletişim,
