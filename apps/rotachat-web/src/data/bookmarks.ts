@@ -18,6 +18,7 @@ export interface BookMarkTypes {
     name: string | null;
     type: "direct" | "group" | "management";
     parentConversationId: string | null;
+    isArchived: boolean;
   };
   sender: {
     id: string;

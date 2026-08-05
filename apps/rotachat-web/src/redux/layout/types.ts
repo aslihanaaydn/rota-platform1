@@ -10,7 +10,7 @@ export interface LayoutState {
   activeTab:
     | TABS.ADMIN
     | TABS.BOOKMARK
-    | TABS.CALLS
+    | TABS.JOBS
     | TABS.CHAT
     | TABS.CONTACTS
     | TABS.SUPPORT

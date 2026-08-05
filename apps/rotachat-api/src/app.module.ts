@@ -18,6 +18,7 @@ import { HealthModule } from "./health/health.module";
 import { EmbedModule } from "./embed/embed.module";
 import { MetricsModule } from "./metrics/metrics.module";
 import { ModerationModule } from "./moderation/moderation.module";
+import { OperationsModule } from "./operations/operations.module";
 import { TicketsModule } from "./tickets/tickets.module";
 import { UsersModule } from "./users/users.module";
 
@@ -52,6 +53,7 @@ import { UsersModule } from "./users/users.module";
     TicketsModule,
     AdminMonitoringModule,
     ModerationModule,
+    OperationsModule,
     DevModule,
   ],
   providers: [

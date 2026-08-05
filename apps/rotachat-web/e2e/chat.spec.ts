@@ -2434,31 +2434,140 @@ test("users can answer, mute, and end a direct audio call", async ({
     ).toBeVisible();
     await recipient.page.getByRole("button", { name: "Close" }).click();
 
-    await caller.page.locator("#pills-calls-tab").click();
-    await expect(
-      caller.page.getByRole("heading", { name: "Calls", exact: true }),
-    ).toBeVisible();
-    const callerHistory = caller.page
-      .locator(".call-history-item")
-      .filter({ hasText: sessions.user2.user.username })
-      .first();
-    await expect(callerHistory).toContainText("Completed");
-    await expect(callerHistory).toContainText(/(< 1s|\d{2}:\d{2})/);
-    await expect(
-      callerHistory.getByRole("button", {
-        name: `Call ${sessions.user2.user.username}`,
-        exact: true,
-      }),
-    ).toBeEnabled();
+    const callerHistoryResponse = await request.get(`${apiUrl}/calls`, {
+      headers: { Authorization: `Bearer ${sessions.user1.accessToken}` },
+    });
+    expect(callerHistoryResponse.ok()).toBeTruthy();
+    const callerHistoryPayload = await callerHistoryResponse.json();
+    const callerHistory = callerHistoryPayload.data ?? callerHistoryPayload;
+    expect(callerHistory).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: "completed",
+          peer: expect.objectContaining({ id: sessions.user2.user.id }),
+        }),
+      ]),
+    );
 
-    await recipient.page.locator("#pills-calls-tab").click();
-    const recipientHistory = recipient.page
-      .locator(".call-history-item")
-      .filter({ hasText: sessions.user1.user.username })
-      .first();
-    await expect(recipientHistory).toContainText("Completed");
+    const recipientHistoryResponse = await request.get(`${apiUrl}/calls`, {
+      headers: { Authorization: `Bearer ${sessions.user2.accessToken}` },
+    });
+    expect(recipientHistoryResponse.ok()).toBeTruthy();
+    const recipientHistoryPayload = await recipientHistoryResponse.json();
+    const recipientHistory =
+      recipientHistoryPayload.data ?? recipientHistoryPayload;
+    expect(recipientHistory).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: "completed",
+          peer: expect.objectContaining({ id: sessions.user1.user.id }),
+        }),
+      ]),
+    );
   } finally {
     await closeContexts(caller.context, recipient.context);
+  }
+});
+
+test("personnel can accept a pending job with an available vehicle", async ({
+  browser,
+}) => {
+  const client = await createAuthenticatedPage(browser, sessions.user1);
+  let acceptedPayload: Record<string, unknown> | null = null;
+  let accepted = false;
+
+  await client.page.route("**/api/operations/work-orders/pending", route =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: accepted
+          ? []
+          : [
+              {
+                id: "wo_e2e_1",
+                code: "TM-EF-132201",
+                title: "Field inspection",
+                description: "Inspect the field cabinet.",
+                operator: "turkcell_mobile",
+                workType: "site_inspection",
+                region: "Marmara",
+                province: "İstanbul",
+                address: "Kadıköy, İstanbul",
+                latitude: 40.99,
+                longitude: 29.02,
+                vehicleRequired: true,
+                status: "pending",
+                createdAt: "2026-08-05T09:00:00.000Z",
+              },
+            ],
+      }),
+    }),
+  );
+  await client.page.route("**/api/operations/vehicles/available", route =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: accepted
+          ? []
+          : [
+              {
+                id: "vehicle_e2e_1",
+                plate: "34 RTA 101",
+                model: "Ford Transit",
+                region: "Marmara",
+                province: "İstanbul",
+                status: "available",
+              },
+            ],
+      }),
+    }),
+  );
+  await client.page.route(
+    "**/api/operations/work-orders/wo_e2e_1/claim",
+    async route => {
+      acceptedPayload = route.request().postDataJSON();
+      accepted = true;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: { id: "wo_e2e_1", status: "accepted" },
+        }),
+      });
+    },
+  );
+
+  try {
+    await client.page.locator("#pills-jobs-tab").click();
+    await expect(
+      client.page.getByRole("heading", { name: "Jobs", exact: true }),
+    ).toBeVisible();
+    await expect(
+      client.page.getByRole("button", {
+        name: /TM-EF-132201.*Vehicle required/,
+      }),
+    ).toBeVisible();
+
+    const acceptButton = client.page.getByRole("button", {
+      name: "Accept job",
+      exact: true,
+    });
+    await expect(acceptButton).toBeDisabled();
+    await client.page.getByLabel(/34 RTA 101/).check();
+    await expect(acceptButton).toBeEnabled();
+    await acceptButton.click();
+
+    await expect(
+      client.page.getByText("TM-EF-132201 was accepted.", { exact: true }),
+    ).toBeVisible();
+    expect(acceptedPayload).toEqual({ vehicleId: "vehicle_e2e_1" });
+  } finally {
+    await closeContexts(client.context);
   }
 });
 

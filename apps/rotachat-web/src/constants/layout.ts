@@ -13,7 +13,7 @@ export enum TABS {
   USERS = "pills-user",
   CHAT = "pills-chat",
   CONTACTS = "pills-contacts",
-  CALLS = "pills-calls",
+  JOBS = "pills-jobs",
   BOOKMARK = "pills-bookmark",
   SUPPORT = "pills-support",
   SETTINGS = "pills-setting",

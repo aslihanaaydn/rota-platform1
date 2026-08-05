@@ -177,7 +177,7 @@ const SideMenu = () => {
   const onChangeTab = (id: TABS) => {
     setSelectedTab(id);
     dispatch(changeTab(id));
-    if (id === TABS.SUPPORT || id === TABS.ADMIN) {
+    if (id === TABS.SUPPORT || id === TABS.ADMIN || id === TABS.JOBS) {
       dispatch(changeSelectedChat(null));
     }
   };

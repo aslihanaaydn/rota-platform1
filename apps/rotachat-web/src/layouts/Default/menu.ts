@@ -27,10 +27,10 @@ const MENU_ITEMS: MenuItemType[] = [
   },
   {
     id: 3,
-    key: "pills-calls-tab",
-    icon: "bx bx-phone-call",
-    labelKey: "nav.calls",
-    tabId: TABS.CALLS,
+    key: "pills-jobs-tab",
+    icon: "bx bx-briefcase-alt-2",
+    labelKey: "nav.jobs",
+    tabId: TABS.JOBS,
   },
   {
     id: 4,

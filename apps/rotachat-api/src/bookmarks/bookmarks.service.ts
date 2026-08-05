@@ -150,6 +150,10 @@ export class BookmarksService implements OnModuleInit {
         bookmark.messageId,
         bookmark.userId,
       );
+    const conversationView = await this.conversationsService.findOneForUser(
+      conversation.id,
+      bookmark.userId,
+    );
     const sender = message.senderId
       ? (this.usersService.findByIdSync(message.senderId) ?? null)
       : null;
@@ -174,6 +178,7 @@ export class BookmarksService implements OnModuleInit {
         name: conversationName,
         type: conversation.type,
         parentConversationId: conversation.parentConversationId,
+        isArchived: conversationView.isArchived,
       },
       sender,
     };

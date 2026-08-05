@@ -243,6 +243,22 @@ Yönetici üyeliği iş emrini açan role göre belirlenir:
 - Yetkili yönetici aracı zorla bırakabilir veya yeniden atayabilir; bu işlem
   gerekçesiyle birlikte audit kaydına yazılır.
 
+RotaChat içindeki operasyon erişimi şu sınırlar içinde sunulur:
+
+- Ana menüdeki eski `Aramalar` yeri `İşler` olarak kullanılır. Sesli arama
+  yeteneği sohbet ayrıntısındaki kullanıcı eylemlerinde korunur.
+- `İşler` ekranının solunda kullanıcının kapsamındaki kabul bekleyen işler,
+  sağında seçili işle eşleşen müsait araçlar gösterilir; ayrı araç sekmesi yoktur.
+- İş ve isteğe bağlı/zorunlu araç tek kabul isteğinde RotaTakip API'ye gönderilir.
+  Araç zorunluysa müsait araç seçilmeden iş kabul edilemez.
+- İş emri ve araçların kaynak sistemi RotaTakip'tir. RotaChat bunları kopyalamaz;
+  oturumdaki kullanıcı adına sunucu tarafı, kısa ömürlü bir entegrasyon token'ı
+  ile RotaTakip API'ye bağlanır.
+- RotaChat yöneticileri bu ekranı gözlemleyebilir; ilk sürümde iş kabulü personel
+  rolündeki kullanıcılarla sınırlıdır.
+- İlk demo için RotaChat kullanıcısının bölge/il kapsamı ortam değişkenleriyle
+  eşlenebilir. Kalıcı kullanıcı-personel eşlemesi ayrı entegrasyon adımıdır.
+
 ## 11. RotaTakip İçinde RotaChat
 
 - RotaTakip ve RotaChat ayrı frontend uygulamalarıdır.

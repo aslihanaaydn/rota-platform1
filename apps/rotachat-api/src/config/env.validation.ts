@@ -38,6 +38,9 @@ export function validateEnv(config: Record<string, unknown>) {
   const databaseUrl = config.DATABASE_URL
     ? String(config.DATABASE_URL).trim()
     : undefined;
+  const rotaTakipApiUrl = String(
+    config.ROTATAKIP_API_URL ?? "http://localhost:3100/api",
+  ).trim();
   const demoUsersEnabled = parseBoolean(
     config.DEMO_USERS_ENABLED,
     nodeEnv === "development",
@@ -84,6 +87,8 @@ export function validateEnv(config: Record<string, unknown>) {
     validateDatabaseUrl(databaseUrl);
   }
 
+  validateHttpUrl(rotaTakipApiUrl, "ROTATAKIP_API_URL");
+
   if (nodeEnv === "production") {
     if (!databaseUrl) {
       throw new Error("DATABASE_URL is required in production");
@@ -124,6 +129,13 @@ export function validateEnv(config: Record<string, unknown>) {
     SOCKET_RATE_LIMIT_TTL_MS: String(socketRateLimitTtlMs),
     SOCKET_RATE_LIMIT_MAX: String(socketRateLimitMax),
     DATABASE_URL: databaseUrl,
+    ROTATAKIP_API_URL: rotaTakipApiUrl,
+    ROTATAKIP_DEFAULT_REGION: String(
+      config.ROTATAKIP_DEFAULT_REGION ?? "Marmara",
+    ).trim(),
+    ROTATAKIP_DEFAULT_PROVINCE: String(
+      config.ROTATAKIP_DEFAULT_PROVINCE ?? "İstanbul",
+    ).trim(),
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: String(config.JWT_EXPIRES_IN ?? "1d"),
     BOT_WEBHOOK_SECRET: botWebhookSecret,
@@ -157,6 +169,17 @@ function validateDatabaseUrl(value: string) {
     }
   } catch {
     throw new Error("DATABASE_URL must be a valid PostgreSQL connection URL");
+  }
+}
+
+function validateHttpUrl(value: string, fieldName: string) {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error(`${fieldName} must be a valid HTTP(S) URL`);
   }
 }
 
