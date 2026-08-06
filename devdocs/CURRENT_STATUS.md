@@ -409,6 +409,13 @@ grubunun `readOnly` kaldığını ve gruptan çıkarılan kullanıcının mevcut
 mesajlar okunmadan reddedildiğini kilitler. Güncel tam sonuç RotaChat API `73`,
 RotaChat web `53`, RotaTakip API `47` ve istemci `3` testtir.
 
+Tarayıcı doğrulamasında RotaTakip arşivi, arşivlenmiş RotaChat iframe'i,
+`Salt okunur` durumu, katılımcılar ve sekiz entegrasyon mesajı doğru görüntülendi.
+RotaTakip web sahibi için iki sunum düzeltmesi bırakıldı: genel iş tablosundaki
+`completed` kayıtlar yanlışlıkla `Ara verildi` etiketiyle eşleniyor ve arşiv
+kartında personel adı yerine profil UUID'si gösteriliyor. API ve PostgreSQL
+durumları doğrudur; bu iki bulgu `apps/rotatakip-web` kapsamındadır.
+
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
 katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler

@@ -433,6 +433,12 @@ de aynı mesaj idempotency anahtarı kaldığı test edildi. Embed testleri akti
 anında reddedilmesini kapsar. Tam sonuç: RotaChat API `73`, RotaChat web `53`,
 RotaTakip API `47`, istemci `3` test geçti.
 
+Görsel kontrolde arşivli RotaChat iframe'i salt okunur durum, katılımcılar ve
+sekiz bot mesajıyla doğru açıldı. Kişi 2/RotaTakip web kapsamına iki bulgu
+bırakıldı: genel listede `completed` durumu `Ara verildi` etiketiyle gösteriliyor
+ve arşiv kartında personel adı yerine UUID yazıyor. Backend verisi doğru olduğu
+için Kişi 1 dalında RotaTakip web dosyaları değiştirilmedi.
+
 RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden
 kullanma, tam aktif üye ve manager rolü eşitleme, ad/politika/durum güncelleme,
