@@ -24,7 +24,9 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main` (Docker geliştirme bootstrap'ı dahil)
+- Güncel çalışma dalı: `codex/rotachat-integration-validation`
+- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
+  tam platform bağlantısı değişiklikleri henüz commitlenmedi/merge edilmedi.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
@@ -318,7 +320,7 @@ Geçiş öncesi geri dönüş yedeği:
 - Gerçek HTTP claim işleminden sonra API container restart edildi; iş durumu
   `accepted`, assignment sayısı `1` olarak kalmaya devam etti.
 - Outbox testi `created -> claimed -> en_route -> on_site ->
-  completed_pending_approval -> completed` eventlerini bot HTTP sözleşmesine
+completed_pending_approval -> completed` eventlerini bot HTTP sözleşmesine
   iletti ve arşiv çağrısını doğruladı.
 - RotaChat client entegrasyon testi gerçek RotaChat API'ye karşı tam iş emri
   sohbet yaşam döngüsünü geçti.
@@ -404,19 +406,51 @@ geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kap
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
 PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
 RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
-`main` commit'i `02d88ce`dir; merge sonrası RotaTakip CI, RotaChat API CI,
+`main` Docker bootstrap hotfix commit'i `7db2344`dür; merge sonrası RotaTakip CI, RotaChat API CI,
 RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
-1. RotaTakip ve RotaChat'i gerçek kullanıcı/iş verisiyle açıp create, claim,
-   düzenleme, yeniden onay, tamamlama ve arşiv görünümünü manuel doğrula.
-2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
+1. Bu daldaki tam platform bağlantısı diff'ini gözden geçir; kullanıcı onayıyla
+   commit/push ve PR hazırlığı yap. `main` ile merge henüz yapılmadı.
+2. Rol bazlı RotaTakip web testlerini personel/saha/araç oluşturma, iş düzenleme
+   ve araç bırakma kontrolleriyle genişlet.
+3. Yetkilinin zorla araç bırakma işlemine zorunlu gerekçe ve kalıcı audit kaydı
+   ekle. Çok personelli iş ile gerçek GPS/tracker entegrasyonu ayrı ürün dilimidir.
+4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
-3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
-   ekip kararı gelmeden onu Nest modülüne bağlama.
+
+Tam platform bağlantısı bu dalda tamamlandı. Kalıcı kullanıcı-personel/rol
+eşlemesi, RotaChat üzerinden gerçek iş+araç kabulü, saha/personel/araç Prisma
+yönetimi, iş detayı/düzenleme/audit arayüzü, yönetici kapatma kuralı ve aracın
+personelde kalma politikası birlikte çalışır. Son sonuç: lifecycle `9/9`,
+RotaTakip istemci `3` + API `49`, RotaChat API `75` + web `53`, PostgreSQL
+persistence `4/4`; iki production build ve Prisma validate geçti. Masaüstü ve
+mobil tarayıcı kontrollerinde yakalanan personel kartı taşması ile iş kabul
+butonu kontrastı da düzeltildi.
 
 Arama sekmesi kaldırılmış durumda; sesli arama, destek ve çalışan diğer RotaChat
 özellikleri düşük kullanım varsayımıyla silinmeyecek.
+
+Kişi 1 dalı `codex/rotachat-integration-validation` üzerinde gerçek Docker
+servislerine karşı tam yaşam döngüsü smoke testi eklendi. Test sırasında
+tamamlanan/iptal edilen işlerin araç atamasını açık bıraktığı bulundu;
+PostgreSQL transaction'ı ve in-memory yol araç atamasını kapatıp aracı yeniden
+uygun yapacak şekilde düzeltildi. Canlı lifecycle `8/8`, RotaTakip API `47`,
+istemci `3` ve gerçek PostgreSQL persistence `3/3` test geçti. İlk dilim branch'e
+commitlenip pushlandı; çalışma henüz `main`e alınmadı.
+
+Aynı dalın ikinci diliminde outbox teslimatı bağlantı kaybıyla `failed` yapılıp
+manuel retry sonrası `completed` duruma getirildi; event UUID'sinin iki denemede
+de aynı mesaj idempotency anahtarı kaldığı test edildi. Embed testleri aktif
+üyeye erişim, arşivli salt-okunur görünüm ve çıkarılan üyenin eski tokenının
+anında reddedilmesini kapsar. Tam sonuç: RotaChat API `73`, RotaChat web `53`,
+RotaTakip API `47`, istemci `3` test geçti.
+
+Görsel kontrolde arşivli RotaChat iframe'i salt okunur durum, katılımcılar ve
+sekiz bot mesajıyla doğru açıldı. Kişi 2/RotaTakip web kapsamına iki bulgu
+bırakıldı: genel listede `completed` durumu `Ara verildi` etiketiyle gösteriliyor
+ve arşiv kartında personel adı yerine UUID yazıyor. Backend verisi doğru olduğu
+için Kişi 1 dalında RotaTakip web dosyaları değiştirilmedi.
 
 RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden

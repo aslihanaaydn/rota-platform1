@@ -290,8 +290,11 @@ RotaChat içindeki operasyon erişimi şu sınırlar içinde sunulur:
   ile RotaTakip API'ye bağlanır.
 - RotaChat yöneticileri bu ekranı gözlemleyebilir; ilk sürümde iş kabulü personel
   rolündeki kullanıcılarla sınırlıdır.
-- İlk demo için RotaChat kullanıcısının bölge/il kapsamı ortam değişkenleriyle
-  eşlenebilir. Kalıcı kullanıcı-personel eşlemesi ayrı entegrasyon adımıdır.
+- RotaChat kullanıcısı, ortak PostgreSQL'deki aynı kullanıcı ve bağlı personel
+  profili üzerinden RotaTakip rolü/coğrafi kapsamına eşlenir. Ortam değişkeni
+  tabanlı sahte rol veya personel eşlemesi kullanılmaz.
+- Kullanıcının aktif ve kapsam içindeki personel profili yoksa İşler ekranında
+  iş kabulü açılmaz; yöneticiler aynı ekranı salt-okunur izler.
 
 ## 11. RotaTakip İçinde RotaChat
 

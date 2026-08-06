@@ -109,6 +109,82 @@ describe('WorkOrdersService', () => {
     expect(paused.status).toBe('paused');
     expect(paused.currentPersonnelId).toBeUndefined();
     expect(paused.assignments[0].releaseReason).toBe('paused');
+    await expect(
+      service.findPending({
+        id: 'user_2',
+        email: 'next-personnel@example.com',
+        role: 'personnel',
+        personnelId: 'personnel_2',
+        region: 'Marmara',
+        province: createInput().province,
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: paused.id })]),
+    );
+  });
+
+  it('keeps the assigned vehicle with personnel and moves it to their next work', async () => {
+    const first = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+    const second = await service.create({
+      ...createInput(),
+      code: 'TM-EF-132202',
+      vehicleRequired: true,
+    });
+    const vehicle = await vehiclesService.create({
+      plate: '34 RTA 102',
+      model: 'Renault Master',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+
+    await service.claim(first.id, {
+      personnelId: personnel.personnelId,
+      vehicleId: vehicle.id,
+    });
+    for (const status of [
+      'en_route',
+      'on_site',
+      'completed_pending_approval',
+    ] as const) {
+      await service.updateStatus(first.id, { status }, personnel);
+    }
+    await service.updateStatus(
+      first.id,
+      { status: 'completed' },
+      {
+        id: 'manager_1',
+        email: 'manager@example.com',
+        role: 'province_manager',
+        region: 'Marmara',
+        province: createInput().province,
+      },
+    );
+
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'assigned',
+      currentPersonnelId: personnel.personnelId,
+      currentWorkOrderId: first.id,
+    });
+    await expect(
+      service.claim(second.id, {
+        personnelId: personnel.personnelId,
+        vehicleId: vehicle.id,
+      }),
+    ).resolves.toMatchObject({ status: 'accepted' });
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'assigned',
+      currentPersonnelId: personnel.personnelId,
+      currentWorkOrderId: second.id,
+    });
   });
 
   it('prevents personnel from updating another persons work order', async () => {
@@ -198,6 +274,96 @@ describe('WorkOrdersService', () => {
     expect(resolved.status).toBe('pending');
     expect(resolved.currentPersonnelId).toBeUndefined();
     expect(resolved.auditTrail.at(-1)?.action).toBe('reapproval_rejected');
+  });
+
+  it('only lets the creator or a higher authority edit and cancel work', async () => {
+    const regionManager = {
+      id: 'region_manager_1',
+      email: 'region-manager@example.com',
+      role: 'region_manager' as const,
+      region: 'Marmara',
+    };
+    const provinceManager = {
+      id: 'province_manager_1',
+      email: 'province-manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: createInput().province,
+    };
+    const superadmin = {
+      id: 'superadmin_1',
+      email: 'superadmin@example.com',
+      role: 'superadmin' as const,
+    };
+    const workOrder = await service.create(
+      { ...createInput(), createdBy: regionManager.id },
+      regionManager,
+    );
+
+    await expect(
+      service.update(
+        workOrder.id,
+        { title: 'Lower role edit' },
+        provinceManager,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.updateStatus(
+        workOrder.id,
+        { status: 'cancelled' },
+        provinceManager,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.update(workOrder.id, { title: 'Higher role edit' }, superadmin),
+    ).resolves.toMatchObject({ title: 'Higher role edit' });
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'cancelled' }, superadmin),
+    ).resolves.toMatchObject({ status: 'cancelled' });
+  });
+
+  it('keeps the assigned vehicle when reapproval is rejected', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+    const vehicle = await vehiclesService.create({
+      plate: '34 RTA 103',
+      model: 'Ford Transit',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: createInput().province,
+    };
+
+    await service.claim(workOrder.id, {
+      personnelId: personnel.personnelId,
+      vehicleId: vehicle.id,
+    });
+    await service.update(workOrder.id, { title: 'Updated title' }, manager);
+    await service.respondToReapproval(
+      workOrder.id,
+      { approved: false },
+      personnel,
+    );
+
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'assigned',
+      currentPersonnelId: personnel.personnelId,
+      currentWorkOrderId: workOrder.id,
+    });
   });
 
   it('does not expose a work order outside the users geographic scope', async () => {

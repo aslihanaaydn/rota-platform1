@@ -39,24 +39,28 @@ personel, araç, iş emri ve audit kayıtları merkezi Prisma şemasında kalıc
 
 ## Araçlar
 
-- Yönetici, personel işi kabul etmeden önce müsait bir aracı iş emrine atayabilir.
-- Atanmış araç bilgisi iş detayında `Araç atandı`, plaka ve model olarak gösterilir.
-- Araç kaydı uygulama arayüzünden eklenmez; backend/veritabanı kaynağından listelenir.
+- Personel işi kabul ederken kapsamındaki müsait aracı aynı istekte seçer; araç
+  zorunluysa seçim yapılmadan kabul gerçekleşmez.
+- Atanmış araç bilgisi iş detayında plaka/model ile gösterilir. İş kapansa da
+  araç personelde kalır ve açık bir bırakma işlemiyle serbest bırakılır.
+- Yetkili roller araç kaydını gerçek API formundan oluşturabilir.
 
 ## Personel ve saha ekranları
 
-- Personel ekranı backendden gelen personel listesini gösterir.
-- Personel hesabı listede `Personel` adıyla görünür.
-- Araçlar ve saha kayıtları için boş durum ekranları bulunmaktadır; veri geldikçe listelenir.
+- Personel ekranı ortak PostgreSQL'deki gerçek ad, e-posta, rol, coğrafya ve
+  uygunluk durumunu gösterir; superadmin yeni personel hesabı oluşturabilir.
+- Araç ekranı gerçek saha bağlı araçları ve mevcut kullanıcı/iş atamasını
+  gösterir; yetkili kullanıcı araç ekleyebilir veya bırakabilir.
+- Saha kayıtları ortak Prisma `RotaSite/Province/Region` tablolarından gelir;
+  superadmin yeni bölge/il/saha hiyerarşisini aynı formdan oluşturabilir.
 
 ## Arayüz
 
 - Turuncu RotaTakip temasına sahip giriş ekranı ve operasyon paneli oluşturuldu.
 - Sol menü: Genel Bakış, Bekleyen İşler, Aktif İşler, Personel, Araçlar, Saha Kayıtları, Arşiv.
 - Profil ekranında ad, soyad, rol ve sorumlu bölge gösterilir.
-- Normal Personel hesabında profil adı `Personel`, rolü `Saha personeli` olarak görünür.
-- Yönetici profilindeki `Gülsima Canpolat / Bölge sorumlusu` metni şu anda
-  frontend demo metnidir; session rolü backend tarafında `superadmin`dir.
+- Profil ekranı oturumdaki kullanıcının gerçek adı, e-postası, rolü ve sorumlu
+  bölgesini gösterir; hardcoded demo profil metni kaldırılmıştır.
 
 ## Entegrasyon sırasında yapılan düzeltmeler
 
@@ -96,16 +100,16 @@ yeniden kuyruğa alır; personel erişimi ve geçersiz durum retry'ı engellenir
 ## Doğrulama
 
 - `npm run build:rotatakip`: geçti
-- `npm run test:rotatakip`: 21 RotaTakip unit testi ve 2 RotaChat istemci testi
+- `npm run test:rotatakip`: 49 RotaTakip API testi ve 3 RotaChat istemci testi
   geçti
-- Gerçek PostgreSQL persistence/outbox paketi: 3 test geçti; toplam RotaTakip
-  API sonucu 6 suite/20 test
-- RotaChat client gerçek API entegrasyonu: tam iş emri sohbet yaşam döngüsü
-  geçti
+- Gerçek PostgreSQL persistence/outbox paketi: 4/4 test geçti; fixture'lar test
+  sonunda temizlenir ve Docker API otomatik geri açılır
+- Gerçek Docker RotaChat/RotaTakip lifecycle testi: 9/9 adım geçti
 - `npm run database:check:ownership`: geçti
 - `npm run database:validate`: geçti
 - GitHub PR #5: 7/7 CI kontrolü geçti
-- Superadmin girişi ve operasyon dashboard'u gerçek tarayıcıda doğrulandı
+- Superadmin girişi, gerçek profil/personel/saha/araç verisi, iş detayı,
+  düzenleme ve audit geçmişi masaüstü/mobil tarayıcıda doğrulandı
 - Read-only iş sohbeti masaüstü ve mobil görünümde gerçek arşivli RotaChat
   grubuna karşı doğrulandı; mesaj geçmişi, yenileme ve klavyeyle kapatma geçti
 - Entegrasyon ekranı canlı 11 tamamlanmış eventle masaüstü/mobil doğrulandı;

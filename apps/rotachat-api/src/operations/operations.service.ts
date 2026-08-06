@@ -7,9 +7,12 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { AuthenticatedUser } from "../auth/authenticated-user.interface";
+import { PrismaService } from "../database/prisma.service";
 import { UserRole } from "../users/user-role.enum";
 import {
   ClaimRotaWorkOrder,
+  RotaOperationsContext,
+  RotaPlatformRole,
   RotaVehicle,
   RotaWorkOrder,
 } from "./operations.types";
@@ -21,6 +24,7 @@ export class OperationsService {
   constructor(
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
+    private readonly prismaService: PrismaService,
   ) {
     this.baseUrl = this.configService
       .get<string>("ROTATAKIP_API_URL", "http://localhost:3100/api")
@@ -31,16 +35,41 @@ export class OperationsService {
     return this.request<RotaWorkOrder[]>("/work-orders/pending", user);
   }
 
-  findAvailableVehicles(user: AuthenticatedUser) {
-    return this.request<RotaVehicle[]>("/vehicles?status=available", user);
+  async findAvailableVehicles(user: AuthenticatedUser) {
+    const identity = await this.resolvePlatformIdentity(user);
+    const vehicles = await this.request<RotaVehicle[]>(
+      "/vehicles",
+      user,
+      {},
+      identity,
+    );
+    return vehicles.filter(
+      (vehicle) =>
+        vehicle.status === "available" ||
+        (identity.personnelId !== undefined &&
+          vehicle.currentPersonnelId === identity.personnelId),
+    );
   }
 
-  claimWorkOrder(
+  async getContext(user: AuthenticatedUser): Promise<RotaOperationsContext> {
+    const identity = await this.resolvePlatformIdentity(user);
+    return {
+      platformRole: identity.role,
+      canClaim: identity.role === "personnel" && Boolean(identity.personnelId),
+      personnelId: identity.personnelId,
+      region: identity.region,
+      province: identity.province,
+      siteId: identity.siteId,
+    };
+  }
+
+  async claimWorkOrder(
     workOrderId: string,
     input: ClaimRotaWorkOrder,
     user: AuthenticatedUser,
   ) {
-    if (user.role !== UserRole.User) {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) {
       throw new ForbiddenException("Only personnel accounts can accept work");
     }
 
@@ -51,6 +80,7 @@ export class OperationsService {
         method: "POST",
         body: JSON.stringify({ vehicleId: input.vehicleId }),
       },
+      identity,
     );
   }
 
@@ -58,8 +88,11 @@ export class OperationsService {
     path: string,
     user: AuthenticatedUser,
     init: RequestInit = {},
+    identity?: PlatformIdentity,
   ): Promise<T> {
-    const accessToken = await this.createRotaTakipToken(user);
+    const accessToken = await this.createRotaTakipToken(
+      identity ?? (await this.resolvePlatformIdentity(user)),
+    );
 
     let response: Response;
     try {
@@ -90,7 +123,35 @@ export class OperationsService {
     return payload as T;
   }
 
-  private createRotaTakipToken(user: AuthenticatedUser) {
+  private async resolvePlatformIdentity(
+    user: AuthenticatedUser,
+  ): Promise<PlatformIdentity> {
+    if (this.prismaService.enabled) {
+      const record = await this.prismaService.client.user.findUnique({
+        where: { id: user.id },
+        include: {
+          rotaPersonnelProfile: {
+            include: { region: true, province: true },
+          },
+        },
+      });
+      if (record) {
+        const role = this.toPlatformRole(record.role);
+        return {
+          id: record.id,
+          email: record.email,
+          role,
+          personnelId: record.rotaPersonnelProfile?.id,
+          region: record.rotaPersonnelProfile?.region.name,
+          province: record.rotaPersonnelProfile?.province?.name,
+          siteId: record.rotaPersonnelProfile?.siteId ?? undefined,
+        };
+      }
+      throw new ForbiddenException(
+        "The RotaChat account is not linked to a Rota Platform identity",
+      );
+    }
+
     const isAdmin = user.role === UserRole.Admin;
     const region = this.configService.get<string>(
       "ROTATAKIP_DEFAULT_REGION",
@@ -101,16 +162,48 @@ export class OperationsService {
       "İstanbul",
     );
 
+    return {
+      id: user.id,
+      email: user.email,
+      role: isAdmin ? "superadmin" : "personnel",
+      personnelId: isAdmin ? undefined : user.id,
+      region: isAdmin ? undefined : region,
+      province: isAdmin ? undefined : province,
+    };
+  }
+
+  private createRotaTakipToken(identity: PlatformIdentity) {
+    const isAdmin = identity.role === "superadmin";
+
     return this.jwtService.signAsync(
       {
-        id: user.id,
-        email: user.email,
-        role: isAdmin ? "superadmin" : "personnel",
-        personnelId: isAdmin ? undefined : user.id,
-        region: isAdmin ? undefined : region,
-        province: isAdmin ? undefined : province,
+        id: identity.id,
+        email: identity.email,
+        role: identity.role,
+        personnelId: identity.personnelId,
+        region: identity.region,
+        province: identity.province,
+        siteId: identity.siteId,
       },
       { expiresIn: "5m" },
     );
   }
+
+  private toPlatformRole(role: string): RotaPlatformRole {
+    if (role === "admin" || role === "superadmin") return "superadmin";
+    if (role === "field_manager") return "field_manager";
+    if (role === "province_manager") return "province_manager";
+    if (role === "region_manager") return "region_manager";
+    return "personnel";
+  }
+}
+
+interface PlatformIdentity {
+  id: string;
+  email: string;
+  role: RotaPlatformRole;
+  personnelId?: string;
+  region?: string;
+  province?: string;
+  siteId?: string;
 }

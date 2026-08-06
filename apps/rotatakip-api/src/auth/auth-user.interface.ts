@@ -3,6 +3,7 @@ import type { PersonnelRole } from '../personnel/personnel.types';
 export interface AuthenticatedUser {
   id: string;
   email: string;
+  fullName?: string;
   role: PersonnelRole;
   personnelId?: string;
   region?: string;

@@ -13,6 +13,11 @@ import { ClaimRotaWorkOrder } from "./operations.types";
 export class OperationsController {
   constructor(private readonly operationsService: OperationsService) {}
 
+  @Get("context")
+  getContext(@CurrentUser() user: AuthenticatedUser) {
+    return this.operationsService.getContext(user);
+  }
+
   @Get("work-orders/pending")
   findPendingWorkOrders(@CurrentUser() user: AuthenticatedUser) {
     return this.operationsService.findPendingWorkOrders(user);

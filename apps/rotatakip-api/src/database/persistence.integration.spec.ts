@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { AuthService } from '../auth/auth.service';
 import { PersonnelService } from '../personnel/personnel.service';
 import { RotaChatIntegrationService } from '../rotachat-integration/rotachat-integration.service';
+import { SitesService } from '../sites/sites.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import { PrismaService } from './prisma.service';
@@ -19,7 +20,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
   let personnelService: PersonnelService;
   let vehiclesService: VehiclesService;
   let workOrdersService: WorkOrdersService;
+  let sitesService: SitesService;
   let persistedWorkOrderId: string;
+  let persistedVehicleId: string;
   let personnelSession: Awaited<ReturnType<AuthService['login']>>;
 
   beforeAll(async () => {
@@ -40,6 +43,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     personnelService = new PersonnelService(authService, prisma);
     vehiclesService = new VehiclesService(prisma);
     workOrdersService = new WorkOrdersService(vehiclesService, prisma);
+    sitesService = new SitesService(prisma);
   });
 
   afterAll(async () => {
@@ -86,6 +90,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       admin.user,
     );
     persistedWorkOrderId = workOrder.id;
+    persistedVehicleId = vehicle.id;
     personnelSession = personnelLogin;
 
     await workOrdersService.claim(
@@ -160,6 +165,44 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('creates and updates a site in the shared geographic hierarchy', async () => {
+    const admin = await authService.login({
+      email: 'persistence-admin@example.com',
+      password: 'Persistence-admin-123!',
+    });
+    const site = await sitesService.create(
+      {
+        code: 'PERSIST-SITE-MGMT',
+        mapPinCode: 'PERSIST-PIN-MGMT',
+        name: 'Persistence Managed Site',
+        address: 'Initial persistence address',
+        region: 'Persistence Region',
+        regionCode: 'PERSIST_REGION',
+        province: 'Persistence Province',
+        provinceCode: 'PERSIST_PROVINCE',
+        latitude: 41.01,
+        longitude: 29.01,
+      },
+      admin.user,
+    );
+    expect(site).toMatchObject({
+      code: 'PERSIST-SITE-MGMT',
+      region: 'Persistence Region',
+      province: 'Persistence Province',
+    });
+
+    await expect(
+      sitesService.update(
+        site.id,
+        { address: 'Updated persistence address', latitude: 41.02 },
+        admin.user,
+      ),
+    ).resolves.toMatchObject({
+      address: 'Updated persistence address',
+      latitude: 41.02,
+    });
+  });
+
   it('delivers the persisted outbox lifecycle to RotaChat', async () => {
     const groups = new Map<
       string,
@@ -230,6 +273,41 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         email: 'persistence-admin@example.com',
         password: 'Persistence-admin-123!',
       });
+      const persistedGroup = await prisma.rotaWorkOrder.findUniqueOrThrow({
+        where: { id: persistedWorkOrderId },
+        select: { rotaChatGroupId: true },
+      });
+      expect(persistedGroup.rotaChatGroupId).toBeDefined();
+      await prisma.conversation.upsert({
+        where: { id: persistedGroup.rotaChatGroupId! },
+        create: {
+          id: persistedGroup.rotaChatGroupId!,
+          type: 'group',
+          name: 'Persistence work order group',
+          createdBy: adminSession.user.id,
+          externalRef: `persistence:work-order:${persistedWorkOrderId}`,
+          isBotManaged: true,
+        },
+        update: {},
+      });
+      for (const participant of [
+        { userId: adminSession.user.id, role: 'manager' as const },
+        { userId: personnelSession.user.id, role: 'member' as const },
+      ]) {
+        await prisma.conversationParticipant.upsert({
+          where: {
+            conversationId_userId: {
+              conversationId: persistedGroup.rotaChatGroupId!,
+              userId: participant.userId,
+            },
+          },
+          create: {
+            conversationId: persistedGroup.rotaChatGroupId!,
+            ...participant,
+          },
+          update: { role: participant.role, leftAt: null },
+        });
+      }
       await workOrdersService.update(
         persistedWorkOrderId,
         { title: 'Persistence test updated' },
@@ -257,6 +335,17 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           persistedWorkOrderId,
           { status: 'completed' },
           personnelSession.user,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      const managerSession = await authService.login({
+        email: 'persistence-manager@example.com',
+        password: 'Persistence-manager-123!',
+      });
+      await expect(
+        workOrdersService.updateStatus(
+          persistedWorkOrderId,
+          { status: 'completed' },
+          managerSession.user,
         ),
       ).rejects.toThrow(ForbiddenException);
       await workOrdersService.updateStatus(
@@ -293,6 +382,11 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           expect.stringContaining('sohbet arsivlendi'),
         ]),
       );
+      expect(await vehiclesService.findOne(persistedVehicleId)).toMatchObject({
+        status: 'assigned',
+        currentPersonnelId: personnelSession.user.personnelId,
+        currentWorkOrderId: persistedWorkOrderId,
+      });
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -302,6 +396,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
 });
 
 async function cleanupFixtures(prisma: PrismaService): Promise<void> {
+  await prisma.conversation.deleteMany({
+    where: { externalRef: { startsWith: 'persistence:work-order:' } },
+  });
   await prisma.rotaVehicleAssignment.deleteMany({
     where: { workOrder: { code: { startsWith: 'PERSIST-' } } },
   });
@@ -310,6 +407,15 @@ async function cleanupFixtures(prisma: PrismaService): Promise<void> {
   });
   await prisma.rotaVehicle.deleteMany({
     where: { plate: { startsWith: 'PERSIST-' } },
+  });
+  await prisma.rotaSite.deleteMany({
+    where: { code: { startsWith: 'PERSIST-SITE-' } },
+  });
+  await prisma.rotaProvince.deleteMany({
+    where: { name: { startsWith: 'Persistence Province' } },
+  });
+  await prisma.rotaRegion.deleteMany({
+    where: { name: { startsWith: 'Persistence Region' } },
   });
   const testUsers = await prisma.user.findMany({
     where: { email: { startsWith: 'persistence-' } },

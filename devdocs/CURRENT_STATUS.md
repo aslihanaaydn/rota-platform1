@@ -10,7 +10,9 @@ Son güncelleme: 6 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/rotachat-integration-validation`
+- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
+  aşağıdaki tam entegrasyon dilimi henüz commitlenmedi/merge edilmedi.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -53,6 +55,40 @@ iş emri, audit akışları ve API'ye bağlı operasyon paneliyle değiştirildi
 
 Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
 pushlanmıştır.
+
+### 6 Ağustos tam platform bağlantısı
+
+`codex/rotachat-integration-validation` dalında iki uygulama aynı PostgreSQL
+kayıtları üzerinden uçtan uca bağlandı:
+
+- RotaChat `GET /api/operations/context` ile oturum kullanıcısını ortak
+  kullanıcı/personel profiline, RotaTakip rolüne ve coğrafi kapsamına eşler.
+  Personel gerçek iş/araç havuzundan kabul yapar; yöneticiler salt-okunurdur.
+- RotaTakip iş akışı `accepted -> en_route -> on_site ->
+  completed_pending_approval -> completed` olarak kalıcı çalışır. Personel işi
+  kapatamaz; kapatan yönetici aktif RotaChat grup katılımcısı olmak zorundadır.
+- İş düzenleme yalnız oluşturan veya daha üst roldedir ve kabul edilmiş işte
+  yeniden onay üretir. Manuel manager atama endpoint'i kaldırıldı.
+- Araç iş durduğunda/kapandığında personelde kalır; sonraki işte yeniden
+  kullanılabilir ve yalnız açık bırakma işlemiyle serbest kalır.
+- Eski, bağlı olmayan MSSQL `DatabaseService` kaldırıldı. Saha listesi ve
+  superadmin create/update işlemleri ortak Prisma `RotaSite/Province/Region`
+  kayıtlarını kullanır. Personel ve araç listeleri de gerçek profile/saha
+  verisidir.
+- RotaTakip web iş detayı, açıklama, konum, araç, personel, düzenleme ve ters
+  kronolojik audit geçmişini gösterir. Yetkili kullanıcılar personel, araç ve
+  saha kayıtlarını gerçek API formlarından oluşturabilir.
+- Mobil personel kartı taşması ve RotaChat mobil iş kabul butonu kontrastı
+  düzeltildi. RotaTakip masaüstü iş detayı/audit ile iki uygulamanın İşler
+  ekranları gerçek tarayıcıda kontrol edildi.
+- `docker:dev:shared` her makinede repodaki açık geliştirme env'ini ve ortak dev
+  volume'u seçer. `test:rotatakip:persistence`, çalışan API'yi kontrollü
+  durdurup testi çalıştırır, geçici fixture'ları temizler ve servisi geri açar.
+
+Son doğrulama: RotaChat lifecycle `9/9`, RotaTakip istemci `3` + API `49`,
+RotaChat API `75` + web `53`, gerçek PostgreSQL persistence `4/4`; iki ürünün
+production build'i ve Prisma schema doğrulaması geçti. Compose içindeki iki web,
+iki API, PostgreSQL ve Java webhook servisleri sağlıklıdır.
 
 ## 3. Tamamlanan RotaChat Geçişi
 
@@ -390,6 +426,32 @@ iki araç ve bekleyen iş upsert ile tekrar çalıştırılabilir. Gerçek Docke
 doğrulamasında seed iki kez çalıştırıldı; hesap sayısı 15 kaldı. RotaChat API,
 RotaTakip API ve iki web uygulaması health/HTTP 200 kontrolünden geçti.
 
+Kişi 1 entegrasyon doğrulamasında `npm.cmd run test:rotachat-lifecycle` komutu
+eklendi. Script gerçek Docker servisleri üzerinde benzersiz bir iş oluşturur ve
+create, bot grubu/embed, araçlı claim, düzenleme, zorunlu yeniden onay, personel
+durum geçişleri, yönetici tamamlaması, sekiz sıralı outbox olayı, RotaChat
+manager/member rolleri, sistem mesajları ve arşivli embed sonucunu birlikte
+doğrular. İlk canlı koşu, tamamlanan veya iptal edilen işte araç atamasının açık
+kaldığını buldu. PostgreSQL ve in-memory yolları araç atamasını kapatıp aracı
+yeniden `available` yapacak şekilde düzeltildi. Sonuç: canlı lifecycle `8/8`,
+RotaTakip API `47` unit test, istemci `3` test ve gerçek PostgreSQL persistence
+`3/3` geçti.
+
+Outbox hata/retry testi ilk mesaj teslimatında bağlantı kaybını simüle eder;
+eventin `failed` olması, manuel retry ile `completed` durumuna gelmesi ve iki
+denemede de aynı event UUID/client message kimliğinin kullanılması doğrulandı.
+Embed güvenlik testleri aktif katılımcıya token verildiğini, arşivli otomasyon
+grubunun `readOnly` kaldığını ve gruptan çıkarılan kullanıcının mevcut tokenının
+mesajlar okunmadan reddedildiğini kilitler. Güncel tam sonuç RotaChat API `73`,
+RotaChat web `53`, RotaTakip API `47` ve istemci `3` testtir.
+
+Tarayıcı doğrulamasında RotaTakip arşivi, arşivlenmiş RotaChat iframe'i,
+`Salt okunur` durumu, katılımcılar ve sekiz entegrasyon mesajı doğru görüntülendi.
+RotaTakip web sahibi için iki sunum düzeltmesi bırakıldı: genel iş tablosundaki
+`completed` kayıtlar yanlışlıkla `Ara verildi` etiketiyle eşleniyor ve arşiv
+kartında personel adı yerine profil UUID'si gösteriliyor. API ve PostgreSQL
+durumları doğrudur; bu iki bulgu `apps/rotatakip-web` kapsamındadır.
+
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
 katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler
@@ -425,10 +487,9 @@ RotaChat outbox tamamlandı. Güncel migration zinciri entegrasyon olaylarıyla 
 ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 
-Sıradaki doğrulama, iki uygulamayı gerçek demo kullanıcıları ve kalıcı desktop
-PostgreSQL verisiyle açıp tek bir iş üzerinde create -> claim -> düzenleme ->
-yeniden onay -> yolda -> sahada -> tamamlanma onayı -> arşiv akışını elle
-tamamlamaktır. Her adımda RotaTakip durumu, outbox kaydı, RotaChat mesajı,
+Tam yaşam döngüsünün API ve persistence tarafı otomatik Docker smoke testiyle
+doğrulandı. Sıradaki doğrulama aynı akışı iki tarayıcı oturumunda elle tamamlayıp
+RotaTakip durumu, outbox kaydı, RotaChat mesajı,
 katılımcı/manager rolleri ve read-only iframe birlikte kontrol edilmelidir.
 
 Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il

@@ -50,6 +50,7 @@ export class AuthService implements OnModuleInit {
     this.users.set(email, {
       id: 'bootstrap_superadmin',
       email,
+      fullName: 'Rota Platform Superadmin',
       role: 'superadmin',
       passwordHash: await bcrypt.hash(password, 12),
     });
@@ -62,6 +63,7 @@ export class AuthService implements OnModuleInit {
       this.users.set(personnelEmail, {
         id: 'bootstrap_personnel',
         email: personnelEmail,
+        fullName: 'Personel',
         role: 'personnel',
         personnelId: 'bootstrap_personnel',
         region: 'Marmara',
@@ -158,6 +160,7 @@ export class AuthService implements OnModuleInit {
     const user: StoredUser = {
       id: `user_${++this.sequence}`,
       email,
+      fullName: input.fullName.trim(),
       role: input.role,
       personnelId: input.personnelId,
       region: input.region,
@@ -293,6 +296,7 @@ export class AuthService implements OnModuleInit {
     return {
       id: user.id,
       email: user.email,
+      fullName: user.fullName,
       role: user.role,
       personnelId: user.personnelId,
       region: user.region,
@@ -471,9 +475,11 @@ export class AuthService implements OnModuleInit {
   private toDatabaseAuthenticatedUser(user: {
     id: string;
     email: string;
+    username: string;
     role: string;
     rotaPersonnelProfile: null | {
       id: string;
+      fullName: string;
       region: { name: string };
       province: null | { name: string };
       siteId: string | null;
@@ -483,11 +489,26 @@ export class AuthService implements OnModuleInit {
     return {
       id: user.id,
       email: user.email,
+      fullName:
+        user.rotaPersonnelProfile?.fullName ??
+        this.displayNameFromEmail(user.email, user.username),
       role,
       personnelId: user.rotaPersonnelProfile?.id,
       region: user.rotaPersonnelProfile?.region.name,
       province: user.rotaPersonnelProfile?.province?.name,
       siteId: user.rotaPersonnelProfile?.siteId ?? undefined,
     };
+  }
+
+  private displayNameFromEmail(email: string, username: string): string {
+    const source = email.split('@')[0]?.split('.')[0] || username;
+    return source
+      .split(/[._-]+/)
+      .filter(Boolean)
+      .map(
+        (part) =>
+          part.charAt(0).toLocaleUpperCase('tr-TR') + part.slice(1),
+      )
+      .join(' ');
   }
 }

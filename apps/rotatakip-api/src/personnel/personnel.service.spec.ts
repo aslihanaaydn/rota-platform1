@@ -81,6 +81,35 @@ describe('PersonnelService', () => {
     );
   });
 
+  it('only exposes a personnel account to itself', async () => {
+    const first = await service.create({
+      fullName: 'First Personnel',
+      email: 'first@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    await service.create({
+      fullName: 'Second Personnel',
+      email: 'second@example.com',
+      initialPassword: 'strong-password',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const actor = {
+      id: first.userId,
+      email: first.email,
+      role: 'personnel' as const,
+      personnelId: first.id,
+      region: 'Marmara',
+      province: 'Istanbul',
+    };
+
+    await expect(service.findAll(undefined, actor)).resolves.toEqual([first]);
+  });
+
   it('allows region managers to see personnel across their region only', async () => {
     await service.create({
       fullName: 'Marmara Personnel',

@@ -1,12 +1,25 @@
+param(
+    [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE
+)
+
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $localEnvFile = Join-Path $repoRoot ".env"
 $sharedDevEnvFile = Join-Path $repoRoot ".env.docker.dev"
-$envFile = if (Test-Path -LiteralPath $localEnvFile) {
+$envFile = if ($EnvFile) {
+    if ([System.IO.Path]::IsPathRooted($EnvFile)) {
+        $EnvFile
+    } else {
+        Join-Path $repoRoot $EnvFile
+    }
+} elseif (Test-Path -LiteralPath $localEnvFile) {
     $localEnvFile
 } else {
     $sharedDevEnvFile
+}
+if (-not (Test-Path -LiteralPath $envFile)) {
+    throw "Environment file was not found: $envFile"
 }
 $volumeName = "chat-app-demo_postgres_data"
 $volumeSetting = Get-Content -LiteralPath $envFile | Where-Object {

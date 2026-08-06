@@ -271,4 +271,119 @@ describe('RotaChatIntegrationService group managers', () => {
 
     expect(syncWorkOrderGroup).not.toHaveBeenCalled();
   });
+
+  it('retries a failed delivery with the same idempotency key', async () => {
+    const retryEvent = {
+      ...event,
+      id: 'event-retry-1',
+      type: 'work_order_claimed',
+      payload: { personnelId: 'personnel-1', vehicleId: 'vehicle-1' },
+      status: 'pending',
+      attempts: 0,
+      availableAt: new Date(),
+    };
+    const deliveredMessageIds = new Set<string>();
+    let sendAttempts = 0;
+    const sendMessage = jest.fn(
+      async (_conversationId: string, input: { clientMessageId: string }) => {
+        sendAttempts += 1;
+        deliveredMessageIds.add(input.clientMessageId);
+        if (sendAttempts === 1) throw new Error('RotaChat connection lost');
+        return { id: 'message-1', ...input };
+      },
+    );
+    const eventStore = {
+      findMany: jest.fn(async () =>
+        ['pending', 'failed'].includes(retryEvent.status) &&
+        retryEvent.availableAt <= new Date()
+          ? [retryEvent]
+          : [],
+      ),
+      count: jest.fn().mockResolvedValue(0),
+      updateMany: jest.fn(async ({ where, data }) => {
+        const expectedStatuses = Array.isArray(where.status?.in)
+          ? where.status.in
+          : [where.status];
+        if (!expectedStatuses.includes(retryEvent.status)) return { count: 0 };
+        retryEvent.status = data.status;
+        if (data.attempts?.increment) retryEvent.attempts += 1;
+        if (data.availableAt) retryEvent.availableAt = data.availableAt;
+        return { count: 1 };
+      }),
+      update: jest.fn(async ({ data }) => {
+        Object.assign(retryEvent, data);
+        return retryEvent;
+      }),
+      findUniqueOrThrow: jest.fn(async () => retryEvent),
+    };
+    const prisma = {
+      enabled: true,
+      rotaIntegrationEvent: eventStore,
+      rotaWorkOrder: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'work-1',
+          code: 'TM-EF-1',
+          title: 'Retry test',
+          operator: 'Turkcell Mobil',
+          provinceId: 'province-1',
+          siteId: 'site-1',
+          createdById: 'creator-1',
+          createdBy: { role: 'province_manager' },
+          site: { name: 'Demo site' },
+          assignments: [{ personnel: { userId: 'worker-user-1' } }],
+          rotaChatGroupId: 'group-1',
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      rotaPersonnelProfile: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue({
+          fullName: 'Test Personel',
+          user: { id: 'worker-user-1' },
+        }),
+      },
+      rotaVehicle: {
+        findUnique: jest.fn().mockResolvedValue({ plate: '34 RTA 001' }),
+      },
+    } as unknown as PrismaService;
+    const service = new RotaChatIntegrationService(prisma);
+    Object.defineProperty(service, 'client', {
+      value: {
+        getGroup: jest.fn().mockResolvedValue({ status: 'active' }),
+        syncWorkOrderGroup: jest.fn().mockResolvedValue({
+          conversation: { id: 'group-1', status: 'active' },
+        }),
+        sendMessage,
+      },
+    });
+
+    await service.processPendingEvents();
+
+    expect(retryEvent).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+      lastError: 'RotaChat connection lost',
+    });
+    expect(deliveredMessageIds).toEqual(new Set([retryEvent.id]));
+
+    await service.retryOutboxEvent(retryEvent.id);
+    await waitFor(() => retryEvent.status === 'completed');
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(deliveredMessageIds).toEqual(new Set([retryEvent.id]));
+    expect(retryEvent).toMatchObject({
+      status: 'completed',
+      attempts: 2,
+      lastError: null,
+    });
+  });
 });
+
+async function waitFor(predicate: () => boolean, timeoutMs = 1_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('Timed out waiting for the outbox retry.');
+}

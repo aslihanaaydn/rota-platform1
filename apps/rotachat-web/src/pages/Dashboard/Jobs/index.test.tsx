@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import {
   claimWorkOrder,
   getAvailableVehicles,
+  getOperationsContext,
   getPendingWorkOrders,
 } from "../../../api/operations";
 import Jobs from ".";
@@ -11,15 +12,13 @@ import Jobs from ".";
 vi.mock("../../../api/operations", () => ({
   claimWorkOrder: vi.fn(),
   getAvailableVehicles: vi.fn(),
+  getOperationsContext: vi.fn(),
   getPendingWorkOrders: vi.fn(),
-}));
-
-vi.mock("../../../api/backendAdapters", () => ({
-  getCurrentAuthUser: () => ({ role: "user" }),
 }));
 
 const mockedClaim = vi.mocked(claimWorkOrder);
 const mockedGetVehicles = vi.mocked(getAvailableVehicles);
+const mockedGetContext = vi.mocked(getOperationsContext);
 const mockedGetWorkOrders = vi.mocked(getPendingWorkOrders);
 
 describe("Jobs", () => {
@@ -52,6 +51,13 @@ describe("Jobs", () => {
         status: "available",
       },
     ]);
+    mockedGetContext.mockResolvedValue({
+      platformRole: "personnel",
+      canClaim: true,
+      personnelId: "profile_1",
+      region: "Marmara",
+      province: "İstanbul",
+    });
     mockedClaim.mockResolvedValue({} as never);
   });
 

@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../auth/auth-user.interface';
 import { canAccessGeographicScope } from '../auth/geographic-scope';
 import { PrismaService } from '../database/prisma.service';
+import type { PersonnelRole } from '../personnel/personnel.types';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import type {
   ClaimWorkOrderInput,
@@ -32,14 +33,21 @@ const ACTIVE_STATUSES: WorkOrderStatus[] = [
   'on_site',
   'paused',
 ];
+const ROLE_HIERARCHY: PersonnelRole[] = [
+  'personnel',
+  'field_manager',
+  'province_manager',
+  'region_manager',
+  'superadmin',
+];
 const ALLOWED_TRANSITIONS: Readonly<
   Record<WorkOrderStatus, WorkOrderStatus[]>
 > = {
   pending: ['cancelled'],
-  accepted: ['en_route', 'on_site', 'paused', 'cancelled'],
+  accepted: ['en_route', 'paused', 'cancelled'],
   en_route: ['on_site', 'paused', 'cancelled'],
-  on_site: ['completed_pending_approval', 'completed', 'paused', 'cancelled'],
-  paused: ['accepted', 'en_route', 'on_site', 'cancelled'],
+  on_site: ['completed_pending_approval', 'paused', 'cancelled'],
+  paused: ['cancelled'],
   completed_pending_approval: ['completed', 'pending', 'cancelled'],
   completed: [],
   cancelled: [],
@@ -49,7 +57,11 @@ const WORK_ORDER_INCLUDE = {
   region: true,
   province: true,
   site: true,
-  assignments: { orderBy: { claimedAt: 'asc' as const } },
+  createdBy: { select: { role: true } },
+  assignments: {
+    orderBy: { claimedAt: 'asc' as const },
+    include: { personnel: { select: { fullName: true } } },
+  },
   declines: true,
   audits: { orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.RotaWorkOrderInclude;
@@ -94,7 +106,10 @@ export class WorkOrdersService {
   }
 
   async findPending(actor?: AuthenticatedUser): Promise<WorkOrder[]> {
-    return this.findAll('pending', actor);
+    const workOrders = await this.findAll(undefined, actor);
+    return workOrders.filter((workOrder) =>
+      ['pending', 'paused'].includes(workOrder.status),
+    );
   }
 
   async findOne(id: string, actor?: AuthenticatedUser): Promise<WorkOrder> {
@@ -206,6 +221,7 @@ export class WorkOrdersService {
       vehicleRequired: input.vehicleRequired ?? false,
       status: 'pending',
       createdBy: input.createdBy.trim(),
+      createdByRole: actor?.role ?? 'system',
       assignments: [],
       declinedPersonnelIds: [],
       requiresReapproval: false,
@@ -245,7 +261,7 @@ export class WorkOrdersService {
       );
     }
     if (this.prisma?.enabled) {
-      return this.claimPersistedWorkOrder(id, input, workOrder);
+      return this.claimPersistedWorkOrder(id, input);
     }
 
     const activeWorkOrder = [...this.workOrders.values()].find(
@@ -258,17 +274,29 @@ export class WorkOrdersService {
         'Personnel already has an active work order.',
       );
 
-    const vehicleId = input.vehicleId?.trim();
+    const heldVehicle = (await this.vehiclesService.findAll()).find(
+      (vehicle) => vehicle.currentPersonnelId === input.personnelId.trim(),
+    );
+    const vehicleId =
+      input.vehicleId?.trim() ||
+      (workOrder.vehicleRequired ? heldVehicle?.id : undefined);
     if (workOrder.vehicleRequired && !vehicleId) {
       throw new BadRequestException(
         'This work order requires an available vehicle.',
       );
     }
     if (vehicleId) {
-      await this.vehiclesService.assertAssignable(
-        vehicleId,
-        input.personnelId.trim(),
-      );
+      if (heldVehicle && heldVehicle.id !== vehicleId) {
+        throw new ConflictException(
+          'Personelin halihazırda atanmış farklı bir aracı var.',
+        );
+      }
+      if (!heldVehicle) {
+        await this.vehiclesService.assertAssignable(
+          vehicleId,
+          input.personnelId.trim(),
+        );
+      }
     }
 
     const now = new Date().toISOString();
@@ -280,6 +308,7 @@ export class WorkOrdersService {
     workOrder.status = 'accepted';
     workOrder.updatedAt = now;
     if (vehicleId) {
+      if (heldVehicle) await this.vehiclesService.release(heldVehicle.id);
       await this.vehiclesService.assign(vehicleId, {
         personnelId: input.personnelId.trim(),
         workOrderId: workOrder.id,
@@ -295,8 +324,10 @@ export class WorkOrdersService {
       );
     }
     const workOrder = await this.findOne(id, actor);
-    if (workOrder.status !== 'pending') {
-      throw new ConflictException('Only pending work orders can be declined.');
+    if (!['pending', 'paused'].includes(workOrder.status)) {
+      throw new ConflictException(
+        'Only pending or paused work orders can be declined.',
+      );
     }
     if (this.prisma?.enabled) {
       const personnelId = await this.resolvePersonnelId(actor.personnelId);
@@ -334,6 +365,7 @@ export class WorkOrdersService {
     }
 
     const workOrder = await this.findOne(id, actor);
+    this.assertCreatorOrHigherAuthority(workOrder, actor, 'edit');
     const changes: NonNullable<WorkOrderAuditEntry['changes']> = {};
     const editableFields: Array<keyof UpdateWorkOrderInput> = [
       'code',
@@ -542,12 +574,27 @@ export class WorkOrdersService {
         'Personnel can request completion but cannot close or cancel a work order.',
       );
     }
+    if (
+      actor.role !== 'personnel' &&
+      !['completed', 'cancelled'].includes(input.status)
+    ) {
+      throw new ForbiddenException(
+        'Managers can close or cancel work orders but cannot report field progress.',
+      );
+    }
     if (!WORK_ORDER_STATUSES.includes(input.status))
       throw new BadRequestException('Invalid work order status.');
     if (!ALLOWED_TRANSITIONS[workOrder.status].includes(input.status)) {
       throw new ConflictException(
         'The requested status transition is not allowed.',
       );
+    }
+
+    if (input.status === 'cancelled') {
+      this.assertCreatorOrHigherAuthority(workOrder, actor, 'cancel');
+    }
+    if (input.status === 'completed') {
+      await this.assertActiveRotaChatParticipant(workOrder, actor);
     }
 
     const previousStatus = workOrder.status;
@@ -622,16 +669,10 @@ export class WorkOrdersService {
   private async claimPersistedWorkOrder(
     id: string,
     input: ClaimWorkOrderInput,
-    current: WorkOrder,
   ): Promise<WorkOrder> {
     if (!this.prisma) throw new Error('Database is unavailable.');
     const personnelId = await this.resolvePersonnelId(input.personnelId, true);
-    const vehicleId = input.vehicleId?.trim();
-    if (current.vehicleRequired && !vehicleId) {
-      throw new BadRequestException(
-        'This work order requires an available vehicle.',
-      );
-    }
+    let claimedVehicleId = input.vehicleId?.trim();
 
     try {
       await this.prisma.$transaction(
@@ -662,29 +703,61 @@ export class WorkOrdersService {
             );
           }
 
-          if (vehicleId) {
-            const vehicle = await transaction.rotaVehicle.findUnique({
-              where: { id: vehicleId },
+          const personnelVehicle =
+            await transaction.rotaVehicleAssignment.findFirst({
+              where: { personnelId, releasedAt: null },
             });
-            if (!vehicle || vehicle.status !== 'available') {
+          claimedVehicleId =
+            claimedVehicleId ||
+            (workOrder.vehicleRequired
+              ? personnelVehicle?.vehicleId
+              : undefined);
+          if (workOrder.vehicleRequired && !claimedVehicleId) {
+            throw new BadRequestException(
+              'This work order requires an available vehicle.',
+            );
+          }
+
+          if (claimedVehicleId) {
+            const vehicle = await transaction.rotaVehicle.findUnique({
+              where: { id: claimedVehicleId },
+            });
+            if (!vehicle) {
               throw new ConflictException(
                 'Yalnızca uygun durumdaki araçlar atanabilir.',
               );
             }
-            const personnelVehicle =
-              await transaction.rotaVehicleAssignment.findFirst({
-                where: { personnelId, releasedAt: null },
-              });
-            if (personnelVehicle) {
+            if (
+              personnelVehicle &&
+              personnelVehicle.vehicleId !== claimedVehicleId
+            ) {
               throw new ConflictException(
-                'Personelin halihazırda atanmış bir aracı var.',
+                'Personelin halihazırda atanmış farklı bir aracı var.',
               );
             }
+            if (!personnelVehicle && vehicle.status !== 'available') {
+              throw new ConflictException(
+                'Yalnızca uygun durumdaki araçlar atanabilir.',
+              );
+            }
+            if (personnelVehicle) {
+              await transaction.rotaVehicleAssignment.update({
+                where: { id: personnelVehicle.id },
+                data: {
+                  releasedAt: new Date(),
+                  releaseReason: 'reassigned',
+                },
+              });
+            }
             await transaction.rotaVehicleAssignment.create({
-              data: { vehicleId, personnelId, workOrderId: id },
+              data: {
+                vehicleId: claimedVehicleId,
+                personnelId,
+                workOrderId: id,
+              },
             });
             await transaction.rotaVehicle.update({
-              where: { id: vehicleId },
+              where: { id: claimedVehicleId },
               data: { status: 'assigned' },
             });
           }
@@ -702,7 +775,9 @@ export class WorkOrdersService {
                   type: 'work_order_claimed',
                   payload: {
                     personnelId,
-                    ...(vehicleId ? { vehicleId } : {}),
+                    ...(claimedVehicleId
+                      ? { vehicleId: claimedVehicleId }
+                      : {}),
                   },
                 },
               },
@@ -864,12 +939,18 @@ export class WorkOrdersService {
       vehicleRequired: record.vehicleRequired,
       status: record.status,
       createdBy: record.createdById,
+      createdByRole:
+        record.createdBy.role === 'admin'
+          ? 'superadmin'
+          : record.createdBy.role,
+      rotaChatGroupId: record.rotaChatGroupId ?? undefined,
       currentPersonnelId: record.currentPersonnelId ?? undefined,
       declinedPersonnelIds: record.declines.map(
         (decline) => decline.personnelId,
       ),
       assignments: record.assignments.map((assignment) => ({
         personnelId: assignment.personnelId,
+        personnelName: assignment.personnel.fullName,
         claimedAt: assignment.claimedAt.toISOString(),
         releasedAt: assignment.releasedAt?.toISOString(),
         releaseReason: assignment.releaseReason ?? undefined,
@@ -906,10 +987,56 @@ export class WorkOrdersService {
     });
   }
 
+  private assertCreatorOrHigherAuthority(
+    workOrder: WorkOrder,
+    actor: AuthenticatedUser,
+    operation: 'edit' | 'cancel',
+  ): void {
+    if (actor.id === workOrder.createdBy) return;
+
+    const creatorRole = workOrder.createdByRole;
+    const actorLevel = ROLE_HIERARCHY.indexOf(actor.role);
+    const creatorLevel = ROLE_HIERARCHY.indexOf(
+      creatorRole === 'admin' ? 'superadmin' : (creatorRole as PersonnelRole),
+    );
+    if (creatorLevel >= 0 && actorLevel > creatorLevel) return;
+
+    throw new ForbiddenException(
+      operation === 'edit'
+        ? 'Only the work-order creator or a higher authority can edit it.'
+        : 'Only the work-order creator or a higher authority can cancel it.',
+    );
+  }
+
+  private async assertActiveRotaChatParticipant(
+    workOrder: WorkOrder,
+    actor: AuthenticatedUser,
+  ): Promise<void> {
+    if (!this.prisma?.enabled) return;
+    if (!workOrder.rotaChatGroupId) {
+      throw new ConflictException(
+        'The RotaChat group must be ready before the work order can be closed.',
+      );
+    }
+    const participant = await this.prisma.conversationParticipant.findFirst({
+      where: {
+        conversationId: workOrder.rotaChatGroupId,
+        userId: actor.id,
+        leftAt: null,
+      },
+      select: { userId: true },
+    });
+    if (!participant) {
+      throw new ForbiddenException(
+        'Only an active participant of the RotaChat group can close the work order.',
+      );
+    }
+  }
+
   private canRead(workOrder: WorkOrder, actor: AuthenticatedUser): boolean {
     if (actor.role === 'personnel') {
       return (
-        (workOrder.status === 'pending' &&
+        (['pending', 'paused'].includes(workOrder.status) &&
           !workOrder.declinedPersonnelIds.includes(actor.personnelId ?? '') &&
           canAccessGeographicScope(
             actor,
