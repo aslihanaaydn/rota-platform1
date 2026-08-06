@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/dev-docker-bootstrap` (`main` tabanı: `f071ab8`)
+- Güncel çalışma dalı: `main` (Docker geliştirme bootstrap'ı dahil)
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
