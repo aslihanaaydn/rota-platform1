@@ -1,80 +1,116 @@
-# RotaChat Gecici Internet Sunucusu
+# Rota Platform Gecici Internet Yayini
 
-Bu akis uygulamayi kalici olarak deploy etmez. Bilgisayardaki Docker
-servislerini calistirir ve yalnizca frontend'i gecici bir Cloudflare Quick
-Tunnel adresiyle internete acar.
+Bu akis RotaChat ve RotaTakip'i kalici deploy etmeden, bilgisayardaki Docker
+servisleri uzerinden gecici Cloudflare Quick Tunnel adresleriyle internete acar.
+Her uygulama icin ayri bir public adres olusur.
 
-Backend, Java webhook ve PostgreSQL portlari internete dogrudan acilmaz. API ve
-Socket.IO trafigi frontend Nginx proxy'si uzerinden ayni adresle calisir.
+API ve Socket.IO trafigi ilgili frontend Nginx proxy'sinden gecer. NestJS,
+PostgreSQL ve Java webhook portlari internete dogrudan acilmaz. RotaTakip'in
+sohbet iframe baglantilari yayin boyunca public RotaChat adresini kullanir.
 
 ## Gereksinimler
 
-1. Docker Desktop kurulu ve Engine running olmali.
-2. Repo kokunde gecerli bir `.env` dosyasi bulunmali.
+1. Docker Desktop kurulu ve Docker Engine calisiyor olmali.
+2. Node.js ile `npm.cmd` erisilebilir olmali.
 3. Komutlar repo kokunde calistirilmali.
 
-## Sunucuyu Acma
+Host makinede `npm install` veya `cloudflared` kurulumu gerekmez. Script varsa
+kok `.env` dosyasini, yoksa repodaki `.env.docker.dev` dosyasini otomatik secer.
+
+## Local Platformu Baslatma
+
+Yeni clone veya pull sonrasinda:
+
+```powershell
+npm.cmd run platform:start
+```
+
+Bu komut Docker image'larini build eder, migration/bootstrap/seed adimlarini
+calistirir ve asagidaki yollari dogrular:
+
+- RotaChat frontend ve API
+- RotaChat Socket.IO handshake
+- RotaTakip frontend ve API
+
+Image'lar zaten guncelse build adimini atlamak icin:
+
+```powershell
+npm.cmd run platform:start:fast
+```
+
+Calisan platformu yeniden kontrol etmek icin:
+
+```powershell
+npm.cmd run platform:check
+```
+
+## Iki Uygulamayi Yayinlama
 
 Normal kullanim:
 
 ```powershell
-npm.cmd run server:temporary
-```
-
-Kod veya Docker image degistiyse yeniden build ederek ac:
-
-```powershell
-npm.cmd run server:temporary:build
+npm.cmd run platform:publish
 ```
 
 Script su islemleri otomatik yapar:
 
-1. Docker ve `.env` kontrolu yapar.
-2. Docker Compose servislerini baslatir.
-3. Frontend health kontrolunu bekler.
-4. Eski `rotachat-quick-tunnel` container'ini kaldirir.
-5. Yeni Cloudflare Quick Tunnel acar.
-6. Terminale `https://...trycloudflare.com` adresini yazdirir.
+1. Docker ve environment dosyasini kontrol eder.
+2. Tam platformu build edip baslatir ve local readiness kontrollerini yapar.
+3. Docker icindeki resmi `cloudflare/cloudflared` image'ini kullanir.
+4. RotaChat icin bir Quick Tunnel acar ve frontend/API/Socket.IO'yu test eder.
+5. RotaTakip iframe URL'lerini public RotaChat adresine baglar.
+6. RotaTakip icin ikinci Quick Tunnel acar ve frontend/API'yi test eder.
+7. Terminale iki public `https://...trycloudflare.com` adresini yazdirir.
 
-Terminal kapatilsa bile Docker container'lari calismaya devam eder. Paylasilacak
-adres terminaldeki `Public:` satiridir. Her yeniden acilista bu adres degisebilir.
-
-## Yalnizca Internet Erisimini Kapatma
+Image'lar guncelse build adimini atlamak icin:
 
 ```powershell
-npm.cmd run server:temporary:stop
+npm.cmd run platform:publish:fast
 ```
 
-Bu komut public tunnel'i kapatir, fakat yerel RotaChat servislerini calisir birakir.
+Terminal kapatilsa bile tunnel container'lari calismaya devam eder. Public
+adresler her yeniden yayinlamada degisebilir.
 
-Yerel servisleri de durdurmak icin:
+## Yayini Kapatma
+
+Yalnizca public erisimi kapatip local servisleri acik birakmak icin:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\scripts\stop-temporary-server.ps1 -StopStack
+npm.cmd run platform:unpublish
 ```
 
-`docker compose down -v` kullanma. `-v` PostgreSQL volume'unu ve verileri siler.
+Bu komut iki tunnel'i kaldirir, RotaTakip iframe ayarini tekrar local RotaChat
+adresine dondurur ve local readiness kontrollerini calistirir. Komut tekrar
+calistirilsa da guvenlidir.
 
-## Durum Kontrolu
+Public erisimle birlikte local platformu da durdurup PostgreSQL verisini korumak
+icin:
+
+```powershell
+npm.cmd run platform:stop
+```
+
+`docker compose down -v` kullanma. `-v`, PostgreSQL volume'unu ve verileri siler.
+
+## Durum ve Loglar
 
 ```powershell
 docker compose ps
-docker logs rotachat-quick-tunnel
+docker logs rotaplatform-rotachat-quick-tunnel
+docker logs rotaplatform-rotatakip-quick-tunnel
 ```
 
-Yerel adres:
+Local adresler:
 
-```text
-http://localhost:5173
-```
+- RotaChat: `http://localhost:5173`
+- RotaTakip: `http://localhost:5174`
 
-## Guvenlik
+## Guvenlik ve Kalici Yayin
 
-- Quick Tunnel adresi URL'yi bilen herkes tarafindan acilabilir.
-- Test hesaplarinin parolasi basit oldugu icin adresi yalnizca ekip
-  arkadaslariyla paylas.
-- Test bitince public tunnel'i kapat.
-- Backend `3000`, Java `8080` ve PostgreSQL `5432` portlarini modemden veya
-  firewall'dan internete acma.
-- Bu yontem demo ve gecici test icindir; production deployment degildir.
+- Quick Tunnel adresini bilen herkes uygulamaya ulasabilir.
+- Demo hesap parolalari basit oldugundan adresleri yalnizca ekip icinde paylas.
+- Test bitince `platform:unpublish` calistir.
+- Hostta `3000`, `3100`, `5432` ve `8080` gibi servis portlarini internete acma.
+- Bu akis demo ve gecici test icindir. Kalici ortam icin adlandirilmis Cloudflare
+  Tunnel, alan adi, gercek secret yonetimi, yedekleme ve sesli gorusme icin TURN
+  servisi planlanmalidir.

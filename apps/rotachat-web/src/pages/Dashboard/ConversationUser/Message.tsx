@@ -789,9 +789,10 @@ const Message = ({
   const sharedContactUserId = message.isDeleted
     ? null
     : parseSharedContactMessage(message.text);
+  const isBotMessage = Boolean(message.meta.userData?.isBot);
   const displayText = message.isDeleted
     ? t("chat.deletedMessage")
-    : message.messageType === "system" && message.text
+    : (message.messageType === "system" || isBotMessage) && message.text
       ? translateKnownSystemMessage(message.text, t)
       : message.text;
   const hasText = Boolean(displayText) && !sharedContactUserId;
@@ -812,7 +813,6 @@ const Message = ({
     ? chatUserDetails.profileImage
     : imagePlaceholder;
   const profile = isChannel ? channeluserProfile : chatUserprofile;
-  const isBotMessage = Boolean(message.meta.userData?.isBot);
   const senderUserId = String(message.meta.sender || "");
   const canOpenSenderProfile =
     isChannel &&

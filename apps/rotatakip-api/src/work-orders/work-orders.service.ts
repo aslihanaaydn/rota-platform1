@@ -337,7 +337,7 @@ export class WorkOrdersService {
         update: {},
       });
       await this.createAudit(id, 'declined', actor);
-      return this.findOne(id, actor);
+      return this.findOne(id);
     }
 
     if (!workOrder.declinedPersonnelIds.includes(actor.personnelId)) {
@@ -1097,9 +1097,9 @@ export class WorkOrdersService {
     if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude))
       throw new BadRequestException('Coordinates must be valid numbers.');
     const count = input.requiredPersonnelCount ?? 1;
-    if (!Number.isInteger(count) || count < 1)
+    if (!Number.isInteger(count) || count !== 1)
       throw new BadRequestException(
-        'requiredPersonnelCount must be at least 1.',
+        'The current release supports exactly one required personnel.',
       );
   }
 
@@ -1127,9 +1127,9 @@ export class WorkOrdersService {
       return value;
     }
     if (field === 'requiredPersonnelCount') {
-      if (!Number.isInteger(value) || (value as number) < 1)
+      if (!Number.isInteger(value) || value !== 1)
         throw new BadRequestException(
-          'requiredPersonnelCount must be at least 1.',
+          'The current release supports exactly one required personnel.',
         );
       return value;
     }

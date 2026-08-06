@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
-import { Type } from "class-transformer";
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
+import { Transform, Type } from "class-transformer";
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from "class-validator";
 import { ConversationType } from "../conversation-type.enum";
 
 export class FindConversationsQueryDto {
@@ -8,6 +16,17 @@ export class FindConversationsQueryDto {
   @IsOptional()
   @IsEnum(ConversationType)
   type?: ConversationType;
+
+  @ApiPropertyOptional({
+    description: "Filter by effective archive state",
+    type: Boolean,
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === "true" ? true : value === "false" ? false : value,
+  )
+  @IsBoolean()
+  archived?: boolean;
 
   @ApiPropertyOptional({ example: "staj" })
   @IsOptional()

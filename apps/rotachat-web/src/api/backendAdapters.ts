@@ -88,6 +88,7 @@ export const mapConversationToListItem = (
   if (isChannel) {
     return {
       id: conversation.id,
+      isChannel: true,
       name: conversation.name || "Group",
       members: conversation.participants || [],
       automated: Boolean(conversation.isBotManaged || conversation.externalRef),

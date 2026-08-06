@@ -1,13 +1,21 @@
 param(
-    [string]$EnvFile = $(if ($env:ROTAPLATFORM_ENV_FILE) { $env:ROTAPLATFORM_ENV_FILE } else { ".env.docker.dev" })
+    [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$envPath = if ([System.IO.Path]::IsPathRooted($EnvFile)) {
-    $EnvFile
+$localEnvFile = Join-Path $repoRoot ".env"
+$sharedDevEnvFile = Join-Path $repoRoot ".env.docker.dev"
+$envPath = if ($EnvFile) {
+    if ([System.IO.Path]::IsPathRooted($EnvFile)) {
+        $EnvFile
+    } else {
+        Join-Path $repoRoot $EnvFile
+    }
+} elseif (Test-Path -LiteralPath $localEnvFile) {
+    $localEnvFile
 } else {
-    Join-Path $repoRoot $EnvFile
+    $sharedDevEnvFile
 }
 if (-not (Test-Path -LiteralPath $envPath)) {
     throw "Environment file was not found: $envPath"

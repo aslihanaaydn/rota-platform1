@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { VehiclesService } from './vehicles.service';
 
 const createInput = () => ({
@@ -99,10 +103,106 @@ describe('VehiclesService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('lets personnel release their own vehicle and records the audit', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(vehicle.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
+    const personnel = {
+      id: 'personnel_user_1',
+      email: 'personnel-1@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+      region: 'Marmara',
+      province: 'İstanbul',
+    };
+
+    await expect(service.release(vehicle.id, personnel)).resolves.toMatchObject(
+      { status: 'available' },
+    );
+    await expect(
+      service.findAssignmentHistory(vehicle.id, personnel),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        releaseReason: 'manual',
+        releasedById: personnel.id,
+        releasedByRole: personnel.role,
+      }),
+    ]);
+  });
+
+  it('requires and records a reason when a manager forces a release', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(vehicle.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: 'İstanbul',
+    };
+
+    await expect(service.release(vehicle.id, manager)).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(
+      service.release(vehicle.id, manager, {
+        reason: 'Araç acil saha görevine aktarılacak.',
+      }),
+    ).resolves.toMatchObject({ status: 'available' });
+    await expect(
+      service.findAssignmentHistory(vehicle.id, manager),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        releaseReason: 'forced',
+        releaseNote: 'Araç acil saha görevine aktarılacak.',
+        releasedById: manager.id,
+        releasedByRole: manager.role,
+      }),
+    ]);
+  });
+
   it('prevents region managers from creating vehicles outside their region', async () => {
     await expect(
       service.create(
         { ...createInput(), region: 'Aegean', province: 'Izmir' },
+        {
+          id: 'region-manager',
+          email: 'region-manager@example.com',
+          role: 'region_manager',
+          region: 'Marmara',
+        },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('updates a vehicle inside the manager scope', async () => {
+    const vehicle = await service.create(createInput());
+    const updated = await service.update(
+      vehicle.id,
+      { model: 'Ford Transit Custom' },
+      {
+        id: 'region-manager',
+        email: 'region-manager@example.com',
+        role: 'region_manager',
+        region: 'Marmara',
+      },
+    );
+
+    expect(updated.model).toBe('Ford Transit Custom');
+  });
+
+  it('prevents a region manager from moving a vehicle outside their scope', async () => {
+    const vehicle = await service.create(createInput());
+
+    await expect(
+      service.update(
+        vehicle.id,
+        { region: 'Aegean', province: 'Izmir' },
         {
           id: 'region-manager',
           email: 'region-manager@example.com',

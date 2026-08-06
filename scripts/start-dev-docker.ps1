@@ -1,5 +1,6 @@
 param(
-    [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE
+    [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE,
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,10 +53,29 @@ try {
         throw "Docker Compose configuration is invalid."
     }
 
-    docker compose --env-file $envFile up -d --build --remove-orphans --wait --wait-timeout 180
+    $composeArguments = @(
+        "compose",
+        "--env-file",
+        $envFile,
+        "up",
+        "-d"
+    )
+    if (-not $SkipBuild) {
+        $composeArguments += "--build"
+    }
+    $composeArguments += @(
+        "--remove-orphans",
+        "--wait",
+        "--wait-timeout",
+        "180"
+    )
+
+    & docker @composeArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Rota Platform containers did not become ready."
     }
+
+    & (Join-Path $PSScriptRoot "verify-platform-readiness.ps1")
 
     Write-Host ""
     Write-Host "Rota Platform development stack is ready." -ForegroundColor Green
@@ -63,7 +83,7 @@ try {
     Write-Host "RotaChat:  http://localhost:5173"
     Write-Host "RotaTakip: http://localhost:5174"
     Write-Host "RotaChat API docs: http://localhost:3000/api/docs"
-    Write-Host "Demo password: RotaDemo123!"
+    Write-Host "Demo password: rota1234"
 }
 finally {
     Pop-Location

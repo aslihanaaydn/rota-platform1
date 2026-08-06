@@ -818,6 +818,58 @@ test("external automation groups and bot messages appear realtime", async ({
   }
 });
 
+test("bot-archived work groups move out of active chats and remain readable", async ({
+  browser,
+  request,
+}) => {
+  const suffix = Date.now();
+  const groupName = `Archived Work ${suffix}`;
+  const createdResponse = await request.post(`${apiUrl}/bot/groups`, {
+    headers: { "x-bot-secret": botWebhookSecret },
+    data: {
+      name: groupName,
+      participantIds: [sessions.user1.user.id],
+      managerIds: [sessions.admin.user.id],
+      externalRef: `archived-work-${suffix}`,
+      initialBotMessage: "Work order completed.",
+    },
+  });
+  expect(createdResponse.ok(), await createdResponse.text()).toBeTruthy();
+  const group = (await createdResponse.json()).data;
+
+  const archivedResponse = await request.patch(
+    `${apiUrl}/bot/groups/${group.id}`,
+    {
+      headers: { "x-bot-secret": botWebhookSecret },
+      data: { status: "archived" },
+    },
+  );
+  expect(archivedResponse.ok(), await archivedResponse.text()).toBeTruthy();
+
+  const user = await createAuthenticatedPage(browser, sessions.user1);
+  try {
+    await user.page.getByRole("tab", { name: "Archived" }).click();
+    const archivedRow = user.page
+      .locator(".chat-user-list li")
+      .filter({ hasText: groupName });
+    await expect(archivedRow).toBeVisible();
+    await archivedRow.click();
+    await expect(
+      user.page.getByRole("heading", { name: groupName, exact: true }),
+    ).toBeVisible();
+    await expect(
+      user.page.getByText("This group is archived.", { exact: true }),
+    ).toBeVisible();
+
+    await user.page.getByRole("tab", { name: /Groups/ }).click();
+    await expect(
+      user.page.locator(".chat-user-list li").filter({ hasText: groupName }),
+    ).toHaveCount(0);
+  } finally {
+    await user.context.close();
+  }
+});
+
 test("contacts only show users with a direct connection", async ({
   browser,
   request,

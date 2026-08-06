@@ -4,6 +4,20 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import type { PersonnelRole } from '../src/personnel/personnel.types';
 import { AppModule } from './../src/app.module';
+import { disableAuthenticatedResponseCaching } from '../src/configure-http-caching';
+
+function readAccessToken(responseText: string): string {
+  const body: unknown = JSON.parse(responseText);
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('accessToken' in body) ||
+    typeof body.accessToken !== 'string'
+  ) {
+    throw new Error('Login response did not include an access token.');
+  }
+  return body.accessToken;
+}
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -22,6 +36,7 @@ describe('AppController (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    disableAuthenticatedResponseCaching(app);
     app.setGlobalPrefix('api');
     await app.init();
 
@@ -29,7 +44,7 @@ describe('AppController (e2e)', () => {
       .post('/api/auth/login')
       .send({ email: 'superadmin@example.com', password })
       .expect(201);
-    const superadminToken = superadminLogin.body.accessToken as string;
+    const superadminToken = readAccessToken(superadminLogin.text);
     tokens.set('superadmin', superadminToken);
 
     for (const role of [
@@ -59,7 +74,7 @@ describe('AppController (e2e)', () => {
         .post('/api/auth/login')
         .send({ email, password })
         .expect(201);
-      tokens.set(role, login.body.accessToken as string);
+      tokens.set(role, readAccessToken(login.text));
     }
   });
 
@@ -78,6 +93,21 @@ describe('AppController (e2e)', () => {
           },
         });
       });
+  });
+
+  it('does not cache authenticated operational responses', async () => {
+    const first = await request(app.getHttpServer())
+      .get('/api/work-orders')
+      .set('Authorization', `Bearer ${tokens.get('personnel')}`)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+
+    expect(first.headers.etag).toBeUndefined();
+    await request(app.getHttpServer())
+      .get('/api/work-orders')
+      .set('Authorization', `Bearer ${tokens.get('personnel')}`)
+      .set('If-None-Match', 'W/"stale-client-cache"')
+      .expect(200);
   });
 
   it.each([
@@ -119,7 +149,7 @@ describe('AppController (e2e)', () => {
   });
 
   it.each([
-    ['personnel', 403],
+    ['personnel', 200],
     ['field_manager', 200],
     ['province_manager', 200],
     ['region_manager', 200],
@@ -156,6 +186,109 @@ describe('AppController (e2e)', () => {
       .set('Authorization', `Bearer ${tokens.get(role)}`)
       .send({})
       .expect(status);
+  });
+
+  it('limits a personnel list response to the authenticated profile', () => {
+    return request(app.getHttpServer())
+      .get('/api/personnel')
+      .set('Authorization', `Bearer ${tokens.get('personnel')}`)
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = JSON.parse(response.text);
+        expect(body).toHaveLength(1);
+        expect(body).toEqual([
+          expect.objectContaining({ email: 'personnel@example.com' }),
+        ]);
+      });
+  });
+
+  it('requires a reason for manager vehicle release and exposes its audit history', async () => {
+    const vehicle = await request(app.getHttpServer())
+      .post('/api/vehicles')
+      .set('Authorization', `Bearer ${tokens.get('superadmin')}`)
+      .send({
+        plate: '34 E2E 001',
+        model: 'E2E Vehicle',
+        region: 'Marmara',
+        province: 'Istanbul',
+      })
+      .expect(201);
+    const vehicleBody: unknown = JSON.parse(vehicle.text);
+    if (
+      !vehicleBody ||
+      typeof vehicleBody !== 'object' ||
+      !('id' in vehicleBody) ||
+      typeof vehicleBody.id !== 'string'
+    ) {
+      throw new Error('Vehicle creation response did not include an id.');
+    }
+    const vehicleId = vehicleBody.id;
+
+    await request(app.getHttpServer())
+      .post(`/api/vehicles/${vehicleId}/assign`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .send({ personnelId: 'e2e-personnel', workOrderId: 'e2e-work-order' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/api/vehicles/${vehicleId}/release`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .send({})
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/api/vehicles/${vehicleId}/release`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .send({ reason: 'Araç acil görev için yeniden planlandı.' })
+      .expect(201)
+      .expect((response) => {
+        const body: unknown = JSON.parse(response.text);
+        expect(body).toEqual(expect.objectContaining({ status: 'available' }));
+      });
+    await request(app.getHttpServer())
+      .get(`/api/vehicles/${vehicleId}/assignments`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = JSON.parse(response.text);
+        expect(body).toEqual([
+          expect.objectContaining({
+            releaseReason: 'forced',
+            releaseNote: 'Araç acil görev için yeniden planlandı.',
+            releasedByRole: 'province_manager',
+          }),
+        ]);
+      });
+  });
+
+  it('allows scoped vehicle edits only for region managers and above', async () => {
+    const vehicle = await request(app.getHttpServer())
+      .post('/api/vehicles')
+      .set('Authorization', `Bearer ${tokens.get('superadmin')}`)
+      .send({
+        plate: '34 E2E 002',
+        model: 'Original model',
+        region: 'Marmara',
+        province: 'Istanbul',
+      })
+      .expect(201);
+    const vehicleBody = JSON.parse(vehicle.text) as { id: string };
+
+    await request(app.getHttpServer())
+      .patch(`/api/vehicles/${vehicleBody.id}`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .send({ model: 'Forbidden model' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch(`/api/vehicles/${vehicleBody.id}`)
+      .set('Authorization', `Bearer ${tokens.get('region_manager')}`)
+      .send({ model: 'Updated model' })
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = JSON.parse(response.text);
+        expect(body).toEqual(
+          expect.objectContaining({ model: 'Updated model' }),
+        );
+      });
   });
 
   it.each([

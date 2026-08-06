@@ -1,5 +1,7 @@
 import { ConversationsService } from "./conversations.service";
 import { CatchUpWindow } from "./catch-up-window.enum";
+import { ConversationStatus } from "./conversation-status.enum";
+import { UserRole } from "../users/user-role.enum";
 
 describe("ConversationsService contacts", () => {
   const userA = {
@@ -71,6 +73,51 @@ describe("ConversationsService contacts", () => {
     await service.deleteConversationForUser(conversation.id, userA.id);
 
     expect(service.findContactsForUser(userA.id)).toEqual([userB]);
+  });
+
+  it("pages bot-archived groups by their effective archive state", async () => {
+    const { service } = createService();
+    const active = await service.createExternalGroupConversation(
+      userA.id,
+      {
+        name: "Active work",
+        participantIds: [userA.id, userB.id],
+        managerIds: [],
+        memberCanSendMessages: true,
+        membersCanLeave: false,
+      },
+      "active-work",
+    );
+    const archived = await service.createExternalGroupConversation(
+      userA.id,
+      {
+        name: "Archived work",
+        participantIds: [userA.id, userB.id],
+        managerIds: [],
+        memberCanSendMessages: true,
+        membersCanLeave: false,
+      },
+      "archived-work",
+    );
+    await service.updateGroupConversation(
+      archived.id,
+      userA.id,
+      UserRole.Admin,
+      { status: ConversationStatus.Archived },
+      true,
+    );
+
+    await expect(
+      service.findForUser(userB.id, { archived: true, limit: 1, offset: 0 }),
+    ).resolves.toMatchObject({
+      items: [expect.objectContaining({ id: archived.id, isArchived: true })],
+      pageInfo: { total: 1, hasMore: false },
+    });
+    await expect(
+      service.findForUser(userB.id, { archived: false }),
+    ).resolves.toMatchObject({
+      items: [expect.objectContaining({ id: active.id, isArchived: false })],
+    });
   });
 
   it("marks concurrent external group retries as reused", async () => {

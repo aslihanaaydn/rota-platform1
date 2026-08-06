@@ -24,6 +24,7 @@ describe("backend adapters for automation", () => {
     });
 
     expect(channel).toMatchObject({
+      isChannel: true,
       automated: true,
       externalRef: "ticket-42",
     });

@@ -1,6 +1,58 @@
 # Emir Laptop Handoff
 
-Son güncelleme: 6 Ağustos 2026
+Son güncelleme: 7 Ağustos 2026
+
+## En Son Yapılanlar: Araç Bırakma ve Kullanım Geçmişi
+
+Personelin zimmetli aracı RotaChat `İşler` ekranında seçili işin coğrafi
+filtresinden ve aktif iş kartından bağımsız gösterilir. `Aracı bırak` komutu yeni
+`POST /api/operations/vehicles/:vehicleId/release` köprüsü üzerinden kısa
+ömürlü personel tokenıyla RotaTakip'e gider. Asıl sahiplik ve rol kontrolü
+RotaTakip API'de kalır; personel yalnız kendi aracını bırakabilir. İşin durumu
+değişmez ve araç diğer personeller için yeniden müsait olur.
+
+RotaTakip `Araçlar` ekranı yönetim rolleri için genişletildi. Aktif zimmette
+personel, alınma zamanı ve bağlı iş kart üzerinde görünür. Açılır kullanım
+geçmişi personel adı, iş kodu/başlığı, alınma-bırakılma zamanları, bırakan
+kullanıcı ve zorunlu bırakma notunu gösterir. Saha sorumlusu salt okunur geçmişi
+görebilir; il/bölge/süperadmin mevcut gerekçeli zorla bırakma yetkisini korur.
+
+Canlı Docker akışında `DEMO-WO-028`, `21 RTA 053` ile claim edildi; araç RotaChat
+arayüzünden gerçekten bırakıldı, yönetici geçmişi zengin alanlarla okundu ve iş
+test sonunda `paused` durumuna alınarak havuza döndürüldü. Headless Playwright
+iki ekranı da masaüstünde kontrol etti. RotaChat API `81/81`, web `65/65`;
+RotaTakip API `59/59` + `5` koşullu skip, web `26/26`, PostgreSQL persistence
+`5/5` geçti. Dört production build ve Dockerfile buildleri başarılı; altı uzun
+ömürlü servis `healthy`.
+
+`.env.docker.dev` tarafından beklenen harici
+`rota-platform-dev-postgres-data` volume'u başlangıç scriptiyle oluşturuldu ve
+idempotent demo seed uygulandı. Önceki `chat-app-demo_postgres_data` volume'u
+silinmedi. Branch `codex/mvp-completion`; bütün devam değişiklikleri halen
+commitlenmedi ve pushlanmadı.
+
+## Önceki Tur: Durum, Polling ve Bookmark
+
+RotaChat operasyon köprüsüne personel durum güncelleme endpoint'i eklendi.
+`İşler` ekranında mevcut iş için durum geçiş düğmeleri vardır; havuz 5 saniyede
+bir sessiz yenilenir. `paused` işler ara verme tarihiyle listelenir ve seçili araç
+başka bir işe tıklamadan temizlenebilir. RotaTakip havuzuna da aynı tarih bilgisi
+eklendi; mevcut polling ve durum kontrolleri korundu.
+
+Bookmark açılışı hedef mesaj eskiyse bookmark zamanını `before` sınırı olarak
+kullanır. Arşivli grupta son 100 mesaj dışında kalan kaydedilmiş mesaj böylece
+yüklenir, ortalanır ve vurgulanır.
+
+Demo seed upsert'leri mevcut personel uygunluğunu ve araç durumunu artık
+`available` değerine zorlamaz. Normal Docker build/recreate tamamlandı ve tüm
+uzun ömürlü servisler `healthy`. Canlı `emir.personel@rota.demo` akışında
+`DEMO-WO-025` RotaChat'ten kabul edildi, yola çıkarıldı, ara verildi ve tarihli
+olarak havuza döndü; görünüm testi için `paused` bırakıldı.
+
+Son doğrulama: RotaChat API `79/79`, RotaChat web `64/64`, RotaTakip API
+`58/58` + `5` koşullu skip, RotaTakip web `26/26`; dört production build geçti.
+Branch `codex/mvp-completion`; bütün devam değişiklikleri halen commitlenmedi ve
+pushlanmadı.
 
 Bu belge desktop'tan laptop'a geçerken Rota Platform çalışmasını kaldığı yerden
 devam ettirmek içindir. Önce bu dosya, ardından
@@ -24,9 +76,9 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/rotachat-integration-validation`
-- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
-  tam platform bağlantısı değişiklikleri henüz commitlenmedi/merge edilmedi.
+- Güncel çalışma dalı: `codex/mvp-completion`
+- Dal tabanı: `main` commit `8073813`; PR #17 ile tam platform bağlantısı
+  `main`e alındı. Bu dal rol bazlı web izinleri ve araç bırakma audit dilimidir.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
@@ -46,6 +98,8 @@ bölümünden devam et.
   sadeleştirmesi PR #14 ile `main`e birleştirildi.
 - Desired-state RotaChat grup API'si PR #15, RotaTakip lifecycle outbox bağlantısı
   PR #16 ile `main`e birleştirildi.
+- Tam RotaChat/RotaTakip entegrasyon doğrulaması PR #17 ile `main`e
+  birleştirildi; merge commit'i `8073813`dür.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -198,9 +252,9 @@ kullanılır. Paylaşılan dev dosyası `rota-platform-dev-postgres-data`, eski 
 `.env` ise varsayılan `chat-app-demo_postgres_data` volume'unu kullanır. Bu
 komutlar veriyi silmez; `down -v` kullanılmamalıdır.
 
-Demo şifresi `RotaDemo123!` değeridir. E-postalar her kişi için
-`<emir|gulsima|asli>.<superadmin|region_manager|province_manager|field_manager|user>@rota.demo`
-kalıbındadır.
+Demo şifresi `rota1234` değeridir. E-postalar her kişi için
+`<emir|sima|asli>.<admin|bolge|il|saha|personel>@rota.demo` kalıbındadır. Seed eski
+uzun e-posta kayıtlarını aynı kullanıcı ID'lerini koruyarak sade hesaplara taşır.
 
 Repo kökünde:
 
@@ -387,9 +441,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   kalan geçiş upstream Bootstrap desteği veya kontrollü tema ayrıştırması ister.
   Reactstrap
   tooltip/alert ve büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
-- Yerel Node `24.14.0`, `jsdom 30.0.1` tarafından istenen `24.15.0` patch
-  seviyesinin gerisindedir. Testler geçti; sonraki ortam kurulumunda Node güncel
-  LTS patch sürümüne yükseltilmelidir.
+- Desktop Node `24.18.0` ve npm `11.16.0` kullanır; önceki jsdom patch uyarısı
+  artık geçerli değildir.
+- RotaTakip API'nin proje geneli ESLint komutunda entegrasyon testleri ve eski
+  servislerde 30 tip-güvenliği hatası ile 1 uyarı bulunur. Bu MVP diliminde
+  değiştirilen araç ve HTTP E2E dosyalarının hedefli ESLint kontrolü temizdir;
+  genel lint borcu davranış değişikliğinden ayrı bir temizlik dilimidir.
 - Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
   `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
@@ -405,19 +462,72 @@ erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manage
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
 PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
-RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
-`main` Docker bootstrap hotfix commit'i `7db2344`dür; merge sonrası RotaTakip CI, RotaChat API CI,
-RotaChat Web CI ve Secret Scan başarılıdır.
+RotaTakip lifecycle senkronizasyonu PR #16, tam platform doğrulaması PR #17 ile
+`main`e birleştirildi. Güncel `main` commit'i `8073813`dür. Merge sonrası
+RotaTakip CI, RotaChat API CI, RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
-1. Bu daldaki tam platform bağlantısı diff'ini gözden geçir; kullanıcı onayıyla
-   commit/push ve PR hazırlığı yap. `main` ile merge henüz yapılmadı.
-2. Rol bazlı RotaTakip web testlerini personel/saha/araç oluşturma, iş düzenleme
-   ve araç bırakma kontrolleriyle genişlet.
-3. Yetkilinin zorla araç bırakma işlemine zorunlu gerekçe ve kalıcı audit kaydı
-   ekle. Çok personelli iş ile gerçek GPS/tracker entegrasyonu ayrı ürün dilimidir.
-4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
+1. Bu daldaki rol bazlı izinler, araç bırakma/audit, RotaChat zimmet paneli ve
+   RotaTakip kullanım geçmişi dahil doğrulanmış değişiklikleri gözden geçir;
+   kullanıcı onayıyla commit/push ve PR hazırla.
+2. Çok personelli iş emri için kabul, aktif/eski atama ve tamamlanma onayı veri
+   modelini ürün kararıyla tasarla; mevcut tek personelli MVP'yi koru.
+3. Gerçek GPS/tracker sağlayıcısı belli olduğunda araç ve personel konum giriş
+   sözleşmesini tanımla; o zamana kadar sabit demo koordinatlarını koru.
+4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
+
+### 6 Ağustos MVP Tamamlama Dilimi
+
+- Beş rolün RotaTakip web yetkileri tek bir capability matrisinde toplandı.
+  Arayüzde iş oluşturma/düzenleme, kaynak yönetimi ve araç bırakma eylemleri
+  oturum rolüne göre gösterilir; matris 7 birim testiyle kilitlendi.
+- Personel yalnız kendi aracını bırakabilir. İl/bölge sorumlusu ve süperadmin
+  kapsamındaki aracı zorla bırakabilir; bu işlemde en fazla 500 karakterlik
+  gerekçe zorunludur.
+- Araç atama geçmişi `releaseNote`, `releasedById` ve `releasedByRole` alanlarıyla
+  kalıcı audit taşır. Geçmiş `GET /api/vehicles/:id/assignments` üzerinden
+  coğrafi kapsam denetimiyle okunabilir. Merkezi migration zinciri 21'e çıktı.
+- Demo seed tekrar çalıştığında mevcut kullanıcıların parola hash'ini yeniden
+  üretmiyor. Böylece kısmi Docker restartında çalışan RotaChat API'nin önbelleği
+  ile veritabanı arasında geçici giriş uyumsuzluğu oluşmuyor.
+- Desktop veritabanı migration öncesi repo dışında
+  `RotaPlatform-backups/rotaplatform-pre-vehicle-audit-20260806-192859.dump`
+  dosyasına yedeklendi; 19, 20 ve 21. migration mevcut veri silinmeden uygulandı.
+- Son doğrulama: RotaTakip istemci `3`, API unit `50` (`4` koşullu skip), web
+  `7`, HTTP E2E `34`, gerçek PostgreSQL persistence `4/4`; RotaChat API `75`,
+  web `53`; dört production build, Prisma validate/generate ve temiz PostgreSQL
+  üzerinde 21 migration geçti. Güncel Docker stack altı serviste healthy ve
+  gerçek yaşam döngüsü smoke testi `9/9` geçti.
+
+### 6 Ağustos Demo Kapanış Devamı
+
+- Branch: `codex/mvp-completion`. Önceki yerel commit `14ce973`; aşağıdaki
+  değişiklikler henüz commitlenmedi ve pushlanmadı.
+- RotaTakip ve RotaChat iş kabul ekranları, ara verilmiş işte personelin üzerinde
+  kalan uygun aracı otomatik seçer. Araç zorunlu değilse otomatik seçim yapılmaz.
+  RotaTakip formu artık hata/başarı durumunu satır içinde gösterir.
+- Genel bakış ve iş detayında bütün API durumları doğru Türkçe etiketlenir.
+  Mevcut veri modeli tek aktif claimant desteklediği için
+  `requiredPersonnelCount` ilk sürümde API ve form tarafında tam olarak `1`dir.
+- Personel, araç ve saha kartlarına yetkili düzenleme eylemleri eklendi. Araç
+  düzenleme endpoint'i `PATCH /api/vehicles/:id` olarak açıldı ve bölge kapsamı
+  servis katmanında doğrulanır. Saha ataması olmayan yöneticinin düzenlenmesi
+  mevcut coğrafi kapsamını korur.
+- `npm run test:rotachat-realtime` destek ticket'inin `ticket:created` olayını
+  admin socketinde doğrular, claim ve close ile fixture'ı kapatır. Lifecycle
+  smoke testi claim sonrasında `participant:added` olayını da bekler.
+- `verify-rotatakip-persistence.ps1`, Docker başlatıcıyla aynı ortam seçimini
+  kullanır: açıkça verilmiş dosya, ardından kök `.env`, ardından
+  `.env.docker.dev`. Desktop persistence testi bu düzeltmeden sonra `4/4` geçti.
+
+Canlı doğrulama sonucu: lifecycle `9/9`, support realtime `PASS`, RotaTakip
+istemci `3/3`, API `53` + `4` koşullu skip, web `18/18`, HTTP E2E `35/35`,
+persistence `4/4`; RotaChat API `75/75`, web `54/54`; iki production build
+başarılı. RotaTakip `http://127.0.0.1:5174`, RotaChat
+`http://127.0.0.1:5173` adresinde Docker üzerinden çalışır. Demo verisi
+silinmedi; yalnız canlı form testi için araç modeli geçici değiştirilip geri
+alındı. Commit/push için kullanıcı talimatı bekleniyor.
 
 Tam platform bağlantısı bu dalda tamamlandı. Kalıcı kullanıcı-personel/rol
 eşlemesi, RotaChat üzerinden gerçek iş+araç kabulü, saha/personel/araç Prisma
@@ -447,10 +557,10 @@ anında reddedilmesini kapsar. Tam sonuç: RotaChat API `73`, RotaChat web `53`,
 RotaTakip API `47`, istemci `3` test geçti.
 
 Görsel kontrolde arşivli RotaChat iframe'i salt okunur durum, katılımcılar ve
-sekiz bot mesajıyla doğru açıldı. Kişi 2/RotaTakip web kapsamına iki bulgu
-bırakıldı: genel listede `completed` durumu `Ara verildi` etiketiyle gösteriliyor
-ve arşiv kartında personel adı yerine UUID yazıyor. Backend verisi doğru olduğu
-için Kişi 1 dalında RotaTakip web dosyaları değiştirilmedi.
+sekiz bot mesajıyla doğru açıldı. O turda Kişi 2/RotaTakip web kapsamına genel
+listede yanlış `completed` etiketi ve arşiv kartında personel UUID'si gösterimi
+bulguları bırakılmıştı. İkisi de 6 Ağustos demo kapanış devamında düzeltildi;
+backend verisi başından beri doğruydu.
 
 RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden
@@ -572,3 +682,186 @@ eklendi. Dört yeni outbox testi dahil 21 RotaTakip unit testi ve iki istemci
 testi geçti. Canlı Compose verisinde 11/11 event tamamlanmış göründü; personel
 erişimi `403`, tamamlanmış event retry'ı `409` döndü. Masaüstü ve mobil tablo
 kaydırma alanları doğrulandı; mevcut veriye yapay hata eklenmedi.
+
+### 6 Ağustos Son Canlı Kapanış Bulguları
+
+- RotaChat bot-arşivli iş grupları için etkili arşiv filtresi eklendi. Arşiv
+  endpoint'i sayfalıdır; frontend 25 kayıtlık sayfaları IntersectionObserver ile
+  yükler. Grup adapter'ına `isChannel` eklenerek Arşiv sekmesine tıklayınca oluşan
+  tam React çöküşü giderildi.
+- Arşiv davranışı API unit testi, 57 web unit testi, Playwright E2E paketinin tamamı,
+  gerçek Docker tarayıcı tıklaması ve lifecycle içindeki aktif/arşiv liste
+  kontrolleriyle doğrulandı. Arşivli iş grubu açıldı ve bot mesajları okundu.
+- RotaTakip kalıcı `decline` yolu, kaydı yazdıktan sonra reddeden personel için
+  yeniden kapsam kontrolü yapıp `403` döndürüyordu. Sonuç iç okumayla döndürülür;
+  sonraki normal liste okumalarında iş reddeden kişiden gizlenmeye devam eder.
+- Canlı RotaTakip personel ekranında gerçek bir iş kabul edildi, ayrı iş reddedildi
+  ve iki fixture da superadmin ile iptal edilerek aktif liste temizlendi.
+- Lifecycle artık claim -> pause -> yeniden claim akışını da kapsar; personel
+  serbestleşirken araç onda kalır ve iş tekrar havuza düşer. 10 outbox eventi,
+  arşiv liste yerleşimi ve açık araç bırakma birlikte `9/9` geçti.
+
+Son sayılar: RotaTakip istemci `3/3`, API `54` pass + `5` koşullu skip, web
+`18/18`, HTTP E2E `35/35`, persistence `5/5`; RotaChat API `76/76`, web `57/57`,
+Playwright `41/41`; lifecycle `9/9` ve support
+realtime `PASS`. Branch halen
+`codex/mvp-completion`; bu devam değişiklikleri commitlenmedi ve pushlanmadı.
+
+### 6 Ağustos 2026 - sade demo hesapları
+
+Demo kullanıcıları veri ilişkileri korunarak kısa adlara taşındı. Güncel kalıp
+`<emir|sima|asli>.<admin|bolge|il|saha|personel>@rota.demo`, bütün hesapların
+şifresi `rota1234`. Tam tablo README içindeki `Demo hesaplari` bölümünde.
+
+Seed legacy e-postayı veya yeni e-postayı bulup aynı kullanıcı ID'sini günceller;
+ikinci çalıştırma yeni kullanıcı üretmez. `npm run test:demo-accounts` 15 hesabın
+RotaTakip ve RotaChat girişlerini, token üretimini ve RotaTakip rol eşleşmesini
+canlı servislerde doğrular; eski şifre ve legacy e-posta da `401` vermelidir.
+Değişiklikler halen commitlenmedi ve pushlanmadı.
+
+### 6-7 Ağustos 2026 - personel durum ekranı ve HTTP cache
+
+Personel navigasyonu tek `İşler` sekmesinde birleştirildi. Aktif iş sayısı
+sıfırsa havuz, sıfırdan büyükse mevcut iş ve ilerleme butonları aynı sekmede
+gösterilir; pause sonrası görünüm kendiliğinden tekrar havuza döner. Reset öncesi
+bu davranış Emir personel hesabındaki aktif iş üzerinde doğrulandı; ilgili eski
+iş 7 Ağustos demo veritabanı temizliğinde kaldırıldı.
+
+Personel claim işlemi başarılı olduğunda RotaTakip web aynı `İşler` sekmesinde
+mevcut iş görünümüne geçer. Durum kontrolleri `accepted` için `Ara ver` /
+`Yola çık`, `en_route` için `Ara ver` / `Sahaya ulaştım`, `on_site` için
+`Ara ver` / `Bitirdiğimi bildir` olarak sunulur. İstek boyunca tekrar gönderim
+engellenir ve sonuç kartta gösterilir.
+
+Canlı personel oturumunda yola çıkma, ara verme ve claim sonrası otomatik ekran
+geçişi doğrulandı. Emir'in mevcut işine dokunulmadı; geçici fixture iptal edildi
+ve kullanılan mevcut Sima test işi tekrar `accepted` durumuna getirildi.
+
+RotaTakip API bootstrap'ı Express `etag` desteğini kapatır ve tüm yanıtlara
+`Cache-Control: no-store` ekler. Bunun nedeni, authenticated GET isteğinin
+yenilemede `304` döndürüp SPA ekranını boş bırakabilmesiydi. Yeni HTTP E2E testi
+stale `If-None-Match` ile de `200`, `no-store` ve ETag bulunmamasını doğrular.
+
+RotaTakip web `18/18`, HTTP E2E `36/36`, API build ve web production build
+geçti. Docker Hub'a erişimde geçici TLS/sertifika hatası olduğundan en son
+frontend Dockerfile build'i tamamlanamadı. `/api` ile yerel üretilen eşdeğer
+production bundle çalışan container'a kopyalanıp `rotatakip-web:local` olarak
+kaydedildi. Ağ düzeldiğinde normal `docker compose build rotatakip-web` yeniden
+çalıştırılmalıdır. Bu devam değişiklikleri commitlenmedi ve pushlanmadı.
+
+### 7 Ağustos 2026 - desktop database reset ve zengin built-in seed
+
+Kullanıcı isteğiyle desktop database, geri dönüş yedeği alındıktan sonra tamamen
+temizlendi. Yedek repo dışında
+`C:\Users\WİN11\RotaPlatformBackups\pre-builtin-demo-reset-20260807-000934.dump`
+konumundadır. `public` şeması yeniden oluşturuldu; 21 migration, 55 index ve
+27 foreign key audit'i geçti.
+
+Built-in bootstrap ve güncellenen idempotent seed iki kez çalıştı. Son durum:
+24 kullanıcı, 7 bölge, 14 il, 28 saha, 56 uygun araç, 28 bekleyen iş, 0 support
+ticket ve 28/28 tamamlanmış RotaChat outbox olayı. 28 iş grubu ile bunların
+yönetim sohbetleri toplam 56 conversation üretti. Bütün servisler `healthy`.
+
+Built-in personel e-postaları `emir.personel@rota.demo`,
+`sima.personel@rota.demo`, `asli.personel@rota.demo` global demo coğrafi
+kapsamına sahiptir. Canlı API kontrolünde üç hesabın her biri 28 iş, 28 saha ve
+56 araç gördü. Bu istisna yalnız üç açık e-posta için geçerlidir; başka
+personeller normal region/province/site kurallarında kalır. API unit paketi
+`58 passed + 5 conditional skip` geçti. Değişiklikler commitlenmedi ve
+pushlanmadı.
+
+### 7 Ağustos 2026 - İşler UI kapanışı
+
+RotaChat İşler ekranının iki kolonu desktopta bağımsız kaydırılır; action bar
+sabit görünür alandadır. Mobilde listelere ayrı maksimum yükseklik verildi.
+Yeni `/api/operations/work-orders/current` köprüsü yalnız kısa ömürlü personel
+tokenıyla bütün görünür işleri okur ve aktif durumdaki, oturum personeline ait
+tek işi döndürür. Frontend aktif iş varsa havuzu gizleyip `Şu anki iş` kartını
+gösterir. Canlı bridge testi `DEMO-WO-001` ile geçti ve SQL fixture geri alındı.
+
+RotaTakip araması bütün iş liste ekranlarına bağlandı ve saha/map pin/açıklama
+dahil dokuz alanda çalışır. Login parola alanına `Eye/EyeOff` ikonlu,
+`aria-label` ve tooltip taşıyan göster/gizle düğmesi eklendi.
+
+Doğrulama: RotaChat API `77/77`, RotaChat web `58/58`, RotaTakip web `26/26`;
+RotaChat typecheck, iki web production build'i, RotaTakip lint ve RotaChat
+API build geçti. `rotachat-api:local`, `rotachat-web:local` ve
+`rotatakip-web:local` normal Dockerfile akışıyla yeniden build edilip Compose'a
+alındı. Değişiklikler commitlenmedi ve pushlanmadı.
+
+### 7 Ağustos 2026 - TR/EN, açık/koyu tema ve UX kapanışı
+
+RotaTakip'e `ui-preferences.tsx` ile kalıcı Türkçe/İngilizce ve açık/koyu
+tema sağlayıcısı eklendi. Giriş, üst bar ve profil ayarları tercihleri yönetir;
+görünür sabit metinler, roller, iş durumları, formlar ve tarih biçimleri dile
+bağlıdır. Operasyon paneli nötr yüzey/koyu yeşil palete alındı. Mobil tabloda
+ikincil sütunlar gizlenerek 390 px yatay taşma giderildi; masaüstü ve mobil
+açık/koyu ekranlar Playwright ile görsel olarak kontrol edildi.
+
+RotaChat bilinen RotaTakip otomasyon mesajlarını kullanıcının seçili dilinde
+render eder. Dönüşüm Message, MessageSearchPanel, Bookmark ve
+EmbedConversation akışlarında ortaktır; veritabanındaki eski bot mesajları da
+çevrilir. Tanınmayan sistem metni ve kullanıcı mesajı aynen kalır.
+
+İş kabulü ardından RotaChat'te iş kodu/başlık/konum, kabul durumu, atanan
+araç ve sonraki durum adımını gösteren responsive modal açılır. Türkçe
+desktop ve İngilizce koyu mobil canlı sayfa testi geçti.
+
+Son sayılar: RotaChat web `67/67`, API `81/81`; RotaTakip web `26/26`, API
+`59 pass + 5 conditional skip`, persistence `5/5`; demo hesapları `15/15`,
+lifecycle `9/9`, support realtime `PASS`. İki web ve iki API production build'i
+geçti. Bu kapsam `codex/mvp-completion` teslimatında birlikte toplandı.
+
+### 7 Ağustos 2026 - minimum efor kurulum ve Cloudflare yayını
+
+Pull sonrasında önerilen local başlangıç komutu artık:
+
+```powershell
+npm.cmd run platform:start
+```
+
+Komut varsa `.env`, yoksa `.env.docker.dev` kullanır; Docker image build,
+migration, bootstrap, seed ve readiness işlerini tek akışta tamamlar. Hostta
+uygulama bağımlılıklarını ayrıca kurmak gerekmez. Image'lar güncelse
+`platform:start:fast`, yalnız kontrol için `platform:check` kullanılabilir.
+
+Geçici internet yayını:
+
+```powershell
+npm.cmd run platform:publish
+```
+
+Bu komut Docker içindeki resmi `cloudflare/cloudflared` image'ıyla RotaChat ve
+RotaTakip için iki Quick Tunnel açar. RotaChat frontend/API/Socket.IO ve
+RotaTakip frontend/API public readiness kontrolünden geçmeden başarı yazmaz.
+RotaTakip API yayın sırasında public RotaChat hostuna bağlanır; bu nedenle iş
+detayındaki sohbet iframe'i dışarıdan da açılır.
+
+```powershell
+npm.cmd run platform:unpublish
+npm.cmd run platform:stop
+```
+
+İlk komut yalnız tünelleri kapatır, iframe bağlantısını `localhost:5173`e geri
+döndürür ve local stack'i açık bırakır. İkinci komut public erişimle local
+servisleri birlikte durdurur; PostgreSQL volume'unu silmez.
+
+Akış gerçek Quick Tunnel ile uçtan uca denendi: iki public URL, iki frontend,
+iki API, Socket.IO handshake, RotaTakip public admin login, iş listesi ve public
+RotaChat hostlu embed endpoint'i geçti. Ardından yayın kapatıldı; iki tunnel
+container'ı ve `.runtime` state dosyası kaldırıldı, local iframe hostu geri
+döndü ve altı uzun ömürlü Compose servisi healthy kaldı.
+
+### 7 Ağustos 2026 - built-in veri belgesi ve main teslimi
+
+RotaChat altı sabit automation kullanıcısı (`automationId` 1-6, parola
+`123456`) ile RotaTakip 15 rol hesabı (parola `rota1234`) koddan ve canlı
+PostgreSQL'den ayrı ayrı doğrulandı. Yedi bölge, 14 il, 28 saha, 56 araç ve 28
+seed iş emrinin bütün ayrıntıları `devdocs/BUILT_IN_DEMO_DATA.md` dosyasına
+yazıldı. Eski volume'da kalabilen `admin@example.com` ve
+`personel@example.com` hesaplarının temiz seed parçası olmadığı da belirtildi.
+
+README, demo runbook, full-stack Docker ve iki uygulamalı Cloudflare yayın
+belgeleri güncel komutlarla eşleştirildi. MVP completion kapsamı main teslimi
+öncesinde `platform:start`, beş readiness kontrolü ve gerçek iki Quick Tunnel
+akışıyla doğrulandı. `output/` klasörüne dokunulmadı.

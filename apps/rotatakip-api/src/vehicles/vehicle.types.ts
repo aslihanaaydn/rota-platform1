@@ -49,3 +49,24 @@ export interface AssignVehicleInput {
   personnelId?: string;
   workOrderId?: string;
 }
+
+export interface ReleaseVehicleInput {
+  reason?: string;
+}
+
+export interface VehicleAssignmentAudit {
+  id: string;
+  vehicleId: string;
+  personnelId: string;
+  personnelName?: string;
+  workOrderId: string;
+  workOrderCode?: string;
+  workOrderTitle?: string;
+  assignedAt: string;
+  releasedAt?: string;
+  releaseReason?: string;
+  releaseNote?: string;
+  releasedById?: string;
+  releasedByRole?: string;
+  releasedByName?: string;
+}

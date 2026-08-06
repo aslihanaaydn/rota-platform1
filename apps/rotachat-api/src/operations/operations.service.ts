@@ -15,11 +15,18 @@ import {
   RotaPlatformRole,
   RotaVehicle,
   RotaWorkOrder,
+  UpdateRotaWorkOrderStatus,
 } from "./operations.types";
 
 @Injectable()
 export class OperationsService {
   private readonly baseUrl: string;
+  private readonly activeWorkOrderStatuses = new Set([
+    "accepted",
+    "en_route",
+    "on_site",
+    "completed_pending_approval",
+  ]);
 
   constructor(
     private readonly configService: ConfigService,
@@ -33,6 +40,26 @@ export class OperationsService {
 
   findPendingWorkOrders(user: AuthenticatedUser) {
     return this.request<RotaWorkOrder[]>("/work-orders/pending", user);
+  }
+
+  async findCurrentWorkOrder(
+    user: AuthenticatedUser,
+  ): Promise<RotaWorkOrder | null> {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) return null;
+    const workOrders = await this.request<RotaWorkOrder[]>(
+      "/work-orders",
+      user,
+      {},
+      identity,
+    );
+    return (
+      workOrders.find(
+        (workOrder) =>
+          workOrder.currentPersonnelId === identity.personnelId &&
+          this.activeWorkOrderStatuses.has(workOrder.status),
+      ) ?? null
+    );
   }
 
   async findAvailableVehicles(user: AuthenticatedUser) {
@@ -79,6 +106,48 @@ export class OperationsService {
       {
         method: "POST",
         body: JSON.stringify({ vehicleId: input.vehicleId }),
+      },
+      identity,
+    );
+  }
+
+  async updateWorkOrderStatus(
+    workOrderId: string,
+    input: UpdateRotaWorkOrderStatus,
+    user: AuthenticatedUser,
+  ) {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) {
+      throw new ForbiddenException(
+        "Only personnel accounts can update field progress",
+      );
+    }
+
+    return this.request<RotaWorkOrder>(
+      `/work-orders/${encodeURIComponent(workOrderId)}/status`,
+      user,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: input.status }),
+      },
+      identity,
+    );
+  }
+
+  async releaseVehicle(vehicleId: string, user: AuthenticatedUser) {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) {
+      throw new ForbiddenException(
+        "Only personnel accounts can release an assigned vehicle",
+      );
+    }
+
+    return this.request<RotaVehicle>(
+      `/vehicles/${encodeURIComponent(vehicleId)}/release`,
+      user,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
       },
       identity,
     );

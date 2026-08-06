@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -119,6 +119,45 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         where: { workOrderId: workOrder.id, status: 'pending' },
       }),
     ).toBe(2);
+  });
+
+  it('returns a persisted decline result and then hides the work from that person', async () => {
+    const admin = await authService.login({
+      email: 'persistence-admin@example.com',
+      password: 'Persistence-admin-123!',
+    });
+    const workOrder = await workOrdersService.create(
+      {
+        code: 'PERSIST-WO-DECLINE',
+        title: 'Persistence decline test',
+        description: 'Persist and return a personnel decline without a 403.',
+        operator: 'turkcell_mobile',
+        workType: 'site_inspection',
+        region: 'Marmara',
+        province: 'Istanbul',
+        siteId: 'PERSIST-SITE-001',
+        mapPinCode: 'PERSIST-PIN-DECLINE',
+        address: 'Istanbul',
+        latitude: 41.0082,
+        longitude: 28.9784,
+        requiredPersonnelCount: 1,
+        vehicleRequired: false,
+        createdBy: admin.user.id,
+      },
+      admin.user,
+    );
+
+    await expect(
+      workOrdersService.decline(workOrder.id, personnelSession.user),
+    ).resolves.toMatchObject({
+      id: workOrder.id,
+      declinedPersonnelIds: [personnelSession.user.personnelId],
+    });
+    await expect(
+      workOrdersService.findPending(personnelSession.user),
+    ).resolves.not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: workOrder.id })]),
+    );
   });
 
   it('uses the persisted platform role as the claim authority', async () => {
@@ -387,6 +426,36 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         currentPersonnelId: personnelSession.user.personnelId,
         currentWorkOrderId: persistedWorkOrderId,
       });
+      await expect(
+        vehiclesService.release(persistedVehicleId, adminSession.user),
+      ).rejects.toThrow(BadRequestException);
+      await vehiclesService.release(persistedVehicleId, adminSession.user, {
+        reason: 'Persistence test manager release.',
+      });
+      const releaseAudit = await prisma.rotaVehicleAssignment.findFirstOrThrow({
+        where: { vehicleId: persistedVehicleId },
+        orderBy: { assignedAt: 'desc' },
+      });
+      expect(releaseAudit).toMatchObject({
+        releaseReason: 'forced',
+        releaseNote: 'Persistence test manager release.',
+        releasedById: adminSession.user.id,
+        releasedByRole: 'superadmin',
+      });
+      expect(releaseAudit.releasedAt).toBeInstanceOf(Date);
+      await expect(
+        vehiclesService.findAssignmentHistory(
+          persistedVehicleId,
+          adminSession.user,
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({
+          personnelName: expect.any(String),
+          workOrderCode: expect.any(String),
+          workOrderTitle: 'Persistence test updated',
+          releasedByName: expect.any(String),
+        }),
+      ]);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

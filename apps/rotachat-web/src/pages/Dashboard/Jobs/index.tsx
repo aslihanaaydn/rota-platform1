@@ -1,22 +1,64 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Spinner } from "reactstrap";
+import {
+  Badge,
+  Button,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  Spinner,
+} from "reactstrap";
 
 import { Alert } from "../../../components/StableReactstrap";
 import {
   claimWorkOrder,
   getAvailableVehicles,
+  getCurrentWorkOrder,
   getOperationsContext,
   getPendingWorkOrders,
+  releaseVehicle,
   RotaOperationsContext,
+  RotaPersonnelWorkOrderStatus,
   RotaVehicle,
   RotaWorkOrder,
+  updateWorkOrderStatus,
 } from "../../../api/operations";
+
+const STATUS_ACTIONS: Partial<
+  Record<
+    string,
+    Array<{
+      status: RotaPersonnelWorkOrderStatus;
+      icon: string;
+      color: string;
+    }>
+  >
+> = {
+  accepted: [
+    { status: "en_route", icon: "bx-navigation", color: "primary" },
+    { status: "paused", icon: "bx-pause-circle", color: "warning" },
+  ],
+  en_route: [
+    { status: "on_site", icon: "bx-map-pin", color: "primary" },
+    { status: "paused", icon: "bx-pause-circle", color: "warning" },
+  ],
+  on_site: [
+    {
+      status: "completed_pending_approval",
+      icon: "bx-check-circle",
+      color: "success",
+    },
+    { status: "paused", icon: "bx-pause-circle", color: "warning" },
+  ],
+};
 
 const Jobs = () => {
   const { t, i18n } = useTranslation();
   const [workOrders, setWorkOrders] = useState<RotaWorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<RotaVehicle[]>([]);
+  const [currentWorkOrder, setCurrentWorkOrder] =
+    useState<RotaWorkOrder | null>(null);
   const [selectedWorkOrderId, setSelectedWorkOrderId] = useState<string | null>(
     null,
   );
@@ -25,43 +67,81 @@ const Jobs = () => {
   );
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [releasingVehicle, setReleasingVehicle] = useState(false);
+  const [acceptedSummary, setAcceptedSummary] = useState<{
+    workOrder: RotaWorkOrder;
+    vehicle: RotaVehicle | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [operationsContext, setOperationsContext] =
     useState<RotaOperationsContext | null>(null);
   const canClaim = operationsContext?.canClaim === true;
 
-  const loadOperations = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [nextWorkOrders, nextVehicles, nextContext] = await Promise.all([
-        getPendingWorkOrders(),
-        getAvailableVehicles(),
-        getOperationsContext(),
-      ]);
-      setWorkOrders(nextWorkOrders);
-      setVehicles(nextVehicles);
-      setOperationsContext(nextContext);
-      setSelectedWorkOrderId(current =>
-        current && nextWorkOrders.some(item => item.id === current)
-          ? current
-          : nextWorkOrders[0]?.id || null,
-      );
-    } catch (loadError) {
-      setError(String(loadError || t("jobs.loadFailed")));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const loadOperations = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const [
+          nextWorkOrders,
+          nextVehicles,
+          nextContext,
+          nextCurrentWorkOrder,
+        ] = await Promise.all([
+          getPendingWorkOrders(),
+          getAvailableVehicles(),
+          getOperationsContext(),
+          getCurrentWorkOrder(),
+        ]);
+        setWorkOrders(nextWorkOrders);
+        setVehicles(nextVehicles);
+        setOperationsContext(nextContext);
+        setCurrentWorkOrder(nextCurrentWorkOrder);
+        setSelectedWorkOrderId(current =>
+          current && nextWorkOrders.some(item => item.id === current)
+            ? current
+            : nextWorkOrders[0]?.id || null,
+        );
+      } catch (loadError) {
+        if (!silent) {
+          setError(String(loadError || t("jobs.loadFailed")));
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     void loadOperations();
+    const refreshTimer = window.setInterval(() => {
+      void loadOperations({ silent: true });
+    }, 5_000);
+
+    return () => window.clearInterval(refreshTimer);
   }, [loadOperations]);
 
   const selectedWorkOrder = useMemo(
     () => workOrders.find(item => item.id === selectedWorkOrderId) || null,
     [selectedWorkOrderId, workOrders],
+  );
+
+  const assignedVehicle = useMemo(
+    () =>
+      vehicles.find(
+        vehicle =>
+          operationsContext?.personnelId &&
+          vehicle.currentPersonnelId === operationsContext.personnelId,
+      ) || null,
+    [operationsContext?.personnelId, vehicles],
   );
 
   const matchingVehicles = useMemo(() => {
@@ -77,12 +157,24 @@ const Jobs = () => {
   }, [selectedWorkOrder, vehicles]);
 
   useEffect(() => {
-    setSelectedVehicleId(current =>
-      current && matchingVehicles.some(vehicle => vehicle.id === current)
-        ? current
-        : null,
-    );
-  }, [matchingVehicles]);
+    setSelectedVehicleId(current => {
+      if (current && matchingVehicles.some(vehicle => vehicle.id === current)) {
+        return current;
+      }
+      if (
+        !selectedWorkOrder?.vehicleRequired ||
+        !operationsContext?.personnelId
+      ) {
+        return null;
+      }
+      return (
+        matchingVehicles.find(
+          vehicle =>
+            vehicle.currentPersonnelId === operationsContext.personnelId,
+        )?.id || null
+      );
+    });
+  }, [matchingVehicles, operationsContext?.personnelId, selectedWorkOrder]);
 
   const onClaim = async () => {
     if (!selectedWorkOrder || !canClaim) {
@@ -97,10 +189,18 @@ const Jobs = () => {
     setError(null);
     setNotice(null);
     try {
-      await claimWorkOrder(
+      const selectedVehicle =
+        vehicles.find(vehicle => vehicle.id === selectedVehicleId) || null;
+      const claimedWorkOrder = await claimWorkOrder(
         selectedWorkOrder.id,
         selectedVehicleId || undefined,
       );
+      setAcceptedSummary({
+        workOrder: claimedWorkOrder?.id
+          ? claimedWorkOrder
+          : selectedWorkOrder,
+        vehicle: selectedVehicle,
+      });
       setNotice(t("jobs.claimed", { code: selectedWorkOrder.code }));
       setSelectedVehicleId(null);
       await loadOperations();
@@ -110,6 +210,57 @@ const Jobs = () => {
       setClaiming(false);
     }
   };
+
+  const onUpdateStatus = async (status: RotaPersonnelWorkOrderStatus) => {
+    if (!currentWorkOrder || !canClaim) {
+      return;
+    }
+
+    setUpdatingStatus(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await updateWorkOrderStatus(currentWorkOrder.id, status);
+      setNotice(
+        t("jobs.statusUpdated", { status: t(`jobs.status.${status}`) }),
+      );
+      await loadOperations({ silent: true });
+    } catch (statusError) {
+      setError(String(statusError || t("jobs.statusUpdateFailed")));
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const onReleaseVehicle = async () => {
+    if (
+      !assignedVehicle ||
+      !canClaim ||
+      !window.confirm(t("jobs.releaseVehicleConfirm"))
+    ) {
+      return;
+    }
+
+    setReleasingVehicle(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await releaseVehicle(assignedVehicle.id);
+      setSelectedVehicleId(current =>
+        current === assignedVehicle.id ? null : current,
+      );
+      setNotice(t("jobs.vehicleReleased", { plate: assignedVehicle.plate }));
+      await loadOperations({ silent: true });
+    } catch (releaseError) {
+      setError(String(releaseError || t("jobs.vehicleReleaseFailed")));
+    } finally {
+      setReleasingVehicle(false);
+    }
+  };
+
+  const currentStatusActions = currentWorkOrder
+    ? STATUS_ACTIONS[currentWorkOrder.status] || []
+    : [];
 
   return (
     <main className="operations-workspace" aria-labelledby="jobs-heading">
@@ -124,7 +275,7 @@ const Jobs = () => {
           outline
           className="operations-refresh"
           onClick={() => void loadOperations()}
-          disabled={loading || claiming}
+          disabled={loading || claiming || releasingVehicle}
           title={t("jobs.refresh")}
         >
           <i className="bx bx-refresh" aria-hidden="true" />
@@ -135,11 +286,103 @@ const Jobs = () => {
       {error && <Alert color="danger">{error}</Alert>}
       {notice && <Alert color="success">{notice}</Alert>}
 
+      {!loading && assignedVehicle && (
+        <section
+          className="assigned-vehicle-panel"
+          aria-labelledby="assigned-vehicle-title"
+        >
+          <span className="assigned-vehicle-icon" aria-hidden="true">
+            <i className="bx bx-car" />
+          </span>
+          <div className="assigned-vehicle-copy">
+            <span id="assigned-vehicle-title">{t("jobs.myVehicle")}</span>
+            <strong>
+              {assignedVehicle.plate} · {assignedVehicle.model}
+            </strong>
+            <small>
+              {assignedVehicle.province || assignedVehicle.region}
+              {assignedVehicle.assignedAt
+                ? ` · ${t("jobs.assignedAt", {
+                    date: new Date(assignedVehicle.assignedAt).toLocaleString(
+                      i18n.resolvedLanguage,
+                    ),
+                  })}`
+                : ""}
+            </small>
+          </div>
+          <Button
+            color="danger"
+            outline
+            onClick={() => void onReleaseVehicle()}
+            disabled={releasingVehicle}
+          >
+            {releasingVehicle ? (
+              <Spinner size="sm" />
+            ) : (
+              <i className="bx bx-log-out" aria-hidden="true" />
+            )}
+            <span>{t("jobs.releaseVehicle")}</span>
+          </Button>
+        </section>
+      )}
+
       {loading ? (
         <div className="operations-loading">
           <Spinner size="sm" />
           <span>{t("common.loading")}</span>
         </div>
+      ) : currentWorkOrder ? (
+        <section className="current-work" aria-labelledby="current-work-title">
+          <div className="current-work-heading">
+            <span className="operations-eyebrow">{t("jobs.current")}</span>
+            <Badge color="primary">
+              {t(`jobs.status.${currentWorkOrder.status}`)}
+            </Badge>
+          </div>
+          <div className="current-work-body">
+            <span className="current-work-code">{currentWorkOrder.code}</span>
+            <h2 id="current-work-title">{currentWorkOrder.title}</h2>
+            <p>{currentWorkOrder.description}</p>
+            <dl className="current-work-details">
+              <div>
+                <dt>{t("jobs.currentLocation")}</dt>
+                <dd>
+                  {currentWorkOrder.province}, {currentWorkOrder.region}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("jobs.currentStatus")}</dt>
+                <dd>{t(`jobs.status.${currentWorkOrder.status}`)}</dd>
+              </div>
+            </dl>
+          </div>
+          <div className="current-work-footer">
+            <div className="current-work-hint">
+              <i className="bx bx-info-circle" aria-hidden="true" />
+              <span>{t("jobs.currentHint")}</span>
+            </div>
+            {currentStatusActions.length > 0 && (
+              <div className="current-work-actions">
+                {currentStatusActions.map(action => (
+                  <Button
+                    key={action.status}
+                    color={action.color}
+                    outline={action.status === "paused"}
+                    onClick={() => void onUpdateStatus(action.status)}
+                    disabled={updatingStatus}
+                  >
+                    {updatingStatus ? (
+                      <Spinner size="sm" />
+                    ) : (
+                      <i className={`bx ${action.icon}`} aria-hidden="true" />
+                    )}
+                    <span>{t(`jobs.actions.${action.status}`)}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       ) : (
         <div className="operations-grid">
           <section className="operations-column" aria-labelledby="pending-jobs">
@@ -172,21 +415,38 @@ const Jobs = () => {
                   >
                     <span className="work-order-row-topline">
                       <strong>{workOrder.code}</strong>
-                      {workOrder.vehicleRequired && (
-                        <Badge color="warning">
-                          {t("jobs.vehicleRequired")}
-                        </Badge>
-                      )}
+                      <span className="work-order-badges">
+                        {workOrder.status === "paused" && (
+                          <Badge color="info">{t("jobs.paused")}</Badge>
+                        )}
+                        {workOrder.vehicleRequired && (
+                          <Badge color="warning">
+                            {t("jobs.vehicleRequired")}
+                          </Badge>
+                        )}
+                      </span>
                     </span>
                     <span className="work-order-title">{workOrder.title}</span>
                     <span className="work-order-location">
                       <i className="bx bx-map" aria-hidden="true" />
                       {workOrder.province}, {workOrder.region}
                     </span>
-                    <time dateTime={workOrder.createdAt}>
-                      {new Date(workOrder.createdAt).toLocaleString(
-                        i18n.resolvedLanguage,
-                      )}
+                    <time
+                      dateTime={
+                        workOrder.status === "paused"
+                          ? workOrder.updatedAt || workOrder.createdAt
+                          : workOrder.createdAt
+                      }
+                    >
+                      {workOrder.status === "paused"
+                        ? t("jobs.pausedAt", {
+                            date: new Date(
+                              workOrder.updatedAt || workOrder.createdAt,
+                            ).toLocaleString(i18n.resolvedLanguage),
+                          })
+                        : new Date(workOrder.createdAt).toLocaleString(
+                            i18n.resolvedLanguage,
+                          )}
                     </time>
                   </button>
                 ))
@@ -272,29 +532,109 @@ const Jobs = () => {
                   </span>
                 </div>
               )}
-              <Button
-                color="primary"
-                onClick={() => void onClaim()}
-                disabled={
-                  !selectedWorkOrder ||
-                  !canClaim ||
-                  claiming ||
-                  (selectedWorkOrder.vehicleRequired && !selectedVehicleId)
-                }
-              >
-                {claiming ? (
-                  <Spinner size="sm" />
-                ) : (
-                  <i className="bx bx-check" aria-hidden="true" />
+              <div className="operations-action-buttons">
+                {selectedVehicleId && (
+                  <Button
+                    color="secondary"
+                    outline
+                    onClick={() => setSelectedVehicleId(null)}
+                    disabled={claiming}
+                  >
+                    <i className="bx bx-x" aria-hidden="true" />
+                    <span>{t("jobs.clearVehicle")}</span>
+                  </Button>
                 )}
-                <span>
-                  {canClaim ? t("jobs.accept") : t("jobs.adminViewOnly")}
-                </span>
-              </Button>
+                <Button
+                  color="primary"
+                  onClick={() => void onClaim()}
+                  disabled={
+                    !selectedWorkOrder ||
+                    !canClaim ||
+                    claiming ||
+                    (selectedWorkOrder.vehicleRequired && !selectedVehicleId)
+                  }
+                >
+                  {claiming ? (
+                    <Spinner size="sm" />
+                  ) : (
+                    <i className="bx bx-check" aria-hidden="true" />
+                  )}
+                  <span>
+                    {canClaim ? t("jobs.accept") : t("jobs.adminViewOnly")}
+                  </span>
+                </Button>
+              </div>
             </div>
           </section>
         </div>
       )}
+
+      <Modal
+        isOpen={Boolean(acceptedSummary)}
+        toggle={() => setAcceptedSummary(null)}
+        centered
+        className="claim-success-modal"
+        labelledBy="claim-success-title"
+      >
+        <ModalHeader toggle={() => setAcceptedSummary(null)}>
+          <span className="claim-success-heading">
+            <span className="claim-success-icon" aria-hidden="true">
+              <i className="bx bx-check" />
+            </span>
+            <span>
+              <small>{t("jobs.acceptedWork")}</small>
+              <strong id="claim-success-title">
+                {t("jobs.claimSuccessTitle")}
+              </strong>
+            </span>
+          </span>
+        </ModalHeader>
+        {acceptedSummary && (
+          <ModalBody>
+            <p className="claim-success-description">
+              {t("jobs.claimSuccessDescription", {
+                code: acceptedSummary.workOrder.code,
+              })}
+            </p>
+            <div className="claim-success-work">
+              <span>{acceptedSummary.workOrder.code}</span>
+              <strong>{acceptedSummary.workOrder.title}</strong>
+              <small>
+                <i className="bx bx-map" aria-hidden="true" />
+                {acceptedSummary.workOrder.province},{" "}
+                {acceptedSummary.workOrder.region}
+              </small>
+            </div>
+            <dl className="claim-success-details">
+              <div>
+                <dt>{t("jobs.currentStatus")}</dt>
+                <dd>{t("jobs.status.accepted")}</dd>
+              </div>
+              <div>
+                <dt>{t("jobs.assignedVehicleLabel")}</dt>
+                <dd>
+                  {acceptedSummary.vehicle
+                    ? `${acceptedSummary.vehicle.plate} · ${acceptedSummary.vehicle.model}`
+                    : t("jobs.noVehicleAssigned")}
+                </dd>
+              </div>
+            </dl>
+            <div className="claim-success-next">
+              <i className="bx bx-navigation" aria-hidden="true" />
+              <span>
+                <strong>{t("jobs.nextStep")}</strong>
+                <small>{t("jobs.nextStepDescription")}</small>
+              </span>
+            </div>
+          </ModalBody>
+        )}
+        <ModalFooter>
+          <Button color="primary" onClick={() => setAcceptedSummary(null)}>
+            <i className="bx bx-briefcase" aria-hidden="true" />
+            <span>{t("jobs.viewCurrentWork")}</span>
+          </Button>
+        </ModalFooter>
+      </Modal>
     </main>
   );
 };

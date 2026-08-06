@@ -211,6 +211,7 @@ model User {
   rotaPersonnelProfile       RotaPersonnelProfile?
   rotaWorkOrdersCreated      RotaWorkOrder[]           @relation("RotaWorkOrderCreator")
   rotaWorkOrderAudits        RotaWorkOrderAudit[]      @relation("RotaWorkOrderAuditActor")
+  rotaVehicleReleases        RotaVehicleAssignment[]   @relation("RotaVehicleAssignmentReleasedBy")
 
   @@index([role])
   @@map("users")
@@ -422,20 +423,25 @@ model RotaWorkOrderAudit {
 }
 
 model RotaVehicleAssignment {
-  id            String               @id @default(uuid()) @db.Uuid
-  vehicleId     String               @db.Uuid
-  personnelId   String               @db.Uuid
-  workOrderId   String               @db.Uuid
-  assignedAt    DateTime             @default(now())
-  releasedAt    DateTime?
-  releaseReason String?
-  vehicle       RotaVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  personnel     RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Restrict)
-  workOrder     RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  id             String               @id @default(uuid()) @db.Uuid
+  vehicleId      String               @db.Uuid
+  personnelId    String               @db.Uuid
+  workOrderId    String               @db.Uuid
+  assignedAt     DateTime             @default(now())
+  releasedAt     DateTime?
+  releaseReason  String?
+  releaseNote    String?              @db.Text
+  releasedById   String?              @db.Uuid
+  releasedByRole String?
+  vehicle        RotaVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  personnel      RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Restrict)
+  workOrder      RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  releasedBy     User?                @relation("RotaVehicleAssignmentReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
 
   @@index([vehicleId, releasedAt])
   @@index([personnelId, releasedAt])
   @@index([workOrderId, assignedAt])
+  @@index([releasedById, releasedAt])
   @@map("rota_vehicle_assignments")
 }
 

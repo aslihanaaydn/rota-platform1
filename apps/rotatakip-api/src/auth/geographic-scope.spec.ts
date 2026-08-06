@@ -22,6 +22,34 @@ describe('canAccessGeographicScope', () => {
     ).toBe(true);
   });
 
+  it.each(['emir', 'sima', 'asli'])(
+    'allows the built-in %s personnel account to access every demo region',
+    (member) => {
+      const demoPersonnel = {
+        ...user('personnel'),
+        email: `${member}.personel@rota.demo`,
+      };
+      expect(
+        canAccessGeographicScope(
+          demoPersonnel,
+          'Doğu Anadolu',
+          'Erzurum',
+          'site-99',
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it('does not grant global scope to arbitrary demo-domain personnel', () => {
+    const regularPersonnel = {
+      ...user('personnel'),
+      email: 'another.personel@rota.demo',
+    };
+    expect(
+      canAccessGeographicScope(regularPersonnel, 'Ege', 'İzmir'),
+    ).toBe(false);
+  });
+
   it.each(['region_manager', 'personnel'] as const)(
     'limits %s to their region',
     (role) => {

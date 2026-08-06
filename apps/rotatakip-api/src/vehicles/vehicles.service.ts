@@ -11,8 +11,10 @@ import { PrismaService } from '../database/prisma.service';
 import {
   AssignVehicleInput,
   CreateVehicleInput,
+  ReleaseVehicleInput,
   UpdateVehicleInput,
   Vehicle,
+  VehicleAssignmentAudit,
   VehicleStatus,
   VEHICLE_STATUSES,
 } from './vehicle.types';
@@ -21,7 +23,12 @@ import {
 export class VehiclesService {
   // Geçici bellek deposu, veri erişim katmanı tamamlandığında repository ile değiştirilecektir.
   private readonly vehicles = new Map<string, Vehicle>();
+  private readonly assignmentHistory = new Map<
+    string,
+    VehicleAssignmentAudit[]
+  >();
   private sequence = 0;
+  private assignmentSequence = 0;
 
   constructor(private readonly prisma?: PrismaService) {}
 
@@ -89,6 +96,47 @@ export class VehiclesService {
     return vehicle;
   }
 
+  async findAssignmentHistory(
+    id: string,
+    actor?: AuthenticatedUser,
+  ): Promise<VehicleAssignmentAudit[]> {
+    await this.findOne(id, actor);
+    if (this.prisma?.enabled) {
+      const assignments = await this.prisma.rotaVehicleAssignment.findMany({
+        where: { vehicleId: id },
+        include: {
+          personnel: { select: { fullName: true } },
+          workOrder: { select: { code: true, title: true } },
+          releasedBy: { select: { username: true, email: true } },
+        },
+        orderBy: { assignedAt: 'desc' },
+      });
+      return assignments.map((assignment) => ({
+        id: assignment.id,
+        vehicleId: assignment.vehicleId,
+        personnelId: assignment.personnelId,
+        personnelName: assignment.personnel.fullName,
+        workOrderId: assignment.workOrderId,
+        workOrderCode: assignment.workOrder.code,
+        workOrderTitle: assignment.workOrder.title,
+        assignedAt: assignment.assignedAt.toISOString(),
+        releasedAt: assignment.releasedAt?.toISOString(),
+        releaseReason: assignment.releaseReason ?? undefined,
+        releaseNote: assignment.releaseNote ?? undefined,
+        releasedById: assignment.releasedById ?? undefined,
+        releasedByRole: assignment.releasedByRole ?? undefined,
+        releasedByName:
+          assignment.releasedBy?.username ??
+          assignment.releasedBy?.email ??
+          undefined,
+      }));
+    }
+
+    return [...(this.assignmentHistory.get(id) ?? [])].sort((left, right) =>
+      right.assignedAt.localeCompare(left.assignedAt),
+    );
+  }
+
   async create(
     input: CreateVehicleInput,
     actor?: AuthenticatedUser,
@@ -144,8 +192,12 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async update(id: string, input: UpdateVehicleInput): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
+  async update(
+    id: string,
+    input: UpdateVehicleInput,
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle> {
+    const vehicle = await this.findOne(id, actor);
     if (input.status && !VEHICLE_STATUSES.includes(input.status)) {
       throw new BadRequestException('Geçersiz araç durumu.');
     }
@@ -156,6 +208,12 @@ export class VehiclesService {
     ) {
       throw new ConflictException('Atanmış araç önce serbest bırakılmalıdır.');
     }
+    this.assertInputScope(
+      input.region ?? vehicle.region,
+      input.province === undefined ? vehicle.province : input.province,
+      input.siteId === undefined ? vehicle.siteId : input.siteId,
+      actor,
+    );
     if (this.prisma?.enabled) {
       const plate = input.plate
         ? this.requiredText(input.plate, 'plate').toLocaleUpperCase('tr-TR')
@@ -277,7 +335,7 @@ export class VehiclesService {
           typeof error === 'object' &&
           error !== null &&
           'code' in error &&
-          error.code === 'P2002'
+          (error as { code?: unknown }).code === 'P2002'
         ) {
           throw new ConflictException(
             'Araç başka bir işlem tarafından atandı.',
@@ -293,6 +351,15 @@ export class VehiclesService {
     vehicle.currentWorkOrderId = workOrderId;
     vehicle.assignedAt = new Date().toISOString();
     vehicle.updatedAt = vehicle.assignedAt;
+    const history = this.assignmentHistory.get(id) ?? [];
+    history.push({
+      id: `vehicle_assignment_${++this.assignmentSequence}`,
+      vehicleId: id,
+      personnelId: personnelId ?? '',
+      workOrderId,
+      assignedAt: vehicle.assignedAt,
+    });
+    this.assignmentHistory.set(id, history);
     return vehicle;
   }
 
@@ -328,7 +395,11 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async release(id: string, actor?: AuthenticatedUser): Promise<Vehicle> {
+  async release(
+    id: string,
+    actor?: AuthenticatedUser,
+    input: ReleaseVehicleInput = {},
+  ): Promise<Vehicle> {
     if (actor?.role === 'field_manager') {
       throw new ForbiddenException(
         'Field managers have read-only vehicle access.',
@@ -348,21 +419,60 @@ export class VehiclesService {
         'Araçta aktif bir iş emri ataması bulunmuyor.',
       );
     }
+    const forced = Boolean(actor && actor.role !== 'personnel');
+    const reason = input.reason?.trim();
+    if (forced && !reason) {
+      throw new BadRequestException(
+        'Yetkili araç bırakma işlemi için gerekçe zorunludur.',
+      );
+    }
+    if (reason && reason.length > 500) {
+      throw new BadRequestException(
+        'Araç bırakma gerekçesi en fazla 500 karakter olabilir.',
+      );
+    }
+    const releasedAt = new Date();
+    const releaseReason = forced
+      ? 'forced'
+      : actor?.role === 'personnel'
+        ? 'manual'
+        : 'system';
 
     if (this.prisma?.enabled) {
-      await this.prisma.$transaction([
-        this.prisma.rotaVehicleAssignment.updateMany({
+      await this.prisma.$transaction(async (transaction) => {
+        const released = await transaction.rotaVehicleAssignment.updateMany({
           where: { vehicleId: id, releasedAt: null },
-          data: { releasedAt: new Date(), releaseReason: 'manual' },
-        }),
-        this.prisma.rotaVehicle.update({
+          data: {
+            releasedAt,
+            releaseReason,
+            releaseNote: reason,
+            releasedById: actor?.id,
+            releasedByRole: actor?.role ?? 'system',
+          },
+        });
+        if (released.count === 0) {
+          throw new ConflictException(
+            'Araç ataması başka bir işlem tarafından bırakıldı.',
+          );
+        }
+        await transaction.rotaVehicle.update({
           where: { id },
           data: { status: 'available' },
-        }),
-      ]);
+        });
+      });
       return this.findOne(id);
     }
 
+    const activeAssignment = [...(this.assignmentHistory.get(id) ?? [])]
+      .reverse()
+      .find((assignment) => !assignment.releasedAt);
+    if (activeAssignment) {
+      activeAssignment.releasedAt = releasedAt.toISOString();
+      activeAssignment.releaseReason = releaseReason;
+      activeAssignment.releaseNote = reason;
+      activeAssignment.releasedById = actor?.id;
+      activeAssignment.releasedByRole = actor?.role ?? 'system';
+    }
     vehicle.status = 'available';
     vehicle.currentPersonnelId = undefined;
     vehicle.currentWorkOrderId = undefined;

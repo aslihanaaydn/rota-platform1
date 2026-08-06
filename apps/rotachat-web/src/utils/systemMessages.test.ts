@@ -41,4 +41,52 @@ describe("known system message translations", () => {
       ),
     ).toBe("User-authored text stays the same.");
   });
+
+  it("translates RotaTakip automation events into Turkish", async () => {
+    await i18n.changeLanguage("tr");
+    const translate = i18n.t.bind(i18n);
+
+    expect(
+      translateKnownSystemMessage(
+        "Emir Demo isi kabul etti. Arac: 34 RTA 001.",
+        translate,
+      ),
+    ).toBe("Emir Demo işi kabul etti. Araç: 34 RTA 001.");
+    expect(
+      translateKnownSystemMessage(
+        "Is durumu degisti: accepted -> en_route",
+        translate,
+      ),
+    ).toBe("İş durumu değişti: iş alındı → yolda");
+    expect(
+      translateKnownSystemMessage(
+        "Is emri guncellendi. title: Eski -> Yeni; vehicleRequired: false -> true",
+        translate,
+      ),
+    ).toBe(
+      "İş emri güncellendi. başlık: Eski → Yeni; araç gereksinimi: hayır → evet",
+    );
+  });
+
+  it("translates persisted RotaTakip events into English", async () => {
+    await i18n.changeLanguage("en");
+    const translate = i18n.t.bind(i18n);
+
+    expect(
+      translateKnownSystemMessage(
+        "Personel is emri degisikliklerini reddetti; is yeniden bekleyenler havuzuna alindi.",
+        translate,
+      ),
+    ).toBe(
+      "Personnel rejected the work order changes; the work was returned to the pending pool.",
+    );
+    expect(
+      translateKnownSystemMessage(
+        "Is sorumlu tarafindan tamamlandi ve sohbet arsivlendi.",
+        translate,
+      ),
+    ).toBe(
+      "The work was completed by the responsible manager and the chat was archived.",
+    );
+  });
 });

@@ -53,7 +53,7 @@ services:
       NODE_ENV: development
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
       ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
-      ROTAPLATFORM_DEMO_PASSWORD: ${ROTAPLATFORM_DEMO_PASSWORD:-RotaDemo123!}
+      ROTAPLATFORM_DEMO_PASSWORD: ${ROTAPLATFORM_DEMO_PASSWORD:-rota1234}
     command: ["node", "database-scripts/seed-rotaplatform-demo.js"]
     depends_on:
       built-in-users-bootstrap:
@@ -73,10 +73,10 @@ services:
       CORS_ORIGIN: ${ROTATAKIP_CORS_ORIGIN:-http://localhost:5174}
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in root .env}
-      AUTH_BOOTSTRAP_EMAIL: ${ROTATAKIP_ADMIN_EMAIL:-admin@example.com}
-      AUTH_BOOTSTRAP_PASSWORD: ${ROTATAKIP_ADMIN_PASSWORD:-change-me-in-production}
-      AUTH_BOOTSTRAP_PERSONNEL_EMAIL: ${ROTATAKIP_PERSONNEL_EMAIL:-personel@example.com}
-      AUTH_BOOTSTRAP_PERSONNEL_PASSWORD: ${ROTATAKIP_PERSONNEL_PASSWORD:-change-me-in-production}
+      AUTH_BOOTSTRAP_EMAIL: ${ROTATAKIP_ADMIN_EMAIL:-emir.admin@rota.demo}
+      AUTH_BOOTSTRAP_PASSWORD: ${ROTATAKIP_ADMIN_PASSWORD:-rota1234}
+      AUTH_BOOTSTRAP_PERSONNEL_EMAIL: ${ROTATAKIP_PERSONNEL_EMAIL:-emir.personel@rota.demo}
+      AUTH_BOOTSTRAP_PERSONNEL_PASSWORD: ${ROTATAKIP_PERSONNEL_PASSWORD:-rota1234}
       ROTACHAT_API_URL: http://rotachat-api:3000/api
       ROTACHAT_WEB_URL: ${ROTACHAT_WEB_URL:-http://localhost:5173}
       ROTACHAT_BOT_SECRET: ${BOT_WEBHOOK_SECRET:?set BOT_WEBHOOK_SECRET in root .env}
