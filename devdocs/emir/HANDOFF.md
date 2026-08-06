@@ -24,9 +24,9 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `codex/rotachat-integration-validation`
-- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
-  tam platform bağlantısı değişiklikleri henüz commitlenmedi/merge edilmedi.
+- Güncel çalışma dalı: `codex/mvp-completion`
+- Dal tabanı: `main` commit `8073813`; PR #17 ile tam platform bağlantısı
+  `main`e alındı. Bu dal rol bazlı web izinleri ve araç bırakma audit dilimidir.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
@@ -46,6 +46,8 @@ bölümünden devam et.
   sadeleştirmesi PR #14 ile `main`e birleştirildi.
 - Desired-state RotaChat grup API'si PR #15, RotaTakip lifecycle outbox bağlantısı
   PR #16 ile `main`e birleştirildi.
+- Tam RotaChat/RotaTakip entegrasyon doğrulaması PR #17 ile `main`e
+  birleştirildi; merge commit'i `8073813`dür.
 - Eski remote `codex/` dalları 4 Ağustos'ta temizlendi.
 - Ekip hesapları: `Emoviro`, `glsimayy`, `aslihanaaydn`
 - `glsimayy` ve `aslihanaaydn` için GitHub davetleri gönderildi; kabul durumları
@@ -387,9 +389,12 @@ docker compose --env-file .env.compose.example build rotachat-api rotachat-web
   kalan geçiş upstream Bootstrap desteği veya kontrollü tema ayrıştırması ister.
   Reactstrap
   tooltip/alert ve büyük JS chunk uyarıları 5 Ağustos audit'inde kaldırıldı.
-- Yerel Node `24.14.0`, `jsdom 30.0.1` tarafından istenen `24.15.0` patch
-  seviyesinin gerisindedir. Testler geçti; sonraki ortam kurulumunda Node güncel
-  LTS patch sürümüne yükseltilmelidir.
+- Desktop Node `24.18.0` ve npm `11.16.0` kullanır; önceki jsdom patch uyarısı
+  artık geçerli değildir.
+- RotaTakip API'nin proje geneli ESLint komutunda entegrasyon testleri ve eski
+  servislerde 30 tip-güvenliği hatası ile 1 uyarı bulunur. Bu MVP diliminde
+  değiştirilen araç ve HTTP E2E dosyalarının hedefli ESLint kontrolü temizdir;
+  genel lint borcu davranış değişikliğinden ayrı bir temizlik dilimidir.
 - Demo e-postaları, otomasyon botu e-postası, `ello:*` tarayıcı anahtarları ve
   `ello://contact` veri/oturum uyumluluğu için bilinçli olarak korunuyor.
 
@@ -405,19 +410,42 @@ erişimlerindeki kapsam kaçakları kapatıldı. Bölge/il sorumlusu grup manage
 geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kapsamı
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
 PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
-RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
-`main` Docker bootstrap hotfix commit'i `7db2344`dür; merge sonrası RotaTakip CI, RotaChat API CI,
-RotaChat Web CI ve Secret Scan başarılıdır.
+RotaTakip lifecycle senkronizasyonu PR #16, tam platform doğrulaması PR #17 ile
+`main`e birleştirildi. Güncel `main` commit'i `8073813`dür. Merge sonrası
+RotaTakip CI, RotaChat API CI, RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
-1. Bu daldaki tam platform bağlantısı diff'ini gözden geçir; kullanıcı onayıyla
-   commit/push ve PR hazırlığı yap. `main` ile merge henüz yapılmadı.
-2. Rol bazlı RotaTakip web testlerini personel/saha/araç oluşturma, iş düzenleme
-   ve araç bırakma kontrolleriyle genişlet.
-3. Yetkilinin zorla araç bırakma işlemine zorunlu gerekçe ve kalıcı audit kaydı
-   ekle. Çok personelli iş ile gerçek GPS/tracker entegrasyonu ayrı ürün dilimidir.
-4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
+1. Bu daldaki rol bazlı web izin matrisi ve zorunlu gerekçeli araç bırakma audit
+   değişikliklerini gözden geçir; kullanıcı onayıyla commit/push ve PR hazırla.
+2. Çok personelli iş emri için kabul, aktif/eski atama ve tamamlanma onayı veri
+   modelini ürün kararıyla tasarla; mevcut tek personelli MVP'yi koru.
+3. Gerçek GPS/tracker sağlayıcısı belli olduğunda araç ve personel konum giriş
+   sözleşmesini tanımla; o zamana kadar sabit demo koordinatlarını koru.
+4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
+
+### 6 Ağustos MVP Tamamlama Dilimi
+
+- Beş rolün RotaTakip web yetkileri tek bir capability matrisinde toplandı.
+  Arayüzde iş oluşturma/düzenleme, kaynak yönetimi ve araç bırakma eylemleri
+  oturum rolüne göre gösterilir; matris 7 birim testiyle kilitlendi.
+- Personel yalnız kendi aracını bırakabilir. İl/bölge sorumlusu ve süperadmin
+  kapsamındaki aracı zorla bırakabilir; bu işlemde en fazla 500 karakterlik
+  gerekçe zorunludur.
+- Araç atama geçmişi `releaseNote`, `releasedById` ve `releasedByRole` alanlarıyla
+  kalıcı audit taşır. Geçmiş `GET /api/vehicles/:id/assignments` üzerinden
+  coğrafi kapsam denetimiyle okunabilir. Merkezi migration zinciri 21'e çıktı.
+- Demo seed tekrar çalıştığında mevcut kullanıcıların parola hash'ini yeniden
+  üretmiyor. Böylece kısmi Docker restartında çalışan RotaChat API'nin önbelleği
+  ile veritabanı arasında geçici giriş uyumsuzluğu oluşmuyor.
+- Desktop veritabanı migration öncesi repo dışında
+  `RotaPlatform-backups/rotaplatform-pre-vehicle-audit-20260806-192859.dump`
+  dosyasına yedeklendi; 19, 20 ve 21. migration mevcut veri silinmeden uygulandı.
+- Son doğrulama: RotaTakip istemci `3`, API unit `50` (`4` koşullu skip), web
+  `7`, HTTP E2E `34`, gerçek PostgreSQL persistence `4/4`; RotaChat API `75`,
+  web `53`; dört production build, Prisma validate/generate ve temiz PostgreSQL
+  üzerinde 21 migration geçti. Güncel Docker stack altı serviste healthy ve
+  gerçek yaşam döngüsü smoke testi `9/9` geçti.
 
 Tam platform bağlantısı bu dalda tamamlandı. Kalıcı kullanıcı-personel/rol
 eşlemesi, RotaChat üzerinden gerçek iş+araç kabulü, saha/personel/araç Prisma

@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { VehiclesService } from './vehicles.service';
 
 const createInput = () => ({
@@ -97,6 +101,40 @@ describe('VehiclesService', () => {
         province: 'Istanbul',
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('requires and records a reason when a manager forces a release', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(vehicle.id, {
+      personnelId: 'personnel_1',
+      workOrderId: 'wo_1',
+    });
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: 'İstanbul',
+    };
+
+    await expect(service.release(vehicle.id, manager)).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(
+      service.release(vehicle.id, manager, {
+        reason: 'Araç acil saha görevine aktarılacak.',
+      }),
+    ).resolves.toMatchObject({ status: 'available' });
+    await expect(
+      service.findAssignmentHistory(vehicle.id, manager),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        releaseReason: 'forced',
+        releaseNote: 'Araç acil saha görevine aktarılacak.',
+        releasedById: manager.id,
+        releasedByRole: manager.role,
+      }),
+    ]);
   });
 
   it('prevents region managers from creating vehicles outside their region', async () => {

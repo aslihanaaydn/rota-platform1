@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -387,6 +387,23 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         currentPersonnelId: personnelSession.user.personnelId,
         currentWorkOrderId: persistedWorkOrderId,
       });
+      await expect(
+        vehiclesService.release(persistedVehicleId, adminSession.user),
+      ).rejects.toThrow(BadRequestException);
+      await vehiclesService.release(persistedVehicleId, adminSession.user, {
+        reason: 'Persistence test manager release.',
+      });
+      const releaseAudit = await prisma.rotaVehicleAssignment.findFirstOrThrow({
+        where: { vehicleId: persistedVehicleId },
+        orderBy: { assignedAt: 'desc' },
+      });
+      expect(releaseAudit).toMatchObject({
+        releaseReason: 'forced',
+        releaseNote: 'Persistence test manager release.',
+        releasedById: adminSession.user.id,
+        releasedByRole: 'superadmin',
+      });
+      expect(releaseAudit.releasedAt).toBeInstanceOf(Date);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

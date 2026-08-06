@@ -25,6 +25,7 @@ import {
   XCircle,
 } from "lucide-react";
 import "./App.css";
+import { canEditWorkOrder, getRolePermissions } from "./permissions";
 
 type AuthSession = {
   accessToken: string;
@@ -1322,7 +1323,7 @@ function VehiclesScreen({
   vehicles: VehicleRecord[];
   canRelease: boolean;
   currentPersonnelId?: string;
-  onRelease: (vehicleId: string) => void;
+  onRelease: (vehicleId: string, forced: boolean) => void;
   onCreate?: () => void;
 }) {
   return (
@@ -1378,9 +1379,9 @@ function VehiclesScreen({
                     <button
                       className="secondary-button"
                       type="button"
-                      onClick={() => onRelease(vehicle.id)}
+                      onClick={() => onRelease(vehicle.id, canRelease)}
                     >
-                      Aracı bırak
+                      {canRelease ? "Zorla bırak" : "Aracı bırak"}
                     </button>
                   )}
               </div>
@@ -2049,14 +2050,6 @@ const personnelStatusLabels: Record<string, string> = {
   unavailable: "Müsait değil",
   on_leave: "İzinli",
 };
-const roleLevels: Record<string, number> = {
-  personnel: 0,
-  field_manager: 1,
-  province_manager: 2,
-  region_manager: 3,
-  superadmin: 4,
-};
-
 function toProfileInfo(user: AuthSession["user"]): ProfileInfo {
   const fallbackName = user.email
     .split("@")[0]
@@ -2300,32 +2293,18 @@ function App() {
 
   if (!session) return <LoginScreen onLogin={setSession} />;
 
-  const canCreateWorkOrder = [
-    "province_manager",
-    "region_manager",
-    "superadmin",
-  ].includes(session.user.role);
+  const permissions = getRolePermissions(session.user.role);
+  const { canCreateWorkOrder } = permissions;
   const profile = toProfileInfo(session.user);
-  const canCloseWorkOrder = [
-    "province_manager",
-    "region_manager",
-    "superadmin",
-  ].includes(session.user.role);
-  const canReleaseAnyVehicle = [
-    "province_manager",
-    "region_manager",
-    "superadmin",
-  ].includes(session.user.role);
-  const canCreatePersonnel = session.user.role === "superadmin";
-  const canCreateVehicle = ["region_manager", "superadmin"].includes(
-    session.user.role,
-  );
-  const canCreateSite = session.user.role === "superadmin";
+  const {
+    canCloseWorkOrder,
+    canReleaseAnyVehicle,
+    canCreatePersonnel,
+    canCreateVehicle,
+    canCreateSite,
+  } = permissions;
   const canEditDetailWorkOrder = detailWorkOrder
-    ? session.user.id === detailWorkOrder.createdBy ||
-      (roleLevels[session.user.role] ?? -1) >
-        (roleLevels[detailWorkOrder.createdByRole ?? ""] ??
-          Number.POSITIVE_INFINITY)
+    ? canEditWorkOrder(session.user, detailWorkOrder)
     : false;
   const activePageTitle = {
     overview: "Genel Bakış",
@@ -2456,11 +2435,22 @@ function App() {
     }
   };
 
-  const releaseVehicle = async (vehicleId: string) => {
+  const releaseVehicle = async (vehicleId: string, forced: boolean) => {
+    const reason = forced
+      ? window.prompt("Aracı zorla bırakma gerekçesi")?.trim()
+      : undefined;
+    if (forced && !reason) {
+      window.alert("Yetkili araç bırakma işlemi için gerekçe zorunludur.");
+      return;
+    }
     try {
       const response = await fetch(`${API_URL}/vehicles/${vehicleId}/release`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${session.accessToken}` },
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason }),
       });
       const result = (await response.json()) as
         ApiVehicle | { message?: string };
@@ -2797,8 +2787,8 @@ function App() {
             vehicles={vehicles}
             canRelease={canReleaseAnyVehicle}
             currentPersonnelId={session.user.personnelId}
-            onRelease={(vehicleId) => {
-              void releaseVehicle(vehicleId);
+            onRelease={(vehicleId, forced) => {
+              void releaseVehicle(vehicleId, forced);
             }}
             onCreate={
               canCreateVehicle

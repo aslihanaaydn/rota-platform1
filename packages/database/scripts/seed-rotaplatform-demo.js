@@ -72,7 +72,7 @@ async function main() {
         passwordHash,
         role: input.role,
       },
-      update: { username: input.username, passwordHash, role: input.role },
+      update: { username: input.username, role: input.role },
     });
     seededUsers[input.key] = user;
 

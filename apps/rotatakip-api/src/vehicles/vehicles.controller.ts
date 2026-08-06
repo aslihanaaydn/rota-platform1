@@ -15,6 +15,7 @@ import type { AuthenticatedUser } from '../auth/auth-user.interface';
 import type {
   AssignVehicleInput,
   CreateVehicleInput,
+  ReleaseVehicleInput,
   VehicleStatus,
 } from './vehicle.types';
 import { VehiclesService } from './vehicles.service';
@@ -42,6 +43,16 @@ export class VehiclesController {
     return this.vehiclesService.findOne(id, user);
   }
 
+  @Get(':id/assignments')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  findAssignmentHistory(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.vehiclesService.findAssignmentHistory(id, user);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('region_manager')
@@ -66,7 +77,11 @@ export class VehiclesController {
   @Post(':id/release')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
-  release(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.vehiclesService.release(id, user);
+  release(
+    @Param('id') id: string,
+    @Body() input: ReleaseVehicleInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.vehiclesService.release(id, user, input);
   }
 }

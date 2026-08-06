@@ -10,9 +10,9 @@ Son güncelleme: 6 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `codex/rotachat-integration-validation`
-- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
-  aşağıdaki tam entegrasyon dilimi henüz commitlenmedi/merge edilmedi.
+- Güncel çalışma dalı: `codex/mvp-completion`
+- Dal tabanı: `main` commit `8073813`; tam entegrasyon PR #17 ile merge edildi.
+  Bu dal rol bazlı web izinleri ve araç bırakma audit dilimini içerir.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -475,7 +475,7 @@ RotaTakip iş kaydına geri yazılır. Merge sonrası RotaTakip, RotaChat API,
 RotaChat Web ve Secret Scan GitHub kontrollerinin tamamı geçti.
 
 - `field_manager` için ileride çoklu saha atama modelinin gerekip gerekmediği
-- Rol bazlı RotaTakip arayüz testlerinin genişletilmesi
+- Çok personelli iş emri kabul/tamamlama modelinin ürün kararıyla tasarlanması
 - Çok personelli iş emri ve gerçek GPS tracker/konum sağlayıcısı entegrasyonu
 - Bootstrap tema zincirinin modül uyumlu upstream sürüme geçirilmesi veya özel
   tema katmanının kontrollü biçimde ayrıştırılması
@@ -483,14 +483,22 @@ RotaChat Web ve Secret Scan GitHub kontrollerinin tamamı geçti.
 ## 8. Önerilen Sıradaki İş
 
 Merkezi persistence, rol seed'i, `5173`/`5174` Docker düzeni ve transactional
-RotaChat outbox tamamlandı. Güncel migration zinciri entegrasyon olaylarıyla 20'ye
-ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
-mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
+RotaChat outbox tamamlandı. Güncel migration zinciri araç bırakma audit alanlarıyla
+21'e ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Desktop veritabanı 21.
+migration öncesinde repo dışına yedeklendi ve mevcut veri korunarak güncellendi.
 
-Tam yaşam döngüsünün API ve persistence tarafı otomatik Docker smoke testiyle
-doğrulandı. Sıradaki doğrulama aynı akışı iki tarayıcı oturumunda elle tamamlayıp
-RotaTakip durumu, outbox kaydı, RotaChat mesajı,
-katılımcı/manager rolleri ve read-only iframe birlikte kontrol edilmelidir.
+Tam yaşam döngüsünün API, persistence ve altı servisli Docker tarafı otomatik
+`9/9` smoke testiyle doğrulandı. Sıradaki ürün dilimi çok personelli iş modelidir;
+gerçek GPS/tracker entegrasyonu sağlayıcı sözleşmesi belli olana kadar bekler.
+
+6 Ağustos MVP tamamlama diliminde RotaTakip web için beş rollü capability matrisi
+ve 7 birim testi eklendi. Yetkilinin aracı zorla bırakması gerekçe ister; bırakan
+kullanıcı/rol ve gerekçe araç atama geçmişinde saklanır ve kapsam denetimli geçmiş
+endpoint'inden okunur. Personelin kendi aracını bırakma davranışı değişmedi. Demo
+seed mevcut kullanıcı parola hash'lerini update sırasında değiştirmeyecek biçimde
+idempotent hale getirildi. Son doğrulama RotaTakip istemci `3`, API `50`, web `7`,
+HTTP E2E `34`, persistence `4/4`; RotaChat API `75`, web `53`; production buildler,
+Prisma kontrolleri, temiz PostgreSQL'de 21 migration ve canlı lifecycle `9/9`dur.
 
 Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il
 upsert'i normalize `(regionId, code)` anahtarını kullanır;

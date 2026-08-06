@@ -17,7 +17,7 @@
     "build:rotachat": "npm --workspace rotachat-api run build && npm --workspace rotachat-web run build",
     "test:rotachat": "npm --workspace rotachat-api test -- --runInBand && npm --workspace rotachat-web run test:ci",
     "build:rotatakip": "npm --workspace @rota/rotachat-client run build && npm --workspace rotatakip-api run build && npm --workspace rotatakip-web run build",
-    "test:rotatakip": "npm --workspace @rota/rotachat-client test && npm --workspace rotatakip-api test -- --runInBand",
+    "test:rotatakip": "npm --workspace @rota/rotachat-client test && npm --workspace rotatakip-api test -- --runInBand && npm --workspace rotatakip-web test",
     "test:rotatakip:persistence": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-rotatakip-persistence.ps1",
     "test:rotachat-client:integration": "npm --workspace rotachat-api run prisma:generate && npm --workspace rotachat-api run build && npm --workspace @rota/rotachat-client run build && npm --workspace @rota/rotachat-client run test:integration",
     "test:rotachat-lifecycle": "node scripts/verify-rotachat-lifecycle.mjs",
