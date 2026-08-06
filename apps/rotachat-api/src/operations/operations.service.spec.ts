@@ -91,6 +91,89 @@ describe("OperationsService", () => {
     );
   });
 
+  it("forwards personnel progress updates to RotaTakip", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "wo_1", status: "en_route" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.updateWorkOrderStatus("wo_1", { status: "en_route" }, user);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://rotatakip.test/api/work-orders/wo_1/status",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ status: "en_route" }),
+      }),
+    );
+  });
+
+  it("forwards personnel vehicle releases to RotaTakip", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "vehicle_1", status: "available" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.releaseVehicle("vehicle_1", user);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://rotatakip.test/api/vehicles/vehicle_1/release",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    );
+  });
+
+  it("returns the active work assigned to the current personnel", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            id: "pending",
+            status: "pending",
+          },
+          {
+            id: "current",
+            status: "en_route",
+            currentPersonnelId: user.id,
+          },
+          {
+            id: "other",
+            status: "accepted",
+            currentPersonnelId: "other-personnel",
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(service.findCurrentWorkOrder(user)).resolves.toEqual({
+      id: "current",
+      status: "en_route",
+      currentPersonnelId: user.id,
+    });
+  });
+
   it("does not let a RotaChat admin claim personnel work", async () => {
     const service = new OperationsService(
       configService,
@@ -100,6 +183,37 @@ describe("OperationsService", () => {
 
     await expect(
       service.claimWorkOrder("wo_1", {}, { ...user, role: UserRole.Admin }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("does not let a RotaChat admin report field progress", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.updateWorkOrderStatus(
+        "wo_1",
+        { status: "paused" },
+        { ...user, role: UserRole.Admin },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("does not let a RotaChat admin release a personnel vehicle", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.releaseVehicle("vehicle_1", {
+        ...user,
+        role: UserRole.Admin,
+      }),
     ).rejects.toThrow(ForbiddenException);
   });
 

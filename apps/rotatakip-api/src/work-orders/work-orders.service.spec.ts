@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { WorkOrdersService } from './work-orders.service';
 
@@ -34,6 +38,12 @@ describe('WorkOrdersService', () => {
     expect(workOrder.requiredPersonnelCount).toBe(1);
   });
 
+  it('rejects unsupported multi-person work orders', async () => {
+    await expect(
+      service.create({ ...createInput(), requiredPersonnelCount: 2 }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('allows a pending work order to be claimed', async () => {
     const workOrder = await service.create(createInput());
     const claimed = await service.claim(workOrder.id, {
@@ -42,6 +52,33 @@ describe('WorkOrdersService', () => {
 
     expect(claimed.status).toBe('accepted');
     expect(claimed.currentPersonnelId).toBe('personnel_1');
+  });
+
+  it('hides a declined work order from that person but keeps it available to others', async () => {
+    const workOrder = await service.create(createInput());
+    const decliningPersonnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+      region: createInput().region,
+      province: createInput().province,
+    };
+
+    const declined = await service.decline(workOrder.id, decliningPersonnel);
+
+    expect(declined.declinedPersonnelIds).toContain('personnel_1');
+    await expect(service.findPending(decliningPersonnel)).resolves.toEqual([]);
+    await expect(
+      service.findPending({
+        ...decliningPersonnel,
+        id: 'user_2',
+        email: 'other-personnel@example.com',
+        personnelId: 'personnel_2',
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: workOrder.id })]),
+    );
   });
 
   it('claims a vehicle together with a vehicle-required work order', async () => {

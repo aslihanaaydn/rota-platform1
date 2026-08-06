@@ -12,7 +12,9 @@ export interface RotaWorkOrder {
   longitude: number;
   vehicleRequired: boolean;
   status: string;
+  currentPersonnelId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface RotaVehicle {
@@ -26,10 +28,18 @@ export interface RotaVehicle {
   longitude?: number;
   currentPersonnelId?: string;
   currentWorkOrderId?: string;
+  assignedAt?: string;
 }
 
 export interface ClaimRotaWorkOrder {
   vehicleId?: string;
+}
+
+export type RotaPersonnelWorkOrderStatus =
+  "en_route" | "on_site" | "paused" | "completed_pending_approval";
+
+export interface UpdateRotaWorkOrderStatus {
+  status: RotaPersonnelWorkOrderStatus;
 }
 
 export type RotaPlatformRole =

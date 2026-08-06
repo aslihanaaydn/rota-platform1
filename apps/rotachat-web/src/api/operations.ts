@@ -16,7 +16,9 @@ export interface RotaWorkOrder {
   longitude: number;
   vehicleRequired: boolean;
   status: string;
+  currentPersonnelId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface RotaVehicle {
@@ -30,6 +32,7 @@ export interface RotaVehicle {
   longitude?: number;
   currentPersonnelId?: string;
   currentWorkOrderId?: string;
+  assignedAt?: string;
 }
 
 export interface RotaOperationsContext {
@@ -54,19 +57,44 @@ const getPendingWorkOrders = () =>
     RotaWorkOrder[]
   >;
 
+const getCurrentWorkOrder = () =>
+  api.get(
+    "/operations/work-orders/current",
+  ) as unknown as Promise<RotaWorkOrder | null>;
+
 const getAvailableVehicles = () =>
   api.get("/operations/vehicles/available") as unknown as Promise<
     RotaVehicle[]
   >;
+
+const releaseVehicle = (vehicleId: string) =>
+  api.create(
+    `/operations/vehicles/${vehicleId}/release`,
+    {},
+  ) as unknown as Promise<RotaVehicle>;
 
 const claimWorkOrder = (workOrderId: string, vehicleId?: string) =>
   api.create(`/operations/work-orders/${workOrderId}/claim`, {
     vehicleId,
   }) as unknown as Promise<RotaWorkOrder>;
 
+export type RotaPersonnelWorkOrderStatus =
+  "en_route" | "on_site" | "paused" | "completed_pending_approval";
+
+const updateWorkOrderStatus = (
+  workOrderId: string,
+  status: RotaPersonnelWorkOrderStatus,
+) =>
+  api.patch(`/operations/work-orders/${workOrderId}/status`, {
+    status,
+  }) as unknown as Promise<RotaWorkOrder>;
+
 export {
   claimWorkOrder,
   getAvailableVehicles,
+  getCurrentWorkOrder,
   getOperationsContext,
   getPendingWorkOrders,
+  releaseVehicle,
+  updateWorkOrderStatus,
 };

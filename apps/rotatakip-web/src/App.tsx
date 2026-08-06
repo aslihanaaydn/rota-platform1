@@ -8,24 +8,38 @@ import {
   ClipboardCheck,
   Clock3,
   LayoutDashboard,
+  Eye,
+  EyeOff,
   LockKeyhole,
+  Languages,
   LogOut,
   MapPin,
   Menu,
   MessageSquareText,
   MoreHorizontal,
+  Moon,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Sun,
   Users,
   Workflow,
   X,
   XCircle,
 } from "lucide-react";
 import "./App.css";
+import { type UiText, useUiPreferences } from "./ui-preferences";
+import {
+  getEligibleClaimVehicles,
+  getInitialClaimVehicleId,
+} from "./claim-selection";
 import { canEditWorkOrder, getRolePermissions } from "./permissions";
+import {
+  getPersonnelJobsView,
+  matchesWorkOrderSearch,
+} from "./work-order-display";
 
 type AuthSession = {
   accessToken: string;
@@ -42,9 +56,56 @@ type AuthSession = {
 };
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3100/api";
 
+function PreferenceControls({ compact = false }: { compact?: boolean }) {
+  const { language, setLanguage, theme, setTheme, text } = useUiPreferences();
+  const nextTheme = theme === "light" ? "dark" : "light";
+
+  return (
+    <div className={`preference-controls${compact ? " compact" : ""}`}>
+      <div
+        className="language-switch"
+        role="group"
+        aria-label={text("Arayüz dili", "Interface language")}
+      >
+        <Languages size={compact ? 15 : 17} aria-hidden="true" />
+        {(["tr", "en"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={language === value ? "selected" : ""}
+            aria-pressed={language === value}
+            onClick={() => setLanguage(value)}
+          >
+            {value.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <button
+        className="theme-toggle"
+        type="button"
+        aria-label={
+          nextTheme === "dark"
+            ? text("Koyu temaya geç", "Switch to dark theme")
+            : text("Açık temaya geç", "Switch to light theme")
+        }
+        title={
+          nextTheme === "dark"
+            ? text("Koyu tema", "Dark theme")
+            : text("Açık tema", "Light theme")
+        }
+        onClick={() => setTheme(nextTheme)}
+      >
+        {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+      </button>
+    </div>
+  );
+}
+
 function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
+  const { text } = useUiPreferences();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -62,14 +123,16 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
       if (!response.ok || !("accessToken" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "Giriş yapılamadı.")
-            : "Giriş yapılamadı.",
+            ? (result.message ?? text("Giriş yapılamadı.", "Could not sign in."))
+            : text("Giriş yapılamadı.", "Could not sign in."),
         );
       sessionStorage.setItem("rotatakip:session", JSON.stringify(result));
       onLogin(result);
     } catch (loginError) {
       setError(
-        loginError instanceof Error ? loginError.message : "Giriş yapılamadı.",
+        loginError instanceof Error
+          ? loginError.message
+          : text("Giriş yapılamadı.", "Could not sign in."),
       );
     } finally {
       setIsSubmitting(false);
@@ -77,24 +140,40 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   };
   return (
     <main className="login-page">
+      <div className="login-preferences">
+        <PreferenceControls compact />
+      </div>
       <section className="login-hero">
         <div className="login-brand">
           <img src="/rota-takip-logo.png" alt="RotaTakip" />
         </div>
-        <p>Saha operasyonlarını güvenle planla, takip et ve yönet.</p>
+        <p>
+          {text(
+            "Saha operasyonlarını güvenle planla, takip et ve yönet.",
+            "Plan, track and manage field operations with confidence.",
+          )}
+        </p>
         <span className="login-hero-note">
-          İş emirleri · ekipler · araçlar · sahalar
+          {text(
+            "İş emirleri · ekipler · araçlar · sahalar",
+            "Work orders · teams · vehicles · sites",
+          )}
         </span>
       </section>
       <section className="login-card-wrap">
         <form className="login-card" onSubmit={handleSubmit}>
           <div>
             <span className="eyebrow">ROTA TAKİP</span>
-            <h1>Hoş geldin</h1>
-            <p>Operasyon paneline erişmek için giriş yap.</p>
+            <h1>{text("Hoş geldin", "Welcome")}</h1>
+            <p>
+              {text(
+                "Operasyon paneline erişmek için giriş yap.",
+                "Sign in to access the operations dashboard.",
+              )}
+            </p>
           </div>
           <label className="field">
-            <span>E-posta</span>
+            <span>{text("E-posta", "Email")}</span>
             <input
               type="email"
               value={email}
@@ -104,14 +183,33 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             />
           </label>
           <label className="field">
-            <span>Parola</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              required
-            />
+            <span>{text("Parola", "Password")}</span>
+            <span className="password-input">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={
+                  showPassword
+                    ? text("Parolayı gizle", "Hide password")
+                    : text("Parolayı göster", "Show password")
+                }
+                title={
+                  showPassword
+                    ? text("Parolayı gizle", "Hide password")
+                    : text("Parolayı göster", "Show password")
+                }
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
           </label>
           {error && (
             <p className="login-error" role="alert">
@@ -123,7 +221,9 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             type="submit"
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Giriş yapılıyor…" : "Giriş yap"}
+            {isSubmitting
+              ? text("Giriş yapılıyor…", "Signing in…")
+              : text("Giriş yap", "Sign in")}
           </button>
         </form>
       </section>
@@ -144,6 +244,7 @@ type WorkOrder = {
   status: WorkStatus;
   personnel: string;
   createdAt: string;
+  updatedAt: string;
   region?: TurkeyRegion;
   province: string;
   siteId: string;
@@ -192,6 +293,7 @@ type ApiWorkOrder = {
   requiresReapproval: boolean;
   auditTrail?: WorkOrderAuditEntry[];
   createdAt: string;
+  updatedAt: string;
 };
 
 type ChatEmbedResponse = {
@@ -210,6 +312,28 @@ const apiStatusToUiStatus: Record<string, WorkStatus> = {
   cancelled: "cancelled",
 };
 
+const workOrderStatusLabels: Record<string, readonly [string, string]> = {
+  pending: ["Bekliyor", "Pending"],
+  accepted: ["İş alındı", "Accepted"],
+  en_route: ["Yolda", "En route"],
+  on_site: ["Sahada", "On site"],
+  paused: ["Ara verildi", "Paused"],
+  completed_pending_approval: [
+    "Tamamlama onayı bekliyor",
+    "Completion approval pending",
+  ],
+  completed: ["Tamamlandı", "Completed"],
+  cancelled: ["İptal edildi", "Cancelled"],
+};
+
+const getLocalizedWorkOrderStatus = (
+  status: string | undefined,
+  text: UiText,
+) => {
+  const label = workOrderStatusLabels[status ?? "pending"];
+  return label ? text(label[0], label[1]) : status || text("Bekliyor", "Pending");
+};
+
 const operatorLabels: Record<string, string> = {
   turkcell_mobile: "Turkcell Mobil",
   vodafone_mobile: "Vodafone Mobil",
@@ -217,7 +341,18 @@ const operatorLabels: Record<string, string> = {
   vodafone_fixed: "Vodafone Sabit",
 };
 
-function toUiWorkOrder(workOrder: ApiWorkOrder): WorkOrder {
+const workTypeLabels: Record<string, readonly [string, string]> = {
+  fault_response: ["Arıza müdahalesi", "Fault response"],
+  fuel_supply: ["Yakıt takviyesi", "Fuel supply"],
+  periodic_maintenance: ["Periyodik bakım", "Periodic maintenance"],
+  site_inspection: ["Saha kontrolü", "Site inspection"],
+};
+
+function toUiWorkOrder(
+  workOrder: ApiWorkOrder,
+  text: UiText,
+  formatDate: (value: string | number | Date) => string,
+): WorkOrder {
   const relevantAssignment = workOrder.currentPersonnelId
     ? [...(workOrder.assignments ?? [])]
         .reverse()
@@ -233,15 +368,16 @@ function toUiWorkOrder(workOrder: ApiWorkOrder): WorkOrder {
     title: workOrder.title,
     description: workOrder.description,
     operator: operatorLabels[workOrder.operator] ?? workOrder.operator,
-    workType: workOrder.workType,
+    workType: localizedLabel(workTypeLabels, workOrder.workType, text),
     location: workOrder.address || workOrder.province,
     status: apiStatusToUiStatus[workOrder.status] ?? "waiting",
     personnel:
       personnelName ??
       (workOrder.status === "pending"
-        ? "Atama bekliyor"
-        : "Personel ataması yapılmadı"),
-    createdAt: new Date(workOrder.createdAt).toLocaleString("tr-TR"),
+        ? text("Atama bekliyor", "Awaiting assignment")
+        : text("Personel ataması yapılmadı", "No personnel assigned")),
+    createdAt: formatDate(workOrder.createdAt),
+    updatedAt: formatDate(workOrder.updatedAt),
     region: turkeyRegions.includes(workOrder.region as TurkeyRegion)
       ? (workOrder.region as TurkeyRegion)
       : undefined,
@@ -269,6 +405,7 @@ function WorkOrderChatDialog({
   accessToken: string;
   onClose: () => void;
 }) {
+  const { text } = useUiPreferences();
   const [embedUrl, setEmbedUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -315,13 +452,21 @@ function WorkOrderChatDialog({
             : responseMessage;
           if (response.status === 409)
             throw new Error(
-              "Sohbet grubu hazırlanıyor. Birkaç saniye sonra yeniden deneyin.",
+              text(
+                "Sohbet grubu hazırlanıyor. Birkaç saniye sonra yeniden deneyin.",
+                "The chat group is being prepared. Try again in a few seconds.",
+              ),
             );
           if (response.status === 403)
             throw new Error(
-              "Bu işin sohbetini görüntüleme yetkiniz bulunmuyor.",
+              text(
+                "Bu işin sohbetini görüntüleme yetkiniz bulunmuyor.",
+                "You do not have permission to view this work chat.",
+              ),
             );
-          throw new Error(message || "İş sohbeti yüklenemedi.");
+          throw new Error(
+            message || text("İş sohbeti yüklenemedi.", "Work chat could not be loaded."),
+          );
         }
 
         setEmbedUrl(result.url);
@@ -330,7 +475,7 @@ function WorkOrderChatDialog({
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "İş sohbeti yüklenemedi.",
+            : text("İş sohbeti yüklenemedi.", "Work chat could not be loaded."),
         );
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
@@ -339,7 +484,7 @@ function WorkOrderChatDialog({
 
     void loadEmbed();
     return () => controller.abort();
-  }, [accessToken, reloadKey, workOrder.id]);
+  }, [accessToken, reloadKey, text, workOrder.id]);
 
   return (
     <div
@@ -370,13 +515,13 @@ function WorkOrderChatDialog({
           </div>
           <div className="chat-dialog-actions">
             <span className="chat-readonly">
-              <LockKeyhole size={15} /> Salt okunur
+              <LockKeyhole size={15} /> {text("Salt okunur", "Read only")}
             </span>
             <button
               className="icon-button"
               type="button"
-              aria-label="Sohbet bağlantısını yenile"
-              title="Sohbeti yenile"
+              aria-label={text("Sohbet bağlantısını yenile", "Refresh chat connection")}
+              title={text("Sohbeti yenile", "Refresh chat")}
               disabled={isLoading}
               onClick={() => setReloadKey((current) => current + 1)}
             >
@@ -385,8 +530,8 @@ function WorkOrderChatDialog({
             <button
               className="icon-button"
               type="button"
-              aria-label="Pencereyi kapat"
-              title="Kapat"
+              aria-label={text("Pencereyi kapat", "Close dialog")}
+              title={text("Kapat", "Close")}
               onClick={onClose}
             >
               <X size={20} />
@@ -398,21 +543,23 @@ function WorkOrderChatDialog({
           {isLoading && (
             <div className="chat-dialog-state" role="status">
               <RefreshCw className="spin" size={28} />
-              <strong>İş sohbeti açılıyor</strong>
-              <span>Güvenli bağlantı hazırlanıyor.</span>
+              <strong>{text("İş sohbeti açılıyor", "Opening work chat")}</strong>
+              <span>
+                {text("Güvenli bağlantı hazırlanıyor.", "Preparing a secure connection.")}
+              </span>
             </div>
           )}
           {!isLoading && error && (
             <div className="chat-dialog-state chat-dialog-error" role="alert">
               <XCircle size={30} />
-              <strong>Sohbet açılamadı</strong>
+              <strong>{text("Sohbet açılamadı", "Chat could not be opened")}</strong>
               <span>{error}</span>
               <button
                 className="secondary-button"
                 type="button"
                 onClick={() => setReloadKey((current) => current + 1)}
               >
-                <RefreshCw size={17} /> Yeniden dene
+                <RefreshCw size={17} /> {text("Yeniden dene", "Try again")}
               </button>
             </div>
           )}
@@ -420,7 +567,10 @@ function WorkOrderChatDialog({
             <iframe
               className="work-chat-frame"
               src={embedUrl}
-              title={`${workOrder.code} iş emri sohbeti`}
+              title={text(
+                `${workOrder.code} iş emri sohbeti`,
+                `${workOrder.code} work order chat`,
+              )}
               sandbox="allow-scripts allow-same-origin"
               referrerPolicy="no-referrer"
             />
@@ -431,13 +581,13 @@ function WorkOrderChatDialog({
   );
 }
 
-const auditActionLabels: Record<string, string> = {
-  created: "İş emri oluşturuldu",
-  updated: "İş emri güncellendi",
-  declined: "Personel işi reddetti",
-  reapproval_accepted: "Değişiklikler onaylandı",
-  reapproval_rejected: "Değişiklikler reddedildi",
-  status_changed: "İş durumu değişti",
+const auditActionLabels: Record<string, readonly [string, string]> = {
+  created: ["İş emri oluşturuldu", "Work order created"],
+  updated: ["İş emri güncellendi", "Work order updated"],
+  declined: ["Personel işi reddetti", "Personnel declined the work"],
+  reapproval_accepted: ["Değişiklikler onaylandı", "Changes approved"],
+  reapproval_rejected: ["Değişiklikler reddedildi", "Changes rejected"],
+  status_changed: ["İş durumu değişti", "Work status changed"],
 };
 
 function WorkOrderDetailDialog({
@@ -457,6 +607,7 @@ function WorkOrderDetailDialog({
   onOpenChat: () => void;
   onSaved: (workOrder: ApiWorkOrder) => void;
 }) {
+  const { text, formatDate } = useUiPreferences();
   const [isEditing, setIsEditing] = useState(false);
   const [siteId, setSiteId] = useState(workOrder.siteId);
   const [error, setError] = useState("");
@@ -467,7 +618,7 @@ function WorkOrderDetailDialog({
     const form = new FormData(event.currentTarget);
     const site = sites.find((candidate) => candidate.id === siteId);
     if (!site) {
-      setError("Geçerli bir saha seçin.");
+      setError(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
 
@@ -501,7 +652,7 @@ function WorkOrderDetailDialog({
         throw new Error(
           Array.isArray(message)
             ? message.join(" ")
-            : message || "İş emri güncellenemedi.",
+            : message || text("İş emri güncellenemedi.", "Work order could not be updated."),
         );
       }
       onSaved(result);
@@ -510,7 +661,7 @@ function WorkOrderDetailDialog({
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "İş emri güncellenemedi.",
+          : text("İş emri güncellenemedi.", "Work order could not be updated."),
       );
     } finally {
       setIsSaving(false);
@@ -539,8 +690,8 @@ function WorkOrderDetailDialog({
           <button
             className="icon-button"
             type="button"
-            aria-label="Pencereyi kapat"
-            title="Kapat"
+            aria-label={text("Pencereyi kapat", "Close dialog")}
+            title={text("Kapat", "Close")}
             onClick={onClose}
           >
             <X size={20} />
@@ -550,11 +701,11 @@ function WorkOrderDetailDialog({
         {isEditing ? (
           <form onSubmit={saveChanges}>
             <label className="field full-field">
-              <span>İş başlığı</span>
+              <span>{text("İş başlığı", "Work title")}</span>
               <input name="title" defaultValue={workOrder.title} required />
             </label>
             <label className="field full-field">
-              <span>Açıklama</span>
+              <span>{text("Açıklama", "Description")}</span>
               <textarea
                 name="description"
                 rows={4}
@@ -564,7 +715,7 @@ function WorkOrderDetailDialog({
             </label>
             <div className="form-grid">
               <label className="field">
-                <span>Saha</span>
+                <span>{text("Saha", "Site")}</span>
                 <select
                   name="siteId"
                   value={siteId}
@@ -579,26 +730,27 @@ function WorkOrderDetailDialog({
                 </select>
               </label>
               <label className="field">
-                <span>Gerekli personel</span>
+                <span>{text("Gerekli personel (ilk sürüm)", "Required personnel (first release)")}</span>
                 <input
                   name="personnelCount"
                   type="number"
                   min="1"
-                  max="20"
-                  defaultValue={workOrder.requiredPersonnelCount}
+                  max="1"
+                  value="1"
+                  readOnly
                   required
                 />
               </label>
             </div>
             <label className="field vehicle-required-field">
-              <span>Araç gereksinimi</span>
+              <span>{text("Araç gereksinimi", "Vehicle requirement")}</span>
               <span className="checkbox-line">
                 <input
                   name="vehicleRequired"
                   type="checkbox"
                   defaultChecked={workOrder.vehicleRequired}
                 />{" "}
-                Bu iş için araç zorunlu
+                {text("Bu iş için araç zorunlu", "A vehicle is required for this work")}
               </span>
             </label>
             {error && (
@@ -616,14 +768,16 @@ function WorkOrderDetailDialog({
                   setSiteId(workOrder.siteId);
                 }}
               >
-                Vazgeç
+                {text("Vazgeç", "Cancel")}
               </button>
               <button
                 className="primary-button"
                 type="submit"
                 disabled={isSaving}
               >
-                {isSaving ? "Kaydediliyor…" : "Değişiklikleri kaydet"}
+                {isSaving
+                  ? text("Kaydediliyor…", "Saving…")
+                  : text("Değişiklikleri kaydet", "Save changes")}
               </button>
             </div>
           </form>
@@ -631,23 +785,23 @@ function WorkOrderDetailDialog({
           <div className="work-detail-content">
             <div className="work-detail-grid">
               <div>
-                <span>Durum</span>
-                <strong>{statusLabels[workOrder.status]}</strong>
+                <span>{text("Durum", "Status")}</span>
+                <strong>{getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}</strong>
               </div>
               <div>
-                <span>Operatör</span>
+                <span>{text("Operatör", "Operator")}</span>
                 <strong>{workOrder.operator}</strong>
               </div>
               <div>
-                <span>İş tipi</span>
+                <span>{text("İş tipi", "Work type")}</span>
                 <strong>{workOrder.workType}</strong>
               </div>
               <div>
-                <span>Personel</span>
+                <span>{text("Personel", "Personnel")}</span>
                 <strong>{workOrder.personnel}</strong>
               </div>
               <div>
-                <span>Konum</span>
+                <span>{text("Konum", "Location")}</span>
                 <strong>{workOrder.location}</strong>
               </div>
               <div>
@@ -655,33 +809,43 @@ function WorkOrderDetailDialog({
                 <strong>{workOrder.mapPinCode}</strong>
               </div>
               <div>
-                <span>Gerekli personel</span>
+                <span>{text("Gerekli personel", "Required personnel")}</span>
                 <strong>{workOrder.requiredPersonnelCount}</strong>
               </div>
               <div>
-                <span>Araç</span>
+                <span>{text("Araç", "Vehicle")}</span>
                 <strong>
-                  {workOrder.vehicleRequired ? "Zorunlu" : "İsteğe bağlı"}
+                  {workOrder.vehicleRequired
+                    ? text("Zorunlu", "Required")
+                    : text("İsteğe bağlı", "Optional")}
                 </strong>
               </div>
             </div>
             <div className="work-detail-description">
-              <span>Açıklama</span>
+              <span>{text("Açıklama", "Description")}</span>
               <p>{workOrder.description}</p>
             </div>
             {workOrder.requiresReapproval && (
               <div className="work-detail-warning">
-                Bu işteki değişiklikler aktif personelin yeniden onayını
-                bekliyor.
+                {text(
+                  "Bu işteki değişiklikler aktif personelin yeniden onayını bekliyor.",
+                  "Changes to this work are waiting for the active personnel to approve them again.",
+                )}
               </div>
             )}
             <section className="audit-section">
               <div className="audit-heading">
-                <h3>Değişiklik geçmişi</h3>
-                <span>{workOrder.auditTrail.length} kayıt</span>
+                <h3>{text("Değişiklik geçmişi", "Change history")}</h3>
+                <span>
+                  {text("{{count}} kayıt", "{{count}} records", {
+                    count: workOrder.auditTrail.length,
+                  })}
+                </span>
               </div>
               {workOrder.auditTrail.length === 0 ? (
-                <p className="audit-empty">Henüz denetim kaydı yok.</p>
+                <p className="audit-empty">
+                  {text("Henüz denetim kaydı yok.", "No audit records yet.")}
+                </p>
               ) : (
                 <ol className="audit-list">
                   {[...workOrder.auditTrail].reverse().map((entry) => (
@@ -689,18 +853,18 @@ function WorkOrderDetailDialog({
                       <span className="audit-dot" />
                       <div>
                         <strong>
-                          {auditActionLabels[entry.action] ?? entry.action}
+                          {localizedLabel(auditActionLabels, entry.action, text)}
                         </strong>
                         <p>
                           {entry.actorRole} ·{" "}
-                          {new Date(entry.createdAt).toLocaleString("tr-TR")}
+                          {formatDate(entry.createdAt)}
                         </p>
                         {entry.changes && (
                           <small>
                             {Object.entries(entry.changes)
                               .map(
                                 ([field, change]) =>
-                                  `${field}: ${String(change.previous ?? "boş")} → ${String(change.next ?? "boş")}`,
+                                  `${field}: ${String(change.previous ?? text("boş", "empty"))} → ${String(change.next ?? text("boş", "empty"))}`,
                               )
                               .join(" · ")}
                           </small>
@@ -717,7 +881,7 @@ function WorkOrderDetailDialog({
                 type="button"
                 onClick={onOpenChat}
               >
-                <MessageSquareText size={17} /> Sohbeti aç
+                <MessageSquareText size={17} /> {text("Sohbeti aç", "Open chat")}
               </button>
               {canEdit && (
                 <button
@@ -725,7 +889,7 @@ function WorkOrderDetailDialog({
                   type="button"
                   onClick={() => setIsEditing(true)}
                 >
-                  <Pencil size={17} /> Düzenle
+                  <Pencil size={17} /> {text("Düzenle", "Edit")}
                 </button>
               )}
             </div>
@@ -744,14 +908,6 @@ type TurkeyRegion =
   | "Karadeniz"
   | "Doğu Anadolu"
   | "Güneydoğu Anadolu";
-
-const statusLabels: Record<WorkStatus, string> = {
-  waiting: "Bekliyor",
-  active: "Sahada",
-  approval: "Onay bekliyor",
-  completed: "Tamamlandı",
-  cancelled: "İptal edildi",
-};
 
 type PersonnelRecord = {
   id: string;
@@ -779,11 +935,31 @@ type VehicleRecord = {
   model: string;
   region: string;
   province?: string;
+  siteId?: string;
+  latitude?: number;
+  longitude?: number;
   status: string;
   currentPersonnelId?: string;
   currentWorkOrderId?: string;
+  assignedAt?: string;
 };
 type ApiVehicle = VehicleRecord;
+type VehicleAssignmentHistory = {
+  id: string;
+  vehicleId: string;
+  personnelId: string;
+  personnelName?: string;
+  workOrderId: string;
+  workOrderCode?: string;
+  workOrderTitle?: string;
+  assignedAt: string;
+  releasedAt?: string;
+  releaseReason?: string;
+  releaseNote?: string;
+  releasedById?: string;
+  releasedByRole?: string;
+  releasedByName?: string;
+};
 type SiteRecord = {
   id: string;
   code: string;
@@ -791,11 +967,14 @@ type SiteRecord = {
   name: string;
   address: string;
   region: string;
+  regionCode?: string;
   province: string;
+  provinceCode?: string;
   latitude: number;
   longitude: number;
 };
 type ManagementResource = "personnel" | "vehicle" | "site";
+type ManagementRecord = PersonnelRecord | VehicleRecord | SiteRecord;
 type OutboxStatus = "pending" | "processing" | "completed" | "failed";
 type OutboxEvent = {
   id: string;
@@ -820,11 +999,11 @@ type OutboxResponse = {
 };
 
 const navItems = [
-  { label: "Genel Bakış", icon: LayoutDashboard, active: true },
-  { label: "Bekleyen İşler", icon: Clock3, badge: "0" },
-  { label: "Aktif İşler", icon: BriefcaseBusiness, badge: "0" },
-  { label: "Personel", icon: Users },
-  { label: "Araçlar", icon: CarFront },
+  { label: ["Genel Bakış", "Overview"] as const, icon: LayoutDashboard, active: true },
+  { label: ["Bekleyen İşler", "Pending Work"] as const, icon: Clock3, badge: "0" },
+  { label: ["Aktif İşler", "Active Work"] as const, icon: BriefcaseBusiness, badge: "0" },
+  { label: ["Personel", "Personnel"] as const, icon: Users },
+  { label: ["Araçlar", "Vehicles"] as const, icon: CarFront },
 ];
 
 const turkeyRegions: TurkeyRegion[] = [
@@ -852,41 +1031,83 @@ function PendingOrdersScreen({
   canRespond: boolean;
   canCancel: boolean;
   currentPersonnelId?: string;
-  onAccept: (workOrderId: string, vehicleId?: string) => void;
-  onDecline: (workOrderId: string) => void;
+  onAccept: (workOrderId: string, vehicleId?: string) => Promise<string | null>;
+  onDecline: (workOrderId: string) => Promise<string | null>;
   onCancel: (workOrderId: string) => void;
 }) {
+  const { text } = useUiPreferences();
   const waitingOrders = [...workOrders]
     .filter((workOrder) => workOrder.status === "waiting")
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "error" | "success";
+    message: string;
+  } | null>(null);
   const selectedOrder = waitingOrders.find(
     (workOrder) => workOrder.id === selectedOrderId,
   );
-  const eligibleVehicles = selectedOrder
-    ? vehicles.filter(
-        (vehicle) =>
-          vehicle.region === selectedOrder.region &&
-          (vehicle.status === "available" ||
-            vehicle.currentPersonnelId === currentPersonnelId),
-      )
-    : [];
+  const eligibleVehicles = getEligibleClaimVehicles(
+    selectedOrder,
+    vehicles,
+    currentPersonnelId,
+  );
+
+  const submitResponse = async (
+    action: "claim" | "decline",
+    workOrderId: string,
+    vehicleId?: string,
+  ) => {
+    setIsSubmitting(true);
+    setFeedback(null);
+    const error =
+      action === "claim"
+        ? await onAccept(workOrderId, vehicleId)
+        : await onDecline(workOrderId);
+    setIsSubmitting(false);
+    if (error) {
+      setFeedback({ type: "error", message: error });
+      return;
+    }
+    setFeedback({
+      type: "success",
+      message:
+        action === "claim"
+          ? text("İş başarıyla kabul edildi.", "Work accepted successfully.")
+          : text("İş reddedildi.", "Work declined."),
+    });
+    setSelectedOrderId(null);
+    setSelectedVehicleId("");
+  };
 
   if (waitingOrders.length === 0) {
     return (
       <section className="assignment-page">
         <div className="page-heading">
           <div>
-            <h1>Bekleyen işler</h1>
-            <p>İşleri incele ve yanıtını ver.</p>
+            <h1>{text("Bekleyen işler", "Pending work")}</h1>
+            <p>{text("İşleri incele ve yanıtını ver.", "Review work and respond.")}</p>
           </div>
-          <span className="assignment-count">0 bekleyen iş</span>
+          <span className="assignment-count">
+            {text("0 bekleyen iş", "0 pending work orders")}
+          </span>
         </div>
+        {feedback && (
+          <div className={`assignment-feedback ${feedback.type}`} role="status">
+            {feedback.message}
+          </div>
+        )}
         <div className="assignment-no-orders">
           <ClipboardCheck size={34} />
-          <h2>Bekleyen iş bulunmuyor</h2>
-          <p>Yeni bir iş emri oluşturulduğunda burada listelenecek.</p>
+          <h2>{text("Bekleyen iş bulunmuyor", "No pending work")}</h2>
+          <p>
+            {text(
+              "Yeni bir iş emri oluşturulduğunda burada listelenecek.",
+              "New work orders will appear here when they are created.",
+            )}
+          </p>
         </div>
       </section>
     );
@@ -896,11 +1117,13 @@ function PendingOrdersScreen({
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Bekleyen işler</h1>
-          <p>İşleri incele ve yanıtını ver.</p>
+          <h1>{text("Bekleyen işler", "Pending work")}</h1>
+          <p>{text("İşleri incele ve yanıtını ver.", "Review work and respond.")}</p>
         </div>
         <span className="assignment-count">
-          {waitingOrders.length} bekleyen iş
+          {text("{{count}} bekleyen iş", "{{count}} pending work orders", {
+            count: waitingOrders.length,
+          })}
         </span>
       </div>
       <div className="assignment-layout">
@@ -911,7 +1134,19 @@ function PendingOrdersScreen({
               className={`assignment-order ${selectedOrderId === order.id ? "selected" : ""}`}
               onClick={() => {
                 setSelectedOrderId(order.id);
-                setSelectedVehicleId("");
+                const nextEligibleVehicles = getEligibleClaimVehicles(
+                  order,
+                  vehicles,
+                  currentPersonnelId,
+                );
+                setSelectedVehicleId(
+                  getInitialClaimVehicleId(
+                    order,
+                    nextEligibleVehicles,
+                    currentPersonnelId,
+                  ),
+                );
+                setFeedback(null);
               }}
             >
               <strong>{order.code}</strong>
@@ -919,13 +1154,19 @@ function PendingOrdersScreen({
               <small>
                 <MapPin size={14} /> {order.location}
               </small>
+              {order.apiStatus === "paused" && (
+                <small className="assignment-paused">
+                  <Clock3 size={14} /> {text("Ara verildi", "Paused")} ·{" "}
+                  {order.updatedAt}
+                </small>
+              )}
             </button>
           ))}
         </div>
         <aside className="assignment-detail">
           {selectedOrder ? (
             <>
-              <span className="eyebrow">İŞ ONAYI</span>
+              <span className="eyebrow">{text("İŞ ONAYI", "WORK CLAIM")}</span>
               <h2>{selectedOrder.title}</h2>
               <p>
                 {selectedOrder.code} · {selectedOrder.operator} ·{" "}
@@ -936,8 +1177,8 @@ function PendingOrdersScreen({
                   <label className="field">
                     <span>
                       {selectedOrder.vehicleRequired
-                        ? "Araç seçimi (zorunlu)"
-                        : "Araç seçimi (isteğe bağlı)"}
+                        ? text("Araç seçimi (zorunlu)", "Vehicle selection (required)")
+                        : text("Araç seçimi (isteğe bağlı)", "Vehicle selection (optional)")}
                     </span>
                     <select
                       value={selectedVehicleId}
@@ -945,12 +1186,16 @@ function PendingOrdersScreen({
                         setSelectedVehicleId(event.target.value)
                       }
                     >
-                      <option value="">Araç kullanmadan devam et</option>
+                      <option value="">
+                        {selectedOrder.vehicleRequired
+                          ? text("Araç seçin", "Select a vehicle")
+                          : text("Araç kullanmadan devam et", "Continue without a vehicle")}
+                      </option>
                       {eligibleVehicles.map((vehicle) => (
                         <option key={vehicle.id} value={vehicle.id}>
                           {vehicle.plate} — {vehicle.model}
                           {vehicle.currentPersonnelId === currentPersonnelId
-                            ? " — sende"
+                            ? text(" — sende", " — assigned to you")
                             : ""}
                         </option>
                       ))}
@@ -959,40 +1204,68 @@ function PendingOrdersScreen({
                   <div className="approval-actions">
                     <button
                       className="secondary-button reject-button"
+                      disabled={isSubmitting}
                       onClick={() => {
-                        onDecline(selectedOrder.id);
-                        setSelectedOrderId(null);
+                        void submitResponse("decline", selectedOrder.id);
                       }}
                     >
-                      <XCircle size={18} /> Reddet
+                      <XCircle size={18} /> {text("Reddet", "Decline")}
                     </button>
                     <button
                       className="primary-button assignment-claim"
                       disabled={
                         selectedOrder.vehicleRequired && !selectedVehicleId
+                          ? true
+                          : isSubmitting
                       }
                       onClick={() => {
-                        onAccept(
+                        void submitResponse(
+                          "claim",
                           selectedOrder.id,
                           selectedVehicleId || undefined,
                         );
-                        setSelectedOrderId(null);
-                        setSelectedVehicleId("");
                       }}
                     >
-                      <CheckCircle2 size={18} /> İşi kabul et
+                      <CheckCircle2 size={18} />
+                      {isSubmitting
+                        ? text("İşleniyor...", "Processing...")
+                        : text("İşi kabul et", "Accept work")}
                     </button>
                   </div>
                   <small className="assignment-note">
-                    İş ve seçilen araç tek işlemde sana atanır.
+                    {selectedOrder.vehicleRequired && !selectedVehicleId
+                      ? eligibleVehicles.length === 0
+                        ? text(
+                            "Bu iş için uygun araç bulunmadığından kabul işlemi yapılamıyor.",
+                            "This work cannot be accepted because no eligible vehicle is available.",
+                          )
+                        : text(
+                            "Devam etmek için uygun bir araç seçmelisin.",
+                            "Select an eligible vehicle to continue.",
+                          )
+                      : text(
+                          "İş ve seçilen araç tek işlemde sana atanır.",
+                          "The work and selected vehicle are assigned to you together.",
+                        )}
                   </small>
+                  {feedback && (
+                    <div
+                      className={`assignment-feedback ${feedback.type}`}
+                      role="status"
+                    >
+                      {feedback.message}
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="assignment-empty">
                   <Users size={30} />
-                  <strong>Personel kabulü bekleniyor</strong>
+                  <strong>{text("Personel kabulü bekleniyor", "Waiting for personnel")}</strong>
                   <span>
-                    Bu iş, uygun saha personeli tarafından havuzdan alınır.
+                    {text(
+                      "Bu iş, uygun saha personeli tarafından havuzdan alınır.",
+                      "Eligible field personnel can claim this work from the pool.",
+                    )}
                   </span>
                   {canCancel && (
                     <button
@@ -1000,7 +1273,7 @@ function PendingOrdersScreen({
                       type="button"
                       onClick={() => onCancel(selectedOrder.id)}
                     >
-                      İşi iptal et
+                      {text("İşi iptal et", "Cancel work")}
                     </button>
                   )}
                 </div>
@@ -1009,8 +1282,13 @@ function PendingOrdersScreen({
           ) : (
             <div className="assignment-empty">
               <ClipboardCheck size={30} />
-              <strong>Bir iş seç</strong>
-              <span>Onay veya onaylamama kararı burada verilir.</span>
+              <strong>{text("Bir iş seç", "Select a work order")}</strong>
+              <span>
+                {text(
+                  "Kabul veya ret kararını burada verebilirsin.",
+                  "Accept or decline the selected work here.",
+                )}
+              </span>
             </div>
           )}
         </aside>
@@ -1030,10 +1308,19 @@ function ActiveOrdersScreen({
   workOrders: WorkOrder[];
   canUpdate: boolean;
   canClose: boolean;
-  onUpdate: (workOrderId: string, status: string) => void;
+  onUpdate: (workOrderId: string, status: string) => Promise<string | null>;
   onReapproval: (workOrderId: string, approved: boolean) => void;
   onOpenChat: (workOrder: WorkOrder) => void;
 }) {
+  const { text } = useUiPreferences();
+  const [progressFeedback, setProgressFeedback] = useState<{
+    workOrderId: string;
+    type: "error" | "success";
+    message: string;
+  } | null>(null);
+  const [updatingWorkOrderId, setUpdatingWorkOrderId] = useState<string | null>(
+    null,
+  );
   const activeOrders = [...workOrders]
     .filter(
       (workOrder) =>
@@ -1041,34 +1328,56 @@ function ActiveOrdersScreen({
     )
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 
+  const submitProgress = async (workOrderId: string, status: string) => {
+    setUpdatingWorkOrderId(workOrderId);
+    setProgressFeedback(null);
+    const error = await onUpdate(workOrderId, status);
+    setUpdatingWorkOrderId(null);
+    setProgressFeedback({
+      workOrderId,
+      type: error ? "error" : "success",
+      message: error ?? text("İş durumu güncellendi.", "Work status updated."),
+    });
+  };
+
   return (
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Aktif işler</h1>
-          <p>Sahada işlem gören iş emirlerini buradan takip edebilirsin.</p>
+          <h1>{text("Aktif işler", "Active work")}</h1>
+          <p>
+            {text(
+              "Sahada işlem gören iş emirlerini buradan takip edebilirsin.",
+              "Track work orders currently being handled in the field.",
+            )}
+          </p>
         </div>
         <span className="assignment-count active-count">
-          {activeOrders.length} aktif iş
+          {text("{{count}} aktif iş", "{{count}} active work orders", {
+            count: activeOrders.length,
+          })}
         </span>
       </div>
       {activeOrders.length === 0 ? (
         <div className="assignment-no-orders">
           <BriefcaseBusiness size={34} />
-          <h2>Aktif iş bulunmuyor</h2>
-          <p>Onaylanan işler burada listelenecek.</p>
+          <h2>{text("Aktif iş bulunmuyor", "No active work")}</h2>
+          <p>{text("Onaylanan işler burada listelenecek.", "Accepted work will appear here.")}</p>
         </div>
       ) : (
         <div className="active-orders-list">
           {activeOrders.map((order) => (
             <article key={order.id} className="active-order-card">
+              {progressFeedback?.workOrderId === order.id && (
+                <div
+                  className={`assignment-feedback ${progressFeedback.type}`}
+                  role="status"
+                >
+                  {progressFeedback.message}
+                </div>
+              )}
               <span className={`status-badge status-${order.status}`}>
-                {{
-                  accepted: "İş alındı",
-                  en_route: "Yolda",
-                  on_site: "Sahada",
-                  completed_pending_approval: "Tamamlama onayı bekliyor",
-                }[order.apiStatus ?? "accepted"] ?? "Sahada"}
+                {getLocalizedWorkOrderStatus(order.apiStatus, text)}
               </span>
               <div>
                 <strong>{order.code}</strong>
@@ -1079,7 +1388,7 @@ function ActiveOrdersScreen({
                 </p>
               </div>
               <div className="active-order-personnel">
-                <span>Personel</span>
+                <span>{text("Personel", "Personnel")}</span>
                 <strong>{order.personnel}</strong>
               </div>
               <div className="work-progress-actions">
@@ -1088,7 +1397,7 @@ function ActiveOrdersScreen({
                   type="button"
                   onClick={() => onOpenChat(order)}
                 >
-                  <MessageSquareText size={17} /> Sohbet
+                  <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
                 </button>
                 {canUpdate && order.requiresReapproval && (
                   <>
@@ -1097,54 +1406,91 @@ function ActiveOrdersScreen({
                       type="button"
                       onClick={() => onReapproval(order.id, false)}
                     >
-                      Değişikliği reddet
+                      {text("Değişikliği reddet", "Reject changes")}
                     </button>
                     <button
                       className="primary-button"
                       type="button"
                       onClick={() => onReapproval(order.id, true)}
                     >
-                      Değişikliği onayla
+                      {text("Değişikliği onayla", "Approve changes")}
                     </button>
                   </>
                 )}
                 {canUpdate && !order.requiresReapproval && (
                   <>
                     {order.apiStatus === "accepted" && (
-                      <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => onUpdate(order.id, "en_route")}
-                      >
-                        Yola çık
-                      </button>
+                      <>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "paused")
+                          }
+                        >
+                          {text("Ara ver", "Pause")}
+                        </button>
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "en_route")
+                          }
+                        >
+                          {text("Yola çık", "Start route")}
+                        </button>
+                      </>
                     )}
                     {order.apiStatus === "en_route" && (
-                      <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => onUpdate(order.id, "on_site")}
-                      >
-                        Sahaya ulaştım
-                      </button>
+                      <>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "paused")
+                          }
+                        >
+                          {text("Ara ver", "Pause")}
+                        </button>
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "on_site")
+                          }
+                        >
+                          {text("Sahaya ulaştım", "Arrived on site")}
+                        </button>
+                      </>
                     )}
                     {order.apiStatus === "on_site" && (
                       <>
                         <button
                           className="secondary-button"
                           type="button"
-                          onClick={() => onUpdate(order.id, "paused")}
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "paused")
+                          }
                         >
-                          Ara ver
+                          {text("Ara ver", "Pause")}
                         </button>
                         <button
                           className="primary-button"
                           type="button"
+                          disabled={updatingWorkOrderId === order.id}
                           onClick={() =>
-                            onUpdate(order.id, "completed_pending_approval")
+                            void submitProgress(
+                              order.id,
+                              "completed_pending_approval",
+                            )
                           }
                         >
-                          Bitirdiğimi bildir
+                          {text("Bitirdiğimi bildir", "Report completion")}
                         </button>
                       </>
                     )}
@@ -1155,9 +1501,10 @@ function ActiveOrdersScreen({
                     <button
                       className="primary-button"
                       type="button"
-                      onClick={() => onUpdate(order.id, "completed")}
+                      disabled={updatingWorkOrderId === order.id}
+                      onClick={() => void submitProgress(order.id, "completed")}
                     >
-                      Onayla ve kapat
+                      {text("Onayla ve kapat", "Approve and close")}
                     </button>
                   )}
                 {canClose && (
@@ -1167,13 +1514,16 @@ function ActiveOrdersScreen({
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Bu iş emrini iptal etmek istediğinize emin misiniz?",
+                          text(
+                            "Bu iş emrini iptal etmek istediğinize emin misiniz?",
+                            "Are you sure you want to cancel this work order?",
+                          ),
                         )
                       )
-                        onUpdate(order.id, "cancelled");
+                        void submitProgress(order.id, "cancelled");
                     }}
                   >
-                    İşi iptal et
+                    {text("İşi iptal et", "Cancel work")}
                   </button>
                 )}
               </div>
@@ -1192,6 +1542,7 @@ function ArchiveScreen({
   workOrders: WorkOrder[];
   onOpenChat: (workOrder: WorkOrder) => void;
 }) {
+  const { text } = useUiPreferences();
   const completedOrders = [...workOrders]
     .filter((workOrder) =>
       ["completed", "cancelled"].includes(workOrder.apiStatus ?? ""),
@@ -1202,27 +1553,37 @@ function ArchiveScreen({
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Arşiv</h1>
-          <p>Tamamlanan ve iptal edilen iş emirleri burada saklanır.</p>
+          <h1>{text("Arşiv", "Archive")}</h1>
+          <p>
+            {text(
+              "Tamamlanan ve iptal edilen iş emirleri burada saklanır.",
+              "Completed and cancelled work orders are kept here.",
+            )}
+          </p>
         </div>
         <span className="assignment-count active-count">
-          {completedOrders.length} arşivlenmiş iş
+          {text("{{count}} arşivlenmiş iş", "{{count}} archived work orders", {
+            count: completedOrders.length,
+          })}
         </span>
       </div>
       {completedOrders.length === 0 ? (
         <div className="assignment-no-orders">
           <ClipboardCheck size={34} />
-          <h2>Arşivde iş bulunmuyor</h2>
-          <p>Tamamlanan ve iptal edilen iş emirleri burada görünecek.</p>
+          <h2>{text("Arşivde iş bulunmuyor", "Archive is empty")}</h2>
+          <p>
+            {text(
+              "Tamamlanan ve iptal edilen iş emirleri burada görünecek.",
+              "Completed and cancelled work orders will appear here.",
+            )}
+          </p>
         </div>
       ) : (
         <div className="active-orders-list">
           {completedOrders.map((order) => (
             <article key={order.id} className="active-order-card">
               <span className={`status-badge status-${order.status}`}>
-                {order.apiStatus === "cancelled"
-                  ? "İptal edildi"
-                  : "Tamamlandı"}
+                {getLocalizedWorkOrderStatus(order.apiStatus, text)}
               </span>
               <div>
                 <strong>{order.code}</strong>
@@ -1234,7 +1595,7 @@ function ArchiveScreen({
               </div>
               <div className="archive-order-actions">
                 <div className="active-order-personnel">
-                  <span>Personel</span>
+                  <span>{text("Personel", "Personnel")}</span>
                   <strong>{order.personnel}</strong>
                 </div>
                 <button
@@ -1242,7 +1603,7 @@ function ArchiveScreen({
                   type="button"
                   onClick={() => onOpenChat(order)}
                 >
-                  <MessageSquareText size={17} /> Sohbet
+                  <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
                 </button>
               </div>
             </article>
@@ -1256,24 +1617,34 @@ function ArchiveScreen({
 function PersonnelScreen({
   personnel,
   onCreate,
+  onEdit,
 }: {
   personnel: PersonnelRecord[];
   onCreate?: () => void;
+  onEdit?: (person: PersonnelRecord) => void;
 }) {
+  const { text } = useUiPreferences();
   return (
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Personel</h1>
-          <p>Saha ekipleri ve çalışma durumları burada listelenir.</p>
+          <h1>{text("Personel", "Personnel")}</h1>
+          <p>
+            {text(
+              "Saha ekipleri ve çalışma durumları burada listelenir.",
+              "Field teams and their availability are listed here.",
+            )}
+          </p>
         </div>
         <div className="page-heading-actions">
           <span className="assignment-count active-count">
-            {personnel.length} personel
+            {text("{{count}} personel", "{{count}} personnel", {
+              count: personnel.length,
+            })}
           </span>
           {onCreate && (
             <button className="primary-button" type="button" onClick={onCreate}>
-              <Plus size={17} /> Yeni personel
+              <Plus size={17} /> {text("Yeni personel", "New personnel")}
             </button>
           )}
         </div>
@@ -1281,8 +1652,13 @@ function PersonnelScreen({
       {personnel.length === 0 ? (
         <div className="assignment-no-orders">
           <Users size={34} />
-          <h2>Personel kaydı bulunmuyor</h2>
-          <p>Veritabanından gelen personel kayıtları burada görünecek.</p>
+          <h2>{text("Personel kaydı bulunmuyor", "No personnel records")}</h2>
+          <p>
+            {text(
+              "Veritabanından gelen personel kayıtları burada görünecek.",
+              "Personnel records from the database will appear here.",
+            )}
+          </p>
         </div>
       ) : (
         <div className="directory-list">
@@ -1298,13 +1674,27 @@ function PersonnelScreen({
               <div>
                 <h2>{person.name}</h2>
                 <p>
-                  {roleLabels[person.role] ?? person.role} · {person.email} ·{" "}
+                  {localizedLabel(roleLabels, person.role, text)} · {person.email} ·{" "}
                   {person.province ?? person.region}
                 </p>
               </div>
               <span className="status-badge status-active">
-                {personnelStatusLabels[person.status] ?? person.status}
+                {localizedLabel(personnelStatusLabels, person.status, text)}
               </span>
+              {onEdit && (
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={text(
+                    `${person.name} kaydını düzenle`,
+                    `Edit ${person.name}`,
+                  )}
+                  title={text("Düzenle", "Edit")}
+                  onClick={() => onEdit(person)}
+                >
+                  <Pencil size={17} />
+                </button>
+              )}
             </article>
           ))}
         </div>
@@ -1315,31 +1705,100 @@ function PersonnelScreen({
 
 function VehiclesScreen({
   vehicles,
+  personnel,
+  workOrders,
   canRelease,
+  canViewHistory,
   currentPersonnelId,
   onRelease,
+  onLoadHistory,
   onCreate,
+  onEdit,
 }: {
   vehicles: VehicleRecord[];
+  personnel: PersonnelRecord[];
+  workOrders: WorkOrder[];
   canRelease: boolean;
+  canViewHistory: boolean;
   currentPersonnelId?: string;
-  onRelease: (vehicleId: string, forced: boolean) => void;
+  onRelease: (vehicleId: string, forced: boolean) => Promise<boolean>;
+  onLoadHistory: (vehicleId: string) => Promise<VehicleAssignmentHistory[]>;
   onCreate?: () => void;
+  onEdit?: (vehicle: VehicleRecord) => void;
 }) {
+  const { text, formatDate } = useUiPreferences();
+  const [expandedVehicleId, setExpandedVehicleId] = useState<string | null>(
+    null,
+  );
+  const [historyByVehicle, setHistoryByVehicle] = useState<
+    Record<string, VehicleAssignmentHistory[]>
+  >({});
+  const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null);
+  const [historyErrors, setHistoryErrors] = useState<Record<string, string>>(
+    {},
+  );
+
+  const loadHistory = async (vehicleId: string) => {
+    setHistoryLoadingId(vehicleId);
+    setHistoryErrors((current) => ({ ...current, [vehicleId]: "" }));
+    try {
+      const history = await onLoadHistory(vehicleId);
+      setHistoryByVehicle((current) => ({
+        ...current,
+        [vehicleId]: history,
+      }));
+    } catch (historyError) {
+      setHistoryErrors((current) => ({
+        ...current,
+        [vehicleId]:
+          historyError instanceof Error
+            ? historyError.message
+            : text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."),
+      }));
+    } finally {
+      setHistoryLoadingId((current) =>
+        current === vehicleId ? null : current,
+      );
+    }
+  };
+
+  const toggleHistory = (vehicleId: string) => {
+    if (expandedVehicleId === vehicleId) {
+      setExpandedVehicleId(null);
+      return;
+    }
+    setExpandedVehicleId(vehicleId);
+    if (!historyByVehicle[vehicleId]) void loadHistory(vehicleId);
+  };
+
+  const handleRelease = async (vehicleId: string, forced: boolean) => {
+    const released = await onRelease(vehicleId, forced);
+    if (released && historyByVehicle[vehicleId]) {
+      await loadHistory(vehicleId);
+    }
+  };
+
   return (
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Araçlar</h1>
-          <p>Saha araçları ve kullanım durumları burada listelenir.</p>
+          <h1>{text("Araçlar", "Vehicles")}</h1>
+          <p>
+            {text(
+              "Saha araçları ve kullanım durumları burada listelenir.",
+              "Field vehicles and their assignment status are listed here.",
+            )}
+          </p>
         </div>
         <div className="page-heading-actions">
           <span className="assignment-count active-count">
-            {vehicles.length} araç
+            {text("{{count}} araç", "{{count}} vehicles", {
+              count: vehicles.length,
+            })}
           </span>
           {onCreate && (
             <button className="primary-button" type="button" onClick={onCreate}>
-              <Plus size={17} /> Yeni araç
+              <Plus size={17} /> {text("Yeni araç", "New vehicle")}
             </button>
           )}
         </div>
@@ -1347,46 +1806,207 @@ function VehiclesScreen({
       {vehicles.length === 0 ? (
         <div className="assignment-no-orders">
           <CarFront size={34} />
-          <h2>Araç kaydı bulunmuyor</h2>
-          <p>Veritabanından gelen araç kayıtları burada görünecek.</p>
+          <h2>{text("Araç kaydı bulunmuyor", "No vehicle records")}</h2>
+          <p>
+            {text(
+              "Veritabanından gelen araç kayıtları burada görünecek.",
+              "Vehicle records from the database will appear here.",
+            )}
+          </p>
         </div>
       ) : (
         <div className="directory-list">
-          {vehicles.map((vehicle) => (
-            <article key={vehicle.id} className="directory-card">
-              <span className="metric-icon vehicle-icon">
-                <CarFront size={20} />
-              </span>
-              <div>
-                <h2>{vehicle.plate}</h2>
-                <p>
-                  {vehicle.model} · {vehicle.province ?? vehicle.region}
-                </p>
-              </div>
-              <div className="directory-actions">
-                <span
-                  className={`status-badge ${vehicle.status === "available" ? "status-active" : "status-approval"}`}
-                >
-                  {vehicle.status === "available"
-                    ? "Müsait"
-                    : vehicle.status === "assigned"
-                      ? "Personelde"
-                      : vehicle.status}
+          {vehicles.map((vehicle) => {
+            const activePersonnel = personnel.find(
+              (person) => person.id === vehicle.currentPersonnelId,
+            );
+            const activeWorkOrder = workOrders.find(
+              (workOrder) => workOrder.id === vehicle.currentWorkOrderId,
+            );
+            const history = historyByVehicle[vehicle.id];
+            const isExpanded = expandedVehicleId === vehicle.id;
+            const isLoadingHistory = historyLoadingId === vehicle.id;
+
+            return (
+              <article
+                key={vehicle.id}
+                className={`directory-card vehicle-directory-card ${
+                  isExpanded ? "history-expanded" : ""
+                }`}
+              >
+                <span className="metric-icon vehicle-icon">
+                  <CarFront size={20} />
                 </span>
-                {vehicle.status === "assigned" &&
-                  (canRelease ||
-                    vehicle.currentPersonnelId === currentPersonnelId) && (
+                <div className="vehicle-directory-copy">
+                  <h2>{vehicle.plate}</h2>
+                  <p>
+                    {vehicle.model} · {vehicle.province ?? vehicle.region}
+                  </p>
+                  {canViewHistory && vehicle.status === "assigned" && (
+                    <div className="vehicle-current-assignment">
+                      <span>
+                        <strong>{text("Zimmetli:", "Assigned to:")}</strong>{" "}
+                        {activePersonnel?.name ?? vehicle.currentPersonnelId}
+                      </span>
+                      {vehicle.assignedAt && (
+                        <span>
+                          <strong>{text("Alınma:", "Assigned:")}</strong>{" "}
+                          {formatDate(vehicle.assignedAt)}
+                        </span>
+                      )}
+                      {vehicle.currentWorkOrderId && (
+                        <span>
+                          <strong>{text("İş:", "Work:")}</strong>{" "}
+                          {activeWorkOrder
+                            ? `${activeWorkOrder.code} · ${activeWorkOrder.title}`
+                            : vehicle.currentWorkOrderId}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="directory-actions">
+                  <span
+                    className={`status-badge ${vehicle.status === "available" ? "status-active" : "status-approval"}`}
+                  >
+                    {vehicle.status === "available"
+                      ? text("Müsait", "Available")
+                      : vehicle.status === "assigned"
+                        ? text("Personelde", "Assigned")
+                        : vehicle.status}
+                  </span>
+                  {canViewHistory && (
                     <button
-                      className="secondary-button"
+                      className="secondary-button vehicle-history-toggle"
                       type="button"
-                      onClick={() => onRelease(vehicle.id, canRelease)}
+                      aria-expanded={isExpanded}
+                      onClick={() => toggleHistory(vehicle.id)}
                     >
-                      {canRelease ? "Zorla bırak" : "Aracı bırak"}
+                      <ChevronDown size={16} aria-hidden="true" />
+                      {text("Geçmiş", "History")}
                     </button>
                   )}
-              </div>
-            </article>
-          ))}
+                  {vehicle.status === "assigned" &&
+                    (canRelease ||
+                      vehicle.currentPersonnelId === currentPersonnelId) && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() =>
+                          void handleRelease(vehicle.id, canRelease)
+                        }
+                      >
+                        {canRelease
+                          ? text("Zorla bırak", "Force release")
+                          : text("Aracı bırak", "Release vehicle")}
+                      </button>
+                    )}
+                  {onEdit && (
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label={text(
+                        `${vehicle.plate} kaydını düzenle`,
+                        `Edit ${vehicle.plate}`,
+                      )}
+                      title={text("Düzenle", "Edit")}
+                      onClick={() => onEdit(vehicle)}
+                    >
+                      <Pencil size={17} />
+                    </button>
+                  )}
+                </div>
+                {canViewHistory && isExpanded && (
+                  <div className="vehicle-history-panel">
+                    <div className="vehicle-history-heading">
+                      <div>
+                        <h3>{text("Kullanım geçmişi", "Usage history")}</h3>
+                        <p>
+                          {text(
+                            "Personel, iş ve zimmet zamanları",
+                            "Personnel, work and assignment times",
+                          )}
+                        </p>
+                      </div>
+                      {history && (
+                        <span>
+                          {text("{{count}} kayıt", "{{count}} records", {
+                            count: history.length,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    {isLoadingHistory ? (
+                      <div className="vehicle-history-state">
+                        <RefreshCw className="spin" size={18} />
+                        {text("Geçmiş yükleniyor...", "Loading history...")}
+                      </div>
+                    ) : historyErrors[vehicle.id] ? (
+                      <div className="vehicle-history-state vehicle-history-error">
+                        <span>{historyErrors[vehicle.id]}</span>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => void loadHistory(vehicle.id)}
+                        >
+                          {text("Tekrar dene", "Try again")}
+                        </button>
+                      </div>
+                    ) : !history || history.length === 0 ? (
+                      <div className="vehicle-history-state">
+                        {text(
+                          "Bu araç için henüz kullanım kaydı yok.",
+                          "This vehicle has no usage records yet.",
+                        )}
+                      </div>
+                    ) : (
+                      <ol className="vehicle-history-list">
+                        {history.map((assignment) => (
+                          <li key={assignment.id}>
+                            <span className="vehicle-history-marker" />
+                            <div className="vehicle-history-main">
+                              <strong>
+                                {assignment.workOrderCode ??
+                                  assignment.workOrderId}
+                              </strong>
+                              <span>
+                                {assignment.workOrderTitle ??
+                                  text("İş başlığı bulunamadı", "Work title unavailable")}
+                              </span>
+                              <small>
+                                {assignment.personnelName ??
+                                  assignment.personnelId}
+                              </small>
+                            </div>
+                            <div className="vehicle-history-dates">
+                              <span>
+                                {text("Alındı:", "Assigned:")} {formatDate(assignment.assignedAt)}
+                              </span>
+                              <span>
+                                {assignment.releasedAt
+                                  ? text("Bırakıldı: {{date}}", "Released: {{date}}", {
+                                      date: formatDate(assignment.releasedAt),
+                                    })
+                                  : text("Halen zimmetli", "Currently assigned")}
+                              </span>
+                              {assignment.releasedByName && (
+                                <small>
+                                  {text("Bırakan:", "Released by:")} {assignment.releasedByName}
+                                </small>
+                              )}
+                              {assignment.releaseNote && (
+                                <small>{text("Not:", "Note:")} {assignment.releaseNote}</small>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
@@ -1396,24 +2016,32 @@ function VehiclesScreen({
 function SitesScreen({
   sites,
   onCreate,
+  onEdit,
 }: {
   sites: SiteRecord[];
   onCreate?: () => void;
+  onEdit?: (site: SiteRecord) => void;
 }) {
+  const { text } = useUiPreferences();
   return (
     <section className="assignment-page">
       <div className="page-heading">
         <div>
-          <h1>Saha kayıtları</h1>
-          <p>Operasyon sahaları ve güncel durumları burada listelenir.</p>
+          <h1>{text("Saha kayıtları", "Sites")}</h1>
+          <p>
+            {text(
+              "Operasyon sahaları ve güncel durumları burada listelenir.",
+              "Operational sites and their current details are listed here.",
+            )}
+          </p>
         </div>
         <div className="page-heading-actions">
           <span className="assignment-count active-count">
-            {sites.length} saha
+            {text("{{count}} saha", "{{count}} sites", { count: sites.length })}
           </span>
           {onCreate && (
             <button className="primary-button" type="button" onClick={onCreate}>
-              <Plus size={17} /> Yeni saha
+              <Plus size={17} /> {text("Yeni saha", "New site")}
             </button>
           )}
         </div>
@@ -1421,8 +2049,13 @@ function SitesScreen({
       {sites.length === 0 ? (
         <div className="assignment-no-orders">
           <Building2 size={34} />
-          <h2>Saha kaydı bulunmuyor</h2>
-          <p>Veritabanından gelen saha kayıtları burada görünecek.</p>
+          <h2>{text("Saha kaydı bulunmuyor", "No site records")}</h2>
+          <p>
+            {text(
+              "Veritabanından gelen saha kayıtları burada görünecek.",
+              "Site records from the database will appear here.",
+            )}
+          </p>
         </div>
       ) : (
         <div className="directory-list">
@@ -1438,6 +2071,17 @@ function SitesScreen({
                 </p>
               </div>
               <span className="status-badge status-active">{site.code}</span>
+              {onEdit && (
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={text(`${site.name} kaydını düzenle`, `Edit ${site.name}`)}
+                  title={text("Düzenle", "Edit")}
+                  onClick={() => onEdit(site)}
+                >
+                  <Pencil size={17} />
+                </button>
+              )}
             </article>
           ))}
         </div>
@@ -1448,27 +2092,55 @@ function SitesScreen({
 
 function ManagementResourceDialog({
   resource,
+  record,
   sites,
   accessToken,
   onClose,
-  onCreated,
+  onSaved,
 }: {
   resource: ManagementResource;
+  record?: ManagementRecord;
   sites: SiteRecord[];
   accessToken: string;
   onClose: () => void;
-  onCreated: (
+  onSaved: (
     resource: ManagementResource,
     value: ApiPersonnel | ApiVehicle | SiteRecord,
+    isEditing: boolean,
   ) => void;
 }) {
+  const { text } = useUiPreferences();
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const isEditing = Boolean(record);
   const labels = {
-    personnel: { eyebrow: "KULLANICI YÖNETİMİ", title: "Yeni personel" },
-    vehicle: { eyebrow: "ARAÇ YÖNETİMİ", title: "Yeni araç" },
-    site: { eyebrow: "COĞRAFİ YÖNETİM", title: "Yeni saha" },
+    personnel: {
+      eyebrow: text("KULLANICI YÖNETİMİ", "USER MANAGEMENT"),
+      title: isEditing
+        ? text("Personeli düzenle", "Edit personnel")
+        : text("Yeni personel", "New personnel"),
+    },
+    vehicle: {
+      eyebrow: text("ARAÇ YÖNETİMİ", "VEHICLE MANAGEMENT"),
+      title: isEditing
+        ? text("Aracı düzenle", "Edit vehicle")
+        : text("Yeni araç", "New vehicle"),
+    },
+    site: {
+      eyebrow: text("COĞRAFİ YÖNETİM", "GEOGRAPHIC MANAGEMENT"),
+      title: isEditing
+        ? text("Sahayı düzenle", "Edit site")
+        : text("Yeni saha", "New site"),
+    },
   }[resource];
+  const personnelRecord =
+    resource === "personnel"
+      ? (record as PersonnelRecord | undefined)
+      : undefined;
+  const vehicleRecord =
+    resource === "vehicle" ? (record as VehicleRecord | undefined) : undefined;
+  const siteRecord =
+    resource === "site" ? (record as SiteRecord | undefined) : undefined;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1487,43 +2159,51 @@ function ManagementResourceDialog({
         latitude: Number(form.get("latitude")),
         longitude: Number(form.get("longitude")),
       };
+    } else if (resource === "personnel") {
+      const site = sites.find(
+        (candidate) => candidate.id === String(form.get("siteId")),
+      );
+      if (!site && !isEditing) {
+        setError(text("Geçerli bir saha seçin.", "Select a valid site."));
+        return;
+      }
+      payload = {
+        fullName: String(form.get("fullName")),
+        email: String(form.get("email")),
+        ...(isEditing
+          ? {}
+          : { initialPassword: String(form.get("initialPassword")) }),
+        role: String(form.get("role")),
+        region: site?.region ?? personnelRecord?.region,
+        province: site?.province ?? personnelRecord?.province,
+        ...(site ? { siteId: site.id } : {}),
+      };
     } else {
       const site = sites.find(
         (candidate) => candidate.id === String(form.get("siteId")),
       );
       if (!site) {
-        setError("Geçerli bir saha seçin.");
+        setError(text("Geçerli bir saha seçin.", "Select a valid site."));
         return;
       }
-      payload =
-        resource === "personnel"
-          ? {
-              fullName: String(form.get("fullName")),
-              email: String(form.get("email")),
-              initialPassword: String(form.get("initialPassword")),
-              role: String(form.get("role")),
-              region: site.region,
-              province: site.province,
-              siteId: site.id,
-            }
-          : {
-              plate: String(form.get("plate")),
-              model: String(form.get("model")),
-              region: site.region,
-              province: site.province,
-              siteId: site.id,
-              latitude: site.latitude,
-              longitude: site.longitude,
-            };
+      payload = {
+        plate: String(form.get("plate")),
+        model: String(form.get("model")),
+        region: site.region,
+        province: site.province,
+        siteId: site.id,
+        latitude: site.latitude,
+        longitude: site.longitude,
+      };
     }
 
     setError("");
     setIsSaving(true);
     try {
       const response = await fetch(
-        `${API_URL}/${resource === "personnel" ? "personnel" : resource === "vehicle" ? "vehicles" : "sites"}`,
+        `${API_URL}/${resource === "personnel" ? "personnel" : resource === "vehicle" ? "vehicles" : "sites"}${record ? `/${record.id}` : ""}`,
         {
-          method: "POST",
+          method: isEditing ? "PATCH" : "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
@@ -1541,16 +2221,16 @@ function ManagementResourceDialog({
         throw new Error(
           Array.isArray(message)
             ? message.join(" ")
-            : message || "Kayıt oluşturulamadı.",
+            : message || text("Kayıt oluşturulamadı.", "Record could not be saved."),
         );
       }
-      onCreated(resource, result);
+      onSaved(resource, result, isEditing);
       onClose();
     } catch (createError) {
       setError(
         createError instanceof Error
           ? createError.message
-          : "Kayıt oluşturulamadı.",
+          : text("Kayıt oluşturulamadı.", "Record could not be saved."),
       );
     } finally {
       setIsSaving(false);
@@ -1573,8 +2253,8 @@ function ManagementResourceDialog({
           <button
             className="icon-button"
             type="button"
-            aria-label="Pencereyi kapat"
-            title="Kapat"
+            aria-label={text("Pencereyi kapat", "Close dialog")}
+            title={text("Kapat", "Close")}
             onClick={onClose}
           >
             <X size={20} />
@@ -1584,39 +2264,60 @@ function ManagementResourceDialog({
           {resource === "personnel" && (
             <>
               <label className="field full-field">
-                <span>Ad soyad</span>
-                <input name="fullName" required />
+                <span>{text("Ad soyad", "Full name")}</span>
+                <input
+                  name="fullName"
+                  defaultValue={personnelRecord?.name}
+                  required
+                />
               </label>
               <label className="field full-field">
-                <span>E-posta</span>
-                <input name="email" type="email" required />
+                <span>{text("E-posta", "Email")}</span>
+                <input
+                  name="email"
+                  type="email"
+                  defaultValue={personnelRecord?.email}
+                  required
+                />
               </label>
               <div className="form-grid">
                 <label className="field">
-                  <span>Rol</span>
-                  <select name="role" defaultValue="personnel" required>
-                    <option value="personnel">Saha personeli</option>
-                    <option value="field_manager">Saha sorumlusu</option>
-                    <option value="province_manager">İl sorumlusu</option>
-                    <option value="region_manager">Bölge sorumlusu</option>
-                    <option value="superadmin">Süperadmin</option>
+                  <span>{text("Rol", "Role")}</span>
+                  <select
+                    name="role"
+                    defaultValue={personnelRecord?.role ?? "personnel"}
+                    required
+                  >
+                    <option value="personnel">{text("Saha personeli", "Field personnel")}</option>
+                    <option value="field_manager">{text("Saha sorumlusu", "Site manager")}</option>
+                    <option value="province_manager">{text("İl sorumlusu", "Province manager")}</option>
+                    <option value="region_manager">{text("Bölge sorumlusu", "Region manager")}</option>
+                    <option value="superadmin">{text("Süperadmin", "Superadmin")}</option>
                   </select>
                 </label>
-                <label className="field">
-                  <span>İlk parola</span>
-                  <input
-                    name="initialPassword"
-                    type="password"
-                    minLength={8}
-                    required
-                  />
-                </label>
+                {!isEditing && (
+                  <label className="field">
+                    <span>{text("İlk parola", "Initial password")}</span>
+                    <input
+                      name="initialPassword"
+                      type="password"
+                      minLength={8}
+                      required
+                    />
+                  </label>
+                )}
               </div>
               <label className="field full-field management-site-field">
-                <span>Bağlı saha</span>
-                <select name="siteId" defaultValue="" required>
-                  <option value="" disabled>
-                    Saha seçin
+                <span>{text("Bağlı saha", "Assigned site")}</span>
+                <select
+                  name="siteId"
+                  defaultValue={personnelRecord?.siteId ?? ""}
+                  required={!isEditing}
+                >
+                  <option value="" disabled={!isEditing}>
+                    {isEditing
+                      ? text("Saha ataması yok", "No site assignment")
+                      : text("Saha seçin", "Select a site")}
                   </option>
                   {sites.map((site) => (
                     <option key={site.id} value={site.id}>
@@ -1631,19 +2332,31 @@ function ManagementResourceDialog({
             <>
               <div className="form-grid">
                 <label className="field">
-                  <span>Plaka</span>
-                  <input name="plate" required />
+                  <span>{text("Plaka", "Plate")}</span>
+                  <input
+                    name="plate"
+                    defaultValue={vehicleRecord?.plate}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>Model</span>
-                  <input name="model" required />
+                  <span>{text("Model", "Model")}</span>
+                  <input
+                    name="model"
+                    defaultValue={vehicleRecord?.model}
+                    required
+                  />
                 </label>
               </div>
               <label className="field full-field management-site-field">
-                <span>Bağlı saha</span>
-                <select name="siteId" defaultValue="" required>
+                <span>{text("Bağlı saha", "Assigned site")}</span>
+                <select
+                  name="siteId"
+                  defaultValue={vehicleRecord?.siteId ?? ""}
+                  required
+                >
                   <option value="" disabled>
-                    Saha seçin
+                    {text("Saha seçin", "Select a site")}
                   </option>
                   {sites.map((site) => (
                     <option key={site.id} value={site.id}>
@@ -1658,56 +2371,82 @@ function ManagementResourceDialog({
             <>
               <div className="form-grid">
                 <label className="field">
-                  <span>Saha kodu</span>
-                  <input name="code" required />
+                  <span>{text("Saha kodu", "Site code")}</span>
+                  <input name="code" defaultValue={siteRecord?.code} required />
                 </label>
                 <label className="field">
-                  <span>Map pin kodu</span>
-                  <input name="mapPinCode" required />
+                  <span>{text("Map pin kodu", "Map pin code")}</span>
+                  <input
+                    name="mapPinCode"
+                    defaultValue={siteRecord?.mapPinCode}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>Saha adı</span>
-                  <input name="name" required />
+                  <span>{text("Saha adı", "Site name")}</span>
+                  <input name="name" defaultValue={siteRecord?.name} required />
                 </label>
                 <label className="field">
-                  <span>Adres</span>
-                  <input name="address" required />
+                  <span>{text("Adres", "Address")}</span>
+                  <input
+                    name="address"
+                    defaultValue={siteRecord?.address}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>Bölge</span>
-                  <input name="region" required />
+                  <span>{text("Bölge", "Region")}</span>
+                  <input
+                    name="region"
+                    defaultValue={siteRecord?.region}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>Bölge kodu</span>
-                  <input name="regionCode" required />
+                  <span>{text("Bölge kodu", "Region code")}</span>
+                  <input
+                    name="regionCode"
+                    defaultValue={siteRecord?.regionCode}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>İl</span>
-                  <input name="province" required />
+                  <span>{text("İl", "Province")}</span>
+                  <input
+                    name="province"
+                    defaultValue={siteRecord?.province}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>İl kodu</span>
-                  <input name="provinceCode" required />
+                  <span>{text("İl kodu", "Province code")}</span>
+                  <input
+                    name="provinceCode"
+                    defaultValue={siteRecord?.provinceCode}
+                    required
+                  />
                 </label>
                 <label className="field">
-                  <span>Enlem</span>
+                  <span>{text("Enlem", "Latitude")}</span>
                   <input
                     name="latitude"
                     type="number"
                     step="any"
                     min="-90"
                     max="90"
+                    defaultValue={siteRecord?.latitude}
                     required
                   />
                 </label>
                 <label className="field">
-                  <span>Boylam</span>
+                  <span>{text("Boylam", "Longitude")}</span>
                   <input
                     name="longitude"
                     type="number"
                     step="any"
                     min="-180"
                     max="180"
+                    defaultValue={siteRecord?.longitude}
                     required
                   />
                 </label>
@@ -1725,14 +2464,18 @@ function ManagementResourceDialog({
               type="button"
               onClick={onClose}
             >
-              Vazgeç
+              {text("Vazgeç", "Cancel")}
             </button>
             <button
               className="primary-button"
               type="submit"
               disabled={isSaving}
             >
-              {isSaving ? "Kaydediliyor…" : "Kaydı oluştur"}
+              {isSaving
+                ? text("Kaydediliyor…", "Saving…")
+                : isEditing
+                  ? text("Değişiklikleri kaydet", "Save changes")
+                  : text("Kaydı oluştur", "Create record")}
             </button>
           </div>
         </form>
@@ -1741,22 +2484,23 @@ function ManagementResourceDialog({
   );
 }
 
-const outboxStatusLabels: Record<OutboxStatus, string> = {
-  pending: "Kuyrukta",
-  processing: "İşleniyor",
-  completed: "Tamamlandı",
-  failed: "Başarısız",
+const outboxStatusLabels: Record<OutboxStatus, readonly [string, string]> = {
+  pending: ["Kuyrukta", "Queued"],
+  processing: ["İşleniyor", "Processing"],
+  completed: ["Tamamlandı", "Completed"],
+  failed: ["Başarısız", "Failed"],
 };
 
-const outboxTypeLabels: Record<OutboxEvent["type"], string> = {
-  work_order_created: "Grup oluşturma",
-  work_order_claimed: "Personel eşitleme",
-  work_order_updated: "İş emri güncelleme",
-  work_order_reapproval_responded: "Yeniden onay eşitleme",
-  work_order_status_changed: "Durum eşitleme",
+const outboxTypeLabels: Record<OutboxEvent["type"], readonly [string, string]> = {
+  work_order_created: ["Grup oluşturma", "Group creation"],
+  work_order_claimed: ["Personel eşitleme", "Personnel sync"],
+  work_order_updated: ["İş emri güncelleme", "Work order update"],
+  work_order_reapproval_responded: ["Yeniden onay eşitleme", "Reapproval sync"],
+  work_order_status_changed: ["Durum eşitleme", "Status sync"],
 };
 
 function IntegrationScreen({ accessToken }: { accessToken: string }) {
+  const { text, formatDate } = useUiPreferences();
   const [statusFilter, setStatusFilter] = useState<"all" | OutboxStatus>("all");
   const [data, setData] = useState<OutboxResponse | null>(null);
   const [error, setError] = useState("");
@@ -1780,8 +2524,8 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
         if (!response.ok || !result || !("items" in result)) {
           throw new Error(
             result && "message" in result
-              ? (result.message ?? "Entegrasyon kayıtları alınamadı.")
-              : "Entegrasyon kayıtları alınamadı.",
+              ? (result.message ?? text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."))
+              : text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."),
           );
         }
         if (active) {
@@ -1793,7 +2537,7 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           setError(
             loadError instanceof Error
               ? loadError.message
-              : "Entegrasyon kayıtları alınamadı.",
+              : text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."),
           );
       } finally {
         if (active) setIsLoading(false);
@@ -1809,7 +2553,7 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
       active = false;
       window.clearInterval(refreshTimer);
     };
-  }, [accessToken, reloadKey, statusFilter]);
+  }, [accessToken, reloadKey, statusFilter, text]);
 
   const retryEvent = async (eventId: string) => {
     setRetryingId(eventId);
@@ -1826,20 +2570,22 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
         message?: string;
       } | null;
       if (!response.ok)
-        throw new Error(result?.message ?? "Event yeniden kuyruğa alınamadı.");
+        throw new Error(
+          result?.message ??
+            text("Event yeniden kuyruğa alınamadı.", "Event could not be requeued."),
+        );
       setReloadKey((current) => current + 1);
     } catch (retryError) {
       setError(
         retryError instanceof Error
           ? retryError.message
-          : "Event yeniden kuyruğa alınamadı.",
+          : text("Event yeniden kuyruğa alınamadı.", "Event could not be requeued."),
       );
     } finally {
       setRetryingId(null);
     }
   };
 
-  const formatDate = (value: string) => new Date(value).toLocaleString("tr-TR");
   const summary = data?.summary ?? {
     total: 0,
     pending: 0,
@@ -1852,8 +2598,13 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
     <section className="assignment-page integration-page">
       <div className="page-heading">
         <div>
-          <h1>RotaChat entegrasyonu</h1>
-          <p>İş emri olaylarının sohbet sistemine aktarım durumunu izleyin.</p>
+          <h1>{text("RotaChat entegrasyonu", "RotaChat integration")}</h1>
+          <p>
+            {text(
+              "İş emri olaylarının sohbet sistemine aktarım durumunu izleyin.",
+              "Monitor work order events as they are transferred to the chat system.",
+            )}
+          </p>
         </div>
         <button
           className="secondary-button"
@@ -1861,17 +2612,20 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           disabled={isLoading}
           onClick={() => setReloadKey((current) => current + 1)}
         >
-          <RefreshCw size={17} /> Yenile
+          <RefreshCw size={17} /> {text("Yenile", "Refresh")}
         </button>
       </div>
 
-      <div className="integration-summary" aria-label="Entegrasyon durumu">
+      <div
+        className="integration-summary"
+        aria-label={text("Entegrasyon durumu", "Integration status")}
+      >
         <button
           type="button"
           className={statusFilter === "failed" ? "selected" : ""}
           onClick={() => setStatusFilter("failed")}
         >
-          <span>Başarısız</span>
+          <span>{text("Başarısız", "Failed")}</span>
           <strong>{summary.failed}</strong>
         </button>
         <button
@@ -1879,7 +2633,7 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           className={statusFilter === "pending" ? "selected" : ""}
           onClick={() => setStatusFilter("pending")}
         >
-          <span>Kuyrukta</span>
+          <span>{text("Kuyrukta", "Queued")}</span>
           <strong>{summary.pending}</strong>
         </button>
         <button
@@ -1887,7 +2641,7 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           className={statusFilter === "processing" ? "selected" : ""}
           onClick={() => setStatusFilter("processing")}
         >
-          <span>İşleniyor</span>
+          <span>{text("İşleniyor", "Processing")}</span>
           <strong>{summary.processing}</strong>
         </button>
         <button
@@ -1895,7 +2649,7 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           className={statusFilter === "completed" ? "selected" : ""}
           onClick={() => setStatusFilter("completed")}
         >
-          <span>Tamamlandı</span>
+          <span>{text("Tamamlandı", "Completed")}</span>
           <strong>{summary.completed}</strong>
         </button>
       </div>
@@ -1903,23 +2657,27 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
       <div className="integration-panel">
         <div className="integration-toolbar">
           <div>
-            <h2>Event geçmişi</h2>
+            <h2>{text("Olay geçmişi", "Event history")}</h2>
             <span>
-              Son {data?.items.length ?? 0} / toplam {summary.total} kayıt
+              {text(
+                "Son {{visible}} / toplam {{total}} kayıt",
+                "Latest {{visible}} / {{total}} records",
+                { visible: data?.items.length ?? 0, total: summary.total },
+              )}
             </span>
           </div>
           <div
             className="integration-filters"
             role="tablist"
-            aria-label="Event durumu"
+            aria-label={text("Olay durumu", "Event status")}
           >
             {(
               [
-                ["all", "Tümü"],
-                ["failed", "Başarısız"],
-                ["pending", "Kuyrukta"],
-                ["processing", "İşleniyor"],
-                ["completed", "Tamamlandı"],
+                ["all", text("Tümü", "All")],
+                ["failed", text("Başarısız", "Failed")],
+                ["pending", text("Kuyrukta", "Queued")],
+                ["processing", text("İşleniyor", "Processing")],
+                ["completed", text("Tamamlandı", "Completed")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -1944,14 +2702,14 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           <table className="integration-table">
             <thead>
               <tr>
-                <th>İş emri</th>
-                <th>Olay</th>
-                <th>Durum</th>
-                <th>Deneme</th>
-                <th>Zaman</th>
-                <th>Son hata</th>
+                <th>{text("İş emri", "Work order")}</th>
+                <th>{text("Olay", "Event")}</th>
+                <th>{text("Durum", "Status")}</th>
+                <th>{text("Deneme", "Attempts")}</th>
+                <th>{text("Zaman", "Time")}</th>
+                <th>{text("Son hata", "Last error")}</th>
                 <th>
-                  <span className="sr-only">İşlem</span>
+                  <span className="sr-only">{text("İşlem", "Action")}</span>
                 </th>
               </tr>
             </thead>
@@ -1964,19 +2722,23 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
                     </strong>
                     <span>{event.workOrder.title}</span>
                   </td>
-                  <td>{outboxTypeLabels[event.type]}</td>
+                  <td>{localizedLabel(outboxTypeLabels, event.type, text)}</td>
                   <td>
                     <span
                       className={`status-badge integration-status-${event.status}`}
                     >
-                      {outboxStatusLabels[event.status]}
+                      {localizedLabel(outboxStatusLabels, event.status, text)}
                     </span>
                   </td>
                   <td>{event.attempts}</td>
                   <td>
                     <span>{formatDate(event.createdAt)}</span>
                     {event.status === "failed" && (
-                      <small>Sonraki: {formatDate(event.availableAt)}</small>
+                      <small>
+                        {text("Sonraki: {{date}}", "Next: {{date}}", {
+                          date: formatDate(event.availableAt),
+                        })}
+                      </small>
                     )}
                   </td>
                   <td>
@@ -1999,8 +2761,8 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
                       >
                         <RotateCcw size={16} />{" "}
                         {retryingId === event.id
-                          ? "Kuyruklanıyor"
-                          : "Yeniden dene"}
+                          ? text("Kuyruklanıyor", "Requeuing")
+                          : text("Yeniden dene", "Try again")}
                       </button>
                     )}
                   </td>
@@ -2011,14 +2773,21 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           {isLoading && !data && (
             <div className="empty-state">
               <RefreshCw className="spin" size={24} />
-              <strong>Eventler yükleniyor</strong>
+              <strong>{text("Olaylar yükleniyor", "Loading events")}</strong>
             </div>
           )}
           {!isLoading && data?.items.length === 0 && (
             <div className="empty-state">
               <Workflow size={25} />
-              <strong>Bu durumda event bulunmuyor</strong>
-              <span>Worker kayıtları burada otomatik güncellenir.</span>
+              <strong>
+                {text("Bu durumda olay bulunmuyor", "No events with this status")}
+              </strong>
+              <span>
+                {text(
+                  "Worker kayıtları burada otomatik güncellenir.",
+                  "Worker records update here automatically.",
+                )}
+              </span>
             </div>
           )}
         </div>
@@ -2037,28 +2806,47 @@ type ProfileInfo = {
   region: string;
 };
 
-const roleLabels: Record<string, string> = {
-  personnel: "Saha personeli",
-  field_manager: "Saha sorumlusu",
-  province_manager: "İl sorumlusu",
-  region_manager: "Bölge sorumlusu",
-  superadmin: "Süperadmin",
+const roleLabels: Record<string, readonly [string, string]> = {
+  personnel: ["Saha personeli", "Field personnel"],
+  field_manager: ["Saha sorumlusu", "Site manager"],
+  province_manager: ["İl sorumlusu", "Province manager"],
+  region_manager: ["Bölge sorumlusu", "Region manager"],
+  superadmin: ["Süperadmin", "Superadmin"],
 };
-const personnelStatusLabels: Record<string, string> = {
-  available: "Müsait",
-  assigned: "Atanmış",
-  unavailable: "Müsait değil",
-  on_leave: "İzinli",
+const personnelStatusLabels: Record<string, readonly [string, string]> = {
+  available: ["Müsait", "Available"],
+  assigned: ["Atanmış", "Assigned"],
+  unavailable: ["Müsait değil", "Unavailable"],
+  on_leave: ["İzinli", "On leave"],
 };
-function toProfileInfo(user: AuthSession["user"]): ProfileInfo {
+const localizedLabel = (
+  labels: Record<string, readonly [string, string]>,
+  value: string,
+  text: UiText,
+) => {
+  const label = labels[value];
+  return label ? text(label[0], label[1]) : value;
+};
+
+function toProfileInfo(
+  user: AuthSession["user"],
+  text: UiText,
+  language: "tr" | "en",
+): ProfileInfo {
   const fallbackName = user.email
     .split("@")[0]
     .split(/[._-]+/)
     .filter(Boolean)
-    .map((part) => part.charAt(0).toLocaleUpperCase("tr-TR") + part.slice(1))
+    .map(
+      (part) =>
+        part.charAt(0).toLocaleUpperCase(language === "tr" ? "tr-TR" : "en-GB") +
+        part.slice(1),
+    )
     .join(" ");
   const fullName =
-    user.fullName?.trim() || fallbackName || "RotaTakip kullanıcısı";
+    user.fullName?.trim() ||
+    fallbackName ||
+    text("RotaTakip kullanıcısı", "RotaTakip user");
   const parts = fullName.split(/\s+/).filter(Boolean);
   const firstName = parts[0] ?? fullName;
   const lastName = parts.slice(1).join(" ") || "-";
@@ -2067,15 +2855,15 @@ function toProfileInfo(user: AuthSession["user"]): ProfileInfo {
       .map((part) => part[0])
       .join("")
       .slice(0, 2)
-      .toLocaleUpperCase("tr-TR"),
+      .toLocaleUpperCase(language === "tr" ? "tr-TR" : "en-GB"),
     fullName,
     firstName,
     lastName,
     email: user.email,
-    role: roleLabels[user.role] ?? user.role,
+    role: localizedLabel(roleLabels, user.role, text),
     region:
       [user.region, user.province].filter(Boolean).join(" / ") ||
-      "Tüm bölgeler",
+      text("Tüm bölgeler", "All regions"),
   };
 }
 
@@ -2086,12 +2874,18 @@ function ProfileScreen({
   profile: ProfileInfo;
   onLogout: () => void;
 }) {
+  const { language, setLanguage, theme, setTheme, text } = useUiPreferences();
   return (
     <section className="assignment-page profile-page">
       <div className="page-heading">
         <div>
-          <h1>Profilim</h1>
-          <p>Hesap bilgilerinizi buradan görüntüleyebilirsiniz.</p>
+          <h1>{text("Profilim", "My profile")}</h1>
+          <p>
+            {text(
+              "Hesap bilgilerinizi ve arayüz tercihlerinizi yönetin.",
+              "Manage your account information and interface preferences.",
+            )}
+          </p>
         </div>
       </div>
       <article className="profile-card">
@@ -2102,32 +2896,82 @@ function ProfileScreen({
         </div>
         <dl className="profile-details">
           <div>
-            <dt>Ad</dt>
+            <dt>{text("Ad", "First name")}</dt>
             <dd>{profile.firstName}</dd>
           </div>
           <div>
-            <dt>Soyad</dt>
+            <dt>{text("Soyad", "Last name")}</dt>
             <dd>{profile.lastName}</dd>
           </div>
           <div>
-            <dt>E-posta</dt>
+            <dt>{text("E-posta", "Email")}</dt>
             <dd>{profile.email}</dd>
           </div>
           <div>
-            <dt>Rol</dt>
+            <dt>{text("Rol", "Role")}</dt>
             <dd>{profile.role}</dd>
           </div>
           <div>
-            <dt>Sorumlu bölge</dt>
+            <dt>{text("Sorumlu bölge", "Area of responsibility")}</dt>
             <dd>{profile.region}</dd>
           </div>
         </dl>
+        <section className="profile-preferences" aria-labelledby="profile-preferences-title">
+          <div>
+            <h3 id="profile-preferences-title">
+              {text("Görünüm ve dil", "Appearance and language")}
+            </h3>
+            <p>
+              {text(
+                "Seçimleriniz bu cihazda otomatik olarak saklanır.",
+                "Your choices are saved automatically on this device.",
+              )}
+            </p>
+          </div>
+          <div className="preference-setting-row">
+            <span>{text("Dil", "Language")}</span>
+            <div className="settings-segmented" role="radiogroup">
+              {(["tr", "en"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={language === value}
+                  className={language === value ? "selected" : ""}
+                  onClick={() => setLanguage(value)}
+                >
+                  {value === "tr" ? "Türkçe" : "English"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="preference-setting-row">
+            <span>{text("Tema", "Theme")}</span>
+            <div className="settings-segmented" role="radiogroup">
+              {(["light", "dark"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === value}
+                  className={theme === value ? "selected" : ""}
+                  onClick={() => setTheme(value)}
+                >
+                  {value === "light" ? <Sun size={16} /> : <Moon size={16} />}
+                  {value === "light"
+                    ? text("Açık", "Light")
+                    : text("Koyu", "Dark")}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
         <button
           className="secondary-button profile-logout"
           type="button"
           onClick={onLogout}
         >
-          <LogOut size={17} /> Çıkış yap
+          <LogOut size={17} /> {text("Çıkış yap", "Sign out")}
         </button>
       </article>
     </section>
@@ -2135,6 +2979,7 @@ function ProfileScreen({
 }
 
 function App() {
+  const { language, text, formatDate } = useUiPreferences();
   const [session, setSession] = useState<AuthSession | null>(() => {
     const stored = sessionStorage.getItem("rotatakip:session");
     return stored ? (JSON.parse(stored) as AuthSession) : null;
@@ -2152,6 +2997,8 @@ function App() {
   );
   const [managementResource, setManagementResource] =
     useState<ManagementResource | null>(null);
+  const [managementRecord, setManagementRecord] =
+    useState<ManagementRecord | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activePage, setActivePage] = useState<
@@ -2182,7 +3029,11 @@ function App() {
         });
         if (!response.ok) return;
         const result = (await response.json()) as ApiWorkOrder[];
-        setWorkOrders(result.map(toUiWorkOrder));
+        setWorkOrders(
+          result.map((workOrder) =>
+            toUiWorkOrder(workOrder, text, formatDate),
+          ),
+        );
       } catch {
         // Backend geçici olarak kapalıysa mevcut ekran açık kalır.
       }
@@ -2193,7 +3044,7 @@ function App() {
       void loadWorkOrders();
     }, 5000);
     return () => window.clearInterval(refreshTimer);
-  }, [session]);
+  }, [formatDate, session, text]);
 
   useEffect(() => {
     if (!session) return;
@@ -2259,22 +3110,10 @@ function App() {
   }, [session]);
 
   const filteredWorkOrders = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("tr-TR");
-
     return workOrders.filter((workOrder) => {
       const matchesFilter =
         activeFilter === "all" || workOrder.status === activeFilter;
-      const matchesSearch =
-        query.length === 0 ||
-        [
-          workOrder.code,
-          workOrder.title,
-          workOrder.operator,
-          workOrder.location,
-          workOrder.personnel,
-        ].some((value) => value.toLocaleLowerCase("tr-TR").includes(query));
-
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesWorkOrderSearch(workOrder, search);
     });
   }, [activeFilter, search, workOrders]);
   const waitingCount = workOrders.filter(
@@ -2284,6 +3123,7 @@ function App() {
     (workOrder) =>
       workOrder.status === "active" || workOrder.status === "approval",
   ).length;
+  const personnelJobsView = getPersonnelJobsView(activeCount);
   const availablePersonnelCount = personnel.filter(
     (person) => person.status === "available",
   ).length;
@@ -2295,10 +3135,11 @@ function App() {
 
   const permissions = getRolePermissions(session.user.role);
   const { canCreateWorkOrder } = permissions;
-  const profile = toProfileInfo(session.user);
+  const profile = toProfileInfo(session.user, text, language);
   const {
     canCloseWorkOrder,
     canReleaseAnyVehicle,
+    canViewVehicleHistory,
     canCreatePersonnel,
     canCreateVehicle,
     canCreateSite,
@@ -2307,22 +3148,31 @@ function App() {
     ? canEditWorkOrder(session.user, detailWorkOrder)
     : false;
   const activePageTitle = {
-    overview: "Genel Bakış",
-    assignment: "Bekleyen İşler",
-    active: "Aktif İşler",
-    personnel: "Personel",
-    vehicles: "Araçlar",
-    sites: "Saha Kayıtları",
-    archive: "Arşiv",
-    integration: "Entegrasyon",
-    profile: "Profilim",
+    overview: text("Genel Bakış", "Overview"),
+    assignment:
+      session.user.role === "personnel"
+        ? text("İşler", "Work")
+        : text("Bekleyen İşler", "Pending Work"),
+    active: text("Aktif İşler", "Active Work"),
+    personnel: text("Personel", "Personnel"),
+    vehicles: text("Araçlar", "Vehicles"),
+    sites: text("Saha Kayıtları", "Sites"),
+    archive: text("Arşiv", "Archive"),
+    integration: text("Entegrasyon", "Integration"),
+    profile: text("Profilim", "My Profile"),
   }[activePage];
+  const showWorkOrderSearch = [
+    "overview",
+    "assignment",
+    "active",
+    "archive",
+  ].includes(activePage);
 
   const respondToWorkOrder = async (
     workOrderId: string,
     action: "claim" | "decline",
     vehicleId?: string,
-  ) => {
+  ): Promise<string | null> => {
     try {
       const response = await fetch(
         `${API_URL}/work-orders/${workOrderId}/${action}`,
@@ -2340,29 +3190,34 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "İş emri güncellenemedi.")
-            : "İş emri güncellenemedi.",
+            ? (result.message ?? text("İş emri güncellenemedi.", "Work order could not be updated."))
+            : text("İş emri güncellenemedi.", "Work order could not be updated."),
         );
       setWorkOrders((current) =>
         action === "decline"
           ? current.filter((workOrder) => workOrder.id !== workOrderId)
           : current.map((workOrder) =>
-              workOrder.id === workOrderId ? toUiWorkOrder(result) : workOrder,
+              workOrder.id === workOrderId
+                ? toUiWorkOrder(result, text, formatDate)
+                : workOrder,
             ),
       );
+      if (action === "claim")
+        setActivePage(
+          session.user.role === "personnel" ? "assignment" : "active",
+        );
+      return null;
     } catch (responseError) {
-      window.alert(
-        responseError instanceof Error
-          ? responseError.message
-          : "İş emri güncellenemedi.",
-      );
+      return responseError instanceof Error
+        ? responseError.message
+        : text("İş emri güncellenemedi.", "Work order could not be updated.");
     }
   };
 
   const updateWorkOrderProgress = async (
     workOrderId: string,
     status: string,
-  ) => {
+  ): Promise<string | null> => {
     try {
       const response = await fetch(
         `${API_URL}/work-orders/${workOrderId}/status`,
@@ -2380,20 +3235,21 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "İş süreci güncellenemedi.")
-            : "İş süreci güncellenemedi.",
+            ? (result.message ?? text("İş süreci güncellenemedi.", "Work progress could not be updated."))
+            : text("İş süreci güncellenemedi.", "Work progress could not be updated."),
         );
       setWorkOrders((current) =>
         current.map((workOrder) =>
-          workOrder.id === workOrderId ? toUiWorkOrder(result) : workOrder,
+          workOrder.id === workOrderId
+            ? toUiWorkOrder(result, text, formatDate)
+            : workOrder,
         ),
       );
+      return null;
     } catch (progressError) {
-      window.alert(
-        progressError instanceof Error
-          ? progressError.message
-          : "İş süreci güncellenemedi.",
-      );
+      return progressError instanceof Error
+        ? progressError.message
+        : text("İş süreci güncellenemedi.", "Work progress could not be updated.");
     }
   };
 
@@ -2418,30 +3274,44 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "Değişiklik yanıtı kaydedilemedi.")
-            : "Değişiklik yanıtı kaydedilemedi.",
+            ? (result.message ?? text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."))
+            : text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."),
         );
       setWorkOrders((current) =>
         current.map((workOrder) =>
-          workOrder.id === workOrderId ? toUiWorkOrder(result) : workOrder,
+          workOrder.id === workOrderId
+            ? toUiWorkOrder(result, text, formatDate)
+            : workOrder,
         ),
       );
     } catch (responseError) {
       window.alert(
         responseError instanceof Error
           ? responseError.message
-          : "Değişiklik yanıtı kaydedilemedi.",
+          : text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."),
       );
     }
   };
 
   const releaseVehicle = async (vehicleId: string, forced: boolean) => {
     const reason = forced
-      ? window.prompt("Aracı zorla bırakma gerekçesi")?.trim()
+      ? window
+          .prompt(
+            text(
+              "Aracı zorla bırakma gerekçesi",
+              "Reason for force releasing the vehicle",
+            ),
+          )
+          ?.trim()
       : undefined;
     if (forced && !reason) {
-      window.alert("Yetkili araç bırakma işlemi için gerekçe zorunludur.");
-      return;
+      window.alert(
+        text(
+          "Yetkili araç bırakma işlemi için gerekçe zorunludur.",
+          "A reason is required to force release a vehicle.",
+        ),
+      );
+      return false;
     }
     try {
       const response = await fetch(`${API_URL}/vehicles/${vehicleId}/release`, {
@@ -2457,43 +3327,50 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "Araç bırakılamadı.")
-            : "Araç bırakılamadı.",
+            ? (result.message ?? text("Araç bırakılamadı.", "Vehicle could not be released."))
+            : text("Araç bırakılamadı.", "Vehicle could not be released."),
         );
       setVehicles((current) =>
         current.map((vehicle) => (vehicle.id === vehicleId ? result : vehicle)),
       );
+      return true;
     } catch (releaseError) {
       window.alert(
         releaseError instanceof Error
           ? releaseError.message
-          : "Araç bırakılamadı.",
+          : text("Araç bırakılamadı.", "Vehicle could not be released."),
+      );
+      return false;
+    }
+  };
+
+  const loadVehicleHistory = async (vehicleId: string) => {
+    const response = await fetch(
+      `${API_URL}/vehicles/${vehicleId}/assignments`,
+      {
+        headers: { Authorization: `Bearer ${session.accessToken}` },
+      },
+    );
+    const result = (await response.json()) as
+      VehicleAssignmentHistory[] | { message?: string };
+    if (!response.ok || !Array.isArray(result)) {
+      throw new Error(
+        !Array.isArray(result)
+          ? (result.message ?? text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."))
+          : text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."),
       );
     }
+    return result;
   };
 
   const handleCreateWorkOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const operator = String(form.get("operator"));
-    const operatorCode: Record<string, string> = {
-      "Turkcell Mobil": "turkcell_mobile",
-      "Vodafone Mobil": "vodafone_mobile",
-      "Turkcell Sabit": "turkcell_fixed",
-      "Vodafone Sabit": "vodafone_fixed",
-    };
-
-    const workType: Record<string, string> = {
-      "Arıza müdahalesi": "fault_response",
-      "Yakıt takviyesi": "fuel_supply",
-      "Periyodik bakım": "periodic_maintenance",
-      "Saha kontrolü": "site_inspection",
-    };
     const site = sites.find(
       (candidate) => candidate.id === String(form.get("siteId")),
     );
     if (!site) {
-      window.alert("Geçerli bir saha seçin.");
+      window.alert(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
 
@@ -2508,8 +3385,8 @@ function App() {
           code: `${site.code}-${Date.now().toString().slice(-6)}`,
           title: String(form.get("title")),
           description: String(form.get("description")),
-          operator: operatorCode[operator],
-          workType: workType[String(form.get("jobType"))],
+          operator: String(form.get("operator")),
+          workType: String(form.get("jobType")),
           region: site.region,
           province: site.province,
           siteId: site.id,
@@ -2527,54 +3404,73 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? "İş emri oluşturulamadı.")
-            : "İş emri oluşturulamadı.",
+            ? (result.message ?? text("İş emri oluşturulamadı.", "Work order could not be created."))
+            : text("İş emri oluşturulamadı.", "Work order could not be created."),
         );
-      setWorkOrders((current) => [toUiWorkOrder(result), ...current]);
+      setWorkOrders((current) => [
+        toUiWorkOrder(result, text, formatDate),
+        ...current,
+      ]);
       setIsModalOpen(false);
       setSelectedSiteId("");
     } catch (createError) {
       window.alert(
         createError instanceof Error
           ? createError.message
-          : "İş emri oluşturulamadı.",
+          : text("İş emri oluşturulamadı.", "Work order could not be created."),
       );
     }
   };
 
-  const handleCreatedResource = (
+  const handleSavedResource = (
     resource: ManagementResource,
     value: ApiPersonnel | ApiVehicle | SiteRecord,
+    isEditing: boolean,
   ) => {
     if (resource === "personnel") {
       const person = value as ApiPersonnel;
+      const mappedPerson: PersonnelRecord = {
+        id: person.id,
+        name: person.fullName,
+        email: person.email,
+        role: person.role,
+        region: person.region,
+        province: person.province,
+        siteId: person.siteId,
+        status: person.availabilityStatus,
+      };
       setPersonnel((current) =>
-        [
-          ...current,
-          {
-            id: person.id,
-            name: person.fullName,
-            email: person.email,
-            role: person.role,
-            region: person.region,
-            province: person.province,
-            siteId: person.siteId,
-            status: person.availabilityStatus,
-          },
-        ].sort((left, right) => left.name.localeCompare(right.name, "tr")),
+        (isEditing
+          ? current.map((item) =>
+              item.id === mappedPerson.id ? mappedPerson : item,
+            )
+          : [...current, mappedPerson]
+        ).sort((left, right) =>
+          left.name.localeCompare(right.name, language === "tr" ? "tr" : "en"),
+        ),
       );
     }
     if (resource === "vehicle") {
       setVehicles((current) =>
-        [...current, value as ApiVehicle].sort((left, right) =>
-          left.plate.localeCompare(right.plate, "tr"),
+        (isEditing
+          ? current.map((item) =>
+              item.id === value.id ? (value as ApiVehicle) : item,
+            )
+          : [...current, value as ApiVehicle]
+        ).sort((left, right) =>
+          left.plate.localeCompare(right.plate, language === "tr" ? "tr" : "en"),
         ),
       );
     }
     if (resource === "site") {
       setSites((current) =>
-        [...current, value as SiteRecord].sort((left, right) =>
-          left.name.localeCompare(right.name, "tr"),
+        (isEditing
+          ? current.map((item) =>
+              item.id === value.id ? (value as SiteRecord) : item,
+            )
+          : [...current, value as SiteRecord]
+        ).sort((left, right) =>
+          left.name.localeCompare(right.name, language === "tr" ? "tr" : "en"),
         ),
       );
     }
@@ -2595,26 +3491,35 @@ function App() {
           <button
             className="icon-button sidebar-close"
             type="button"
-            aria-label="Menüyü kapat"
-            title="Menüyü kapat"
+            aria-label={text("Menüyü kapat", "Close menu")}
+            title={text("Menüyü kapat", "Close menu")}
             onClick={() => setIsSidebarOpen(false)}
           >
             <X size={19} />
           </button>
         </div>
 
-        <nav className="primary-nav" aria-label="Ana menü">
-          <span className="nav-heading">OPERASYON</span>
+        <nav className="primary-nav" aria-label={text("Ana menü", "Main menu")}>
+          <span className="nav-heading">{text("OPERASYON", "OPERATIONS")}</span>
           {navItems.map(({ label, icon: Icon, active, badge }, index) => {
+            if (session.user.role === "personnel" && index === 2) return null;
+            const displayedLabel =
+              session.user.role === "personnel" && index === 1
+                ? text("İşler", "Work")
+                : text(label[0], label[1]);
             const displayedBadge =
               index === 1
-                ? String(waitingCount)
+                ? String(
+                    session.user.role === "personnel" && activeCount > 0
+                      ? activeCount
+                      : waitingCount,
+                  )
                 : index === 2
                   ? String(activeCount)
                   : badge;
             return (
               <button
-                key={label}
+                key={label[0]}
                 type="button"
                 className={`nav-item ${(index === 1 ? activePage === "assignment" : index === 2 ? activePage === "active" : index === 3 ? activePage === "personnel" : index === 4 ? activePage === "vehicles" : activePage === "overview" && active) ? "active" : ""}`}
                 onClick={() => {
@@ -2627,14 +3532,16 @@ function App() {
                 }}
               >
                 <Icon size={19} />
-                <span>{label}</span>
+                <span>{displayedLabel}</span>
                 {displayedBadge && (
                   <span className="nav-badge">{displayedBadge}</span>
                 )}
               </button>
             );
           })}
-          <span className="nav-heading management-heading">YÖNETİM</span>
+          <span className="nav-heading management-heading">
+            {text("YÖNETİM", "MANAGEMENT")}
+          </span>
           <button
             className={`nav-item ${activePage === "sites" ? "active" : ""}`}
             type="button"
@@ -2644,7 +3551,7 @@ function App() {
             }}
           >
             <Building2 size={19} />
-            <span>Saha Kayıtları</span>
+            <span>{text("Saha Kayıtları", "Sites")}</span>
           </button>
           <button
             className={`nav-item ${activePage === "archive" ? "active" : ""}`}
@@ -2655,7 +3562,7 @@ function App() {
             }}
           >
             <ClipboardCheck size={19} />
-            <span>Arşiv</span>
+            <span>{text("Arşiv", "Archive")}</span>
           </button>
           {session.user.role === "superadmin" && (
             <button
@@ -2667,7 +3574,7 @@ function App() {
               }}
             >
               <Workflow size={19} />
-              <span>Entegrasyon</span>
+              <span>{text("Entegrasyon", "Integration")}</span>
             </button>
           )}
         </nav>
@@ -2693,7 +3600,7 @@ function App() {
         <button
           className="sidebar-backdrop"
           type="button"
-          aria-label="Menüyü kapat"
+          aria-label={text("Menüyü kapat", "Close menu")}
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
@@ -2704,8 +3611,8 @@ function App() {
             <button
               className="icon-button mobile-menu"
               type="button"
-              aria-label="Menüyü aç"
-              title="Menüyü aç"
+              aria-label={text("Menüyü aç", "Open menu")}
+              title={text("Menüyü aç", "Open menu")}
               onClick={() => setIsSidebarOpen(true)}
             >
               <Menu size={21} />
@@ -2716,50 +3623,81 @@ function App() {
             </div>
           </div>
           <div className="topbar-actions">
-            <div className="global-search">
-              <Search size={18} />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="İş kodu, saha veya personel ara"
-                aria-label="İşlerde ara"
-              />
-            </div>
+            {showWorkOrderSearch && (
+              <div className="global-search">
+                <Search size={18} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={text(
+                    "İş kodu, saha veya personel ara",
+                    "Search code, site or personnel",
+                  )}
+                  aria-label={text("İşlerde ara", "Search work orders")}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    className="search-clear"
+                    aria-label={text("Aramayı temizle", "Clear search")}
+                    title={text("Aramayı temizle", "Clear search")}
+                    onClick={() => setSearch("")}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            )}
+            <PreferenceControls compact />
           </div>
         </header>
 
-        {activePage === "assignment" && (
-          <PendingOrdersScreen
-            workOrders={workOrders}
-            vehicles={vehicles}
-            canRespond={session.user.role === "personnel"}
-            canCancel={canCloseWorkOrder}
-            currentPersonnelId={session.user.personnelId}
-            onAccept={(workOrderId, vehicleId) => {
-              void respondToWorkOrder(workOrderId, "claim", vehicleId);
-            }}
-            onDecline={(workOrderId) => {
-              void respondToWorkOrder(workOrderId, "decline");
-            }}
-            onCancel={(workOrderId) => {
-              if (
-                window.confirm(
-                  "Bu iş emrini iptal etmek istediğinize emin misiniz?",
+        {activePage === "assignment" &&
+          (session.user.role === "personnel" &&
+          personnelJobsView === "active" ? (
+            <ActiveOrdersScreen
+              workOrders={filteredWorkOrders}
+              canUpdate
+              canClose={false}
+              onUpdate={updateWorkOrderProgress}
+              onReapproval={(workOrderId, approved) => {
+                void respondToReapproval(workOrderId, approved);
+              }}
+              onOpenChat={setChatWorkOrder}
+            />
+          ) : (
+            <PendingOrdersScreen
+              workOrders={filteredWorkOrders}
+              vehicles={vehicles}
+              canRespond={session.user.role === "personnel"}
+              canCancel={canCloseWorkOrder}
+              currentPersonnelId={session.user.personnelId}
+              onAccept={(workOrderId, vehicleId) =>
+                respondToWorkOrder(workOrderId, "claim", vehicleId)
+              }
+              onDecline={(workOrderId) =>
+                respondToWorkOrder(workOrderId, "decline")
+              }
+              onCancel={(workOrderId) => {
+                if (
+                  window.confirm(
+                    text(
+                      "Bu iş emrini iptal etmek istediğinize emin misiniz?",
+                      "Are you sure you want to cancel this work order?",
+                    ),
+                  )
                 )
-              )
-                void updateWorkOrderProgress(workOrderId, "cancelled");
-            }}
-          />
-        )}
+                  void updateWorkOrderProgress(workOrderId, "cancelled");
+              }}
+            />
+          ))}
         {activePage === "active" && (
           <ActiveOrdersScreen
-            workOrders={workOrders}
+            workOrders={filteredWorkOrders}
             canUpdate={session.user.role === "personnel"}
             canClose={canCloseWorkOrder}
-            onUpdate={(workOrderId, status) => {
-              void updateWorkOrderProgress(workOrderId, status);
-            }}
+            onUpdate={updateWorkOrderProgress}
             onReapproval={(workOrderId, approved) => {
               void respondToReapproval(workOrderId, approved);
             }}
@@ -2768,7 +3706,7 @@ function App() {
         )}
         {activePage === "archive" && (
           <ArchiveScreen
-            workOrders={workOrders}
+            workOrders={filteredWorkOrders}
             onOpenChat={setChatWorkOrder}
           />
         )}
@@ -2777,7 +3715,18 @@ function App() {
             personnel={personnel}
             onCreate={
               canCreatePersonnel
-                ? () => setManagementResource("personnel")
+                ? () => {
+                    setManagementRecord(null);
+                    setManagementResource("personnel");
+                  }
+                : undefined
+            }
+            onEdit={
+              canCreatePersonnel
+                ? (person) => {
+                    setManagementRecord(person);
+                    setManagementResource("personnel");
+                  }
                 : undefined
             }
           />
@@ -2785,14 +3734,27 @@ function App() {
         {activePage === "vehicles" && (
           <VehiclesScreen
             vehicles={vehicles}
+            personnel={personnel}
+            workOrders={workOrders}
             canRelease={canReleaseAnyVehicle}
+            canViewHistory={canViewVehicleHistory}
             currentPersonnelId={session.user.personnelId}
-            onRelease={(vehicleId, forced) => {
-              void releaseVehicle(vehicleId, forced);
-            }}
+            onRelease={releaseVehicle}
+            onLoadHistory={loadVehicleHistory}
             onCreate={
               canCreateVehicle
-                ? () => setManagementResource("vehicle")
+                ? () => {
+                    setManagementRecord(null);
+                    setManagementResource("vehicle");
+                  }
+                : undefined
+            }
+            onEdit={
+              canCreateVehicle
+                ? (vehicle) => {
+                    setManagementRecord(vehicle);
+                    setManagementResource("vehicle");
+                  }
                 : undefined
             }
           />
@@ -2801,7 +3763,20 @@ function App() {
           <SitesScreen
             sites={sites}
             onCreate={
-              canCreateSite ? () => setManagementResource("site") : undefined
+              canCreateSite
+                ? () => {
+                    setManagementRecord(null);
+                    setManagementResource("site");
+                  }
+                : undefined
+            }
+            onEdit={
+              canCreateSite
+                ? (site) => {
+                    setManagementRecord(site);
+                    setManagementResource("site");
+                  }
+                : undefined
             }
           />
         )}
@@ -2822,11 +3797,9 @@ function App() {
         >
           <section className="page-heading">
             <div>
-              <h1>Operasyon özeti</h1>
+              <h1>{text("Operasyon özeti", "Operations overview")}</h1>
               <p>
-                {new Intl.DateTimeFormat("tr-TR", { dateStyle: "full" }).format(
-                  new Date(),
-                )}
+                {formatDate(new Date(), { dateStyle: "full" })}
               </p>
             </div>
             {canCreateWorkOrder && (
@@ -2839,12 +3812,15 @@ function App() {
                 }}
               >
                 <Plus size={18} />
-                Yeni iş emri
+                {text("Yeni iş emri", "New work order")}
               </button>
             )}
           </section>
 
-          <section className="metric-grid" aria-label="Operasyon metrikleri">
+          <section
+            className="metric-grid"
+            aria-label={text("Operasyon metrikleri", "Operations metrics")}
+          >
             <button
               className="metric-card metric-card-action"
               type="button"
@@ -2854,10 +3830,12 @@ function App() {
                 <Clock3 size={20} />
               </span>
               <div>
-                <span>Bekleyen işler</span>
+                <span>{text("Bekleyen işler", "Pending work")}</span>
                 <strong>{waitingCount}</strong>
                 <small>
-                  {waitingCount === 0 ? "Kayıt bulunmuyor" : "Onay bekliyor"}
+                  {waitingCount === 0
+                    ? text("Kayıt bulunmuyor", "No records")
+                    : text("Onay bekliyor", "Awaiting acceptance")}
                 </small>
               </div>
             </button>
@@ -2870,12 +3848,12 @@ function App() {
                 <BriefcaseBusiness size={20} />
               </span>
               <div>
-                <span>Aktif işler</span>
+                <span>{text("Aktif işler", "Active work")}</span>
                 <strong>{activeCount}</strong>
                 <small>
                   {activeCount === 0
-                    ? "Kayıt bulunmuyor"
-                    : "Sahada işlem görüyor"}
+                    ? text("Kayıt bulunmuyor", "No records")
+                    : text("Sahada işlem görüyor", "In progress in the field")}
                 </small>
               </div>
             </button>
@@ -2888,12 +3866,12 @@ function App() {
                 <Users size={20} />
               </span>
               <div>
-                <span>Müsait personel</span>
+                <span>{text("Müsait personel", "Available personnel")}</span>
                 <strong>{availablePersonnelCount}</strong>
                 <small>
                   {availablePersonnelCount === 0
-                    ? "Kayıt bulunmuyor"
-                    : "Şu anda uygun"}
+                    ? text("Kayıt bulunmuyor", "No records")
+                    : text("Şu anda uygun", "Available now")}
                 </small>
               </div>
             </button>
@@ -2906,12 +3884,12 @@ function App() {
                 <CarFront size={20} />
               </span>
               <div>
-                <span>Boştaki araçlar</span>
+                <span>{text("Boştaki araçlar", "Available vehicles")}</span>
                 <strong>{availableVehicleCount}</strong>
                 <small>
                   {availableVehicleCount === 0
-                    ? "Kayıt bulunmuyor"
-                    : "Atamaya hazır"}
+                    ? text("Kayıt bulunmuyor", "No records")
+                    : text("Atamaya hazır", "Ready for assignment")}
                 </small>
               </div>
             </button>
@@ -2921,22 +3899,26 @@ function App() {
             <div className="work-panel">
               <div className="panel-header">
                 <div>
-                  <h2>İş emirleri</h2>
-                  <span>{filteredWorkOrders.length} kayıt gösteriliyor</span>
+                  <h2>{text("İş emirleri", "Work orders")}</h2>
+                  <span>
+                    {text("{{count}} kayıt gösteriliyor", "Showing {{count}} records", {
+                      count: filteredWorkOrders.length,
+                    })}
+                  </span>
                 </div>
               </div>
 
               <div
                 className="status-tabs"
                 role="tablist"
-                aria-label="İş durumu"
+                aria-label={text("İş durumu", "Work status")}
               >
                 {(
                   [
-                    ["all", "Tümü"],
-                    ["waiting", "Bekleyen"],
-                    ["active", "Aktif"],
-                    ["approval", "Onay bekleyen"],
+                    ["all", text("Tümü", "All")],
+                    ["waiting", text("Bekleyen", "Pending")],
+                    ["active", text("Aktif", "Active")],
+                    ["approval", text("Onay bekleyen", "Awaiting approval")],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -2956,13 +3938,13 @@ function App() {
                 <table>
                   <thead>
                     <tr>
-                      <th>İş emri</th>
-                      <th>Konum</th>
-                      <th>Durum</th>
-                      <th>Personel</th>
-                      <th>Oluşturma</th>
+                      <th>{text("İş emri", "Work order")}</th>
+                      <th>{text("Konum", "Location")}</th>
+                      <th>{text("Durum", "Status")}</th>
+                      <th>{text("Personel", "Personnel")}</th>
+                      <th>{text("Oluşturma", "Created")}</th>
                       <th>
-                        <span className="sr-only">İşlemler</span>
+                        <span className="sr-only">{text("İşlemler", "Actions")}</span>
                       </th>
                     </tr>
                   </thead>
@@ -2986,7 +3968,7 @@ function App() {
                           <span
                             className={`status-badge status-${workOrder.status}`}
                           >
-                            {statusLabels[workOrder.status]}
+                            {getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}
                           </span>
                         </td>
                         <td>{workOrder.personnel}</td>
@@ -2995,8 +3977,11 @@ function App() {
                           <button
                             className="icon-button row-action"
                             type="button"
-                            aria-label={`${workOrder.code} detayını aç`}
-                            title="İş detayını aç"
+                            aria-label={text(
+                              `${workOrder.code} detayını aç`,
+                              `Open ${workOrder.code} details`,
+                            )}
+                            title={text("İş detayını aç", "Open work details")}
                             onClick={() => setDetailWorkOrderId(workOrder.id)}
                           >
                             <MoreHorizontal size={20} />
@@ -3009,8 +3994,15 @@ function App() {
                 {filteredWorkOrders.length === 0 && (
                   <div className="empty-state">
                     <Search size={24} />
-                    <strong>Eşleşen iş emri bulunamadı</strong>
-                    <span>Arama metnini veya durum filtresini değiştirin.</span>
+                    <strong>
+                      {text("Eşleşen iş emri bulunamadı", "No matching work orders")}
+                    </strong>
+                    <span>
+                      {text(
+                        "Arama metnini veya durum filtresini değiştirin.",
+                        "Change the search text or status filter.",
+                      )}
+                    </span>
                   </div>
                 )}
               </div>
@@ -3042,7 +4034,7 @@ function App() {
             setWorkOrders((current) =>
               current.map((workOrder) =>
                 workOrder.id === updated.id
-                  ? toUiWorkOrder(updated)
+                  ? toUiWorkOrder(updated, text, formatDate)
                   : workOrder,
               ),
             )
@@ -3053,10 +4045,14 @@ function App() {
       {managementResource && (
         <ManagementResourceDialog
           resource={managementResource}
+          record={managementRecord ?? undefined}
           sites={sites}
           accessToken={session.accessToken}
-          onClose={() => setManagementResource(null)}
-          onCreated={handleCreatedResource}
+          onClose={() => {
+            setManagementResource(null);
+            setManagementRecord(null);
+          }}
+          onSaved={handleSavedResource}
         />
       )}
 
@@ -3070,14 +4066,14 @@ function App() {
           >
             <div className="modal-header">
               <div>
-                <span>İŞ EMRİ</span>
-                <h2 id="new-work-title">Yeni iş oluştur</h2>
+                <span>{text("İŞ EMRİ", "WORK ORDER")}</span>
+                <h2 id="new-work-title">{text("Yeni iş oluştur", "Create work order")}</h2>
               </div>
               <button
                 className="icon-button"
                 type="button"
-                aria-label="Pencereyi kapat"
-                title="Kapat"
+                aria-label={text("Pencereyi kapat", "Close dialog")}
+                title={text("Kapat", "Close")}
                 onClick={() => setIsModalOpen(false)}
               >
                 <X size={20} />
@@ -3085,51 +4081,57 @@ function App() {
             </div>
             <form onSubmit={handleCreateWorkOrder}>
               <label className="field full-field">
-                <span>İş başlığı</span>
+                <span>{text("İş başlığı", "Work title")}</span>
                 <input
                   name="title"
                   required
-                  placeholder="Örn. Jeneratör yakıt takviyesi"
+                  placeholder={text(
+                    "Örn. Jeneratör yakıt takviyesi",
+                    "e.g. Generator fuel supply",
+                  )}
                 />
               </label>
               <label className="field full-field">
-                <span>Açıklama</span>
+                <span>{text("Açıklama", "Description")}</span>
                 <textarea
                   name="description"
                   rows={3}
                   required
-                  placeholder="Sahada yapılacak işlemi ve önemli notları yazın"
+                  placeholder={text(
+                    "Sahada yapılacak işlemi ve önemli notları yazın",
+                    "Describe the field work and important notes",
+                  )}
                 />
               </label>
               <div className="form-grid">
                 <label className="field">
-                  <span>Operatör</span>
+                  <span>{text("Operatör", "Operator")}</span>
                   <select
                     name="operator"
-                    defaultValue="Turkcell Mobil"
+                    defaultValue="turkcell_mobile"
                     required
                   >
-                    <option>Turkcell Mobil</option>
-                    <option>Vodafone Mobil</option>
-                    <option>Turkcell Sabit</option>
-                    <option>Vodafone Sabit</option>
+                    <option value="turkcell_mobile">Turkcell Mobil</option>
+                    <option value="vodafone_mobile">Vodafone Mobil</option>
+                    <option value="turkcell_fixed">Turkcell Sabit</option>
+                    <option value="vodafone_fixed">Vodafone Sabit</option>
                   </select>
                 </label>
                 <label className="field">
-                  <span>İş tipi</span>
+                  <span>{text("İş tipi", "Work type")}</span>
                   <select
                     name="jobType"
-                    defaultValue="Arıza müdahalesi"
+                    defaultValue="fault_response"
                     required
                   >
-                    <option>Arıza müdahalesi</option>
-                    <option>Yakıt takviyesi</option>
-                    <option>Periyodik bakım</option>
-                    <option>Saha kontrolü</option>
+                    <option value="fault_response">{text("Arıza müdahalesi", "Fault response")}</option>
+                    <option value="fuel_supply">{text("Yakıt takviyesi", "Fuel supply")}</option>
+                    <option value="periodic_maintenance">{text("Periyodik bakım", "Periodic maintenance")}</option>
+                    <option value="site_inspection">{text("Saha kontrolü", "Site inspection")}</option>
                   </select>
                 </label>
                 <label className="field">
-                  <span>Saha</span>
+                  <span>{text("Saha", "Site")}</span>
                   <select
                     name="siteId"
                     value={selectedSiteId}
@@ -3137,7 +4139,7 @@ function App() {
                     required
                   >
                     <option value="" disabled>
-                      Saha seçin
+                      {text("Saha seçin", "Select a site")}
                     </option>
                     {sites.map((site) => (
                       <option key={site.id} value={site.id}>
@@ -3147,13 +4149,14 @@ function App() {
                   </select>
                 </label>
                 <label className="field">
-                  <span>Gerekli personel</span>
+                  <span>{text("Gerekli personel (ilk sürüm)", "Required personnel (first release)")}</span>
                   <input
                     name="personnelCount"
                     type="number"
                     min="1"
-                    max="20"
-                    defaultValue="1"
+                    max="1"
+                    value="1"
+                    readOnly
                     required
                   />
                 </label>
@@ -3161,7 +4164,7 @@ function App() {
               {selectedSiteId && (
                 <div className="assigned-vehicle">
                   <span>
-                    <MapPin size={17} /> Seçili saha
+                    <MapPin size={17} /> {text("Seçili saha", "Selected site")}
                   </span>
                   <strong>
                     {sites.find((site) => site.id === selectedSiteId)?.name}
@@ -3172,10 +4175,10 @@ function App() {
                 </div>
               )}
               <label className="field vehicle-required-field">
-                <span>Araç gereksinimi</span>
+                <span>{text("Araç gereksinimi", "Vehicle requirement")}</span>
                 <span className="checkbox-line">
-                  <input name="vehicleRequired" type="checkbox" /> Bu iş için
-                  araç zorunlu
+                  <input name="vehicleRequired" type="checkbox" />{" "}
+                  {text("Bu iş için araç zorunlu", "A vehicle is required for this work")}
                 </span>
               </label>
               <div className="modal-actions">
@@ -3184,7 +4187,7 @@ function App() {
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                 >
-                  Vazgeç
+                  {text("Vazgeç", "Cancel")}
                 </button>
                 <button
                   className="primary-button"
@@ -3192,7 +4195,7 @@ function App() {
                   disabled={!selectedSiteId}
                 >
                   <Plus size={18} />
-                  İş emrini oluştur
+                  {text("İş emrini oluştur", "Create work order")}
                 </button>
               </div>
             </form>

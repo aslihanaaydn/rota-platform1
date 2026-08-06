@@ -3,11 +3,11 @@ import { canEditWorkOrder, getRolePermissions } from "./permissions";
 
 describe("RotaTakip web role permissions", () => {
   it.each([
-    ["personnel", false, false, false, false, false, false],
-    ["field_manager", false, false, false, false, false, false],
-    ["province_manager", true, true, true, false, false, false],
-    ["region_manager", true, true, true, false, true, false],
-    ["superadmin", true, true, true, true, true, true],
+    ["personnel", false, false, false, false, false, false, false],
+    ["field_manager", false, false, false, true, false, false, false],
+    ["province_manager", true, true, true, true, false, false, false],
+    ["region_manager", true, true, true, true, false, true, false],
+    ["superadmin", true, true, true, true, true, true, true],
   ])(
     "applies the %s capability matrix",
     (
@@ -15,6 +15,7 @@ describe("RotaTakip web role permissions", () => {
       canCreateWorkOrder,
       canCloseWorkOrder,
       canReleaseAnyVehicle,
+      canViewVehicleHistory,
       canCreatePersonnel,
       canCreateVehicle,
       canCreateSite,
@@ -23,6 +24,7 @@ describe("RotaTakip web role permissions", () => {
         canCreateWorkOrder,
         canCloseWorkOrder,
         canReleaseAnyVehicle,
+        canViewVehicleHistory,
         canCreatePersonnel,
         canCreateVehicle,
         canCreateSite,
@@ -61,6 +63,7 @@ describe("RotaTakip web role permissions", () => {
       canCreateWorkOrder: false,
       canCloseWorkOrder: false,
       canReleaseAnyVehicle: false,
+      canViewVehicleHistory: false,
       canCreatePersonnel: false,
       canCreateVehicle: false,
       canCreateSite: false,

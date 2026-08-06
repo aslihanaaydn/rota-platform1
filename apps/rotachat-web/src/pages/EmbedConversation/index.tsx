@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import config from "../../config";
+import { translateKnownSystemMessage } from "../../utils/systemMessages";
 import "./embed-conversation.scss";
 
 interface EmbedUser {
@@ -254,7 +255,7 @@ const EmbedConversation = () => {
             if (message.messageType === "system") {
               return (
                 <div className="embed-conversation__system" key={message.id}>
-                  <span>{message.content}</span>
+                  <span>{translateKnownSystemMessage(message.content, t)}</span>
                   <time dateTime={message.createdAt}>
                     {formatTime(message.createdAt)}
                   </time>
@@ -287,7 +288,9 @@ const EmbedConversation = () => {
                   <div className="embed-message__bubble">
                     {message.deletedAt
                       ? t("embed.deletedMessage")
-                      : message.content}
+                      : sender?.isBot
+                        ? translateKnownSystemMessage(message.content, t)
+                        : message.content}
                     {!message.deletedAt && message.updatedAt && (
                       <small>{t("embed.edited")}</small>
                     )}

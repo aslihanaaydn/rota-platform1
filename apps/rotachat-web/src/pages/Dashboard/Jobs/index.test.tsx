@@ -1,25 +1,40 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { vi } from "vitest";
 import {
   claimWorkOrder,
   getAvailableVehicles,
+  getCurrentWorkOrder,
   getOperationsContext,
   getPendingWorkOrders,
+  releaseVehicle,
+  updateWorkOrderStatus,
 } from "../../../api/operations";
 import Jobs from ".";
 
 vi.mock("../../../api/operations", () => ({
   claimWorkOrder: vi.fn(),
   getAvailableVehicles: vi.fn(),
+  getCurrentWorkOrder: vi.fn(),
   getOperationsContext: vi.fn(),
   getPendingWorkOrders: vi.fn(),
+  releaseVehicle: vi.fn(),
+  updateWorkOrderStatus: vi.fn(),
 }));
 
 const mockedClaim = vi.mocked(claimWorkOrder);
 const mockedGetVehicles = vi.mocked(getAvailableVehicles);
+const mockedGetCurrentWorkOrder = vi.mocked(getCurrentWorkOrder);
 const mockedGetContext = vi.mocked(getOperationsContext);
 const mockedGetWorkOrders = vi.mocked(getPendingWorkOrders);
+const mockedReleaseVehicle = vi.mocked(releaseVehicle);
+const mockedUpdateStatus = vi.mocked(updateWorkOrderStatus);
 
 describe("Jobs", () => {
   beforeEach(() => {
@@ -58,11 +73,15 @@ describe("Jobs", () => {
       region: "Marmara",
       province: "İstanbul",
     });
+    mockedGetCurrentWorkOrder.mockResolvedValue(null);
     mockedClaim.mockResolvedValue({} as never);
+    mockedReleaseVehicle.mockResolvedValue({} as never);
+    mockedUpdateStatus.mockResolvedValue({} as never);
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("requires and forwards a matching vehicle when accepting work", async () => {
@@ -78,6 +97,193 @@ describe("Jobs", () => {
 
     await waitFor(() => {
       expect(mockedClaim).toHaveBeenCalledWith("wo_1", "vehicle_1");
+    });
+    expect(await screen.findByText("Work accepted")).toBeVisible();
+    expect(screen.getByText(/34 RTA 101 · Ford Transit/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "View current work" }),
+    ).toBeVisible();
+  });
+
+  it("automatically reuses the personnel vehicle for required work", async () => {
+    mockedGetVehicles.mockResolvedValue([
+      {
+        id: "held_vehicle",
+        plate: "34 RTA 202",
+        model: "Renault Master",
+        region: "Marmara",
+        province: "İstanbul",
+        status: "assigned",
+        currentPersonnelId: "profile_1",
+      },
+    ]);
+
+    render(<Jobs />);
+
+    const acceptButton = await screen.findByRole("button", {
+      name: "Accept job",
+    });
+    await waitFor(() => expect(acceptButton).toBeEnabled());
+    expect(screen.getByLabelText(/34 RTA 202/)).toBeChecked();
+
+    fireEvent.click(acceptButton);
+    await waitFor(() => {
+      expect(mockedClaim).toHaveBeenCalledWith("wo_1", "held_vehicle");
+    });
+  });
+
+  it("shows and releases the personnel vehicle outside the selected job scope", async () => {
+    mockedGetVehicles.mockResolvedValue([
+      {
+        id: "held_vehicle",
+        plate: "06 RTA 303",
+        model: "Toyota Hilux",
+        region: "İç Anadolu",
+        province: "Ankara",
+        status: "assigned",
+        currentPersonnelId: "profile_1",
+        assignedAt: "2026-08-07T08:30:00.000Z",
+      },
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<Jobs />);
+
+    expect(await screen.findByText("My assigned vehicle")).toBeVisible();
+    expect(screen.getByText(/06 RTA 303/)).toBeVisible();
+    expect(screen.queryByLabelText(/06 RTA 303/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Release vehicle" }));
+
+    await waitFor(() => {
+      expect(mockedReleaseVehicle).toHaveBeenCalledWith("held_vehicle");
+      expect(mockedGetVehicles).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("shows current work instead of the claim pool when personnel is busy", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_1",
+      code: "DEMO-WO-001",
+      title: "Jeneratör yakıt ikmali",
+      description: "Aktif saha işi",
+      operator: "turkcell_mobile",
+      workType: "fuel_supply",
+      region: "Marmara",
+      province: "İstanbul",
+      address: "Demo saha",
+      latitude: 41,
+      longitude: 29,
+      vehicleRequired: false,
+      currentPersonnelId: "profile_1",
+      status: "accepted",
+      createdAt: "2026-08-07T00:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    expect(await screen.findByText("Jeneratör yakıt ikmali")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Accept job" })).toBeNull();
+  });
+
+  it("updates current work progress from RotaChat", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_1",
+      code: "DEMO-WO-001",
+      title: "Generator refuel",
+      description: "Active field work",
+      operator: "turkcell_mobile",
+      workType: "fuel_supply",
+      region: "Marmara",
+      province: "Istanbul",
+      address: "Demo site",
+      latitude: 41,
+      longitude: 29,
+      vehicleRequired: false,
+      currentPersonnelId: "profile_1",
+      status: "accepted",
+      createdAt: "2026-08-07T00:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start journey" }),
+    );
+
+    await waitFor(() => {
+      expect(mockedUpdateStatus).toHaveBeenCalledWith("active_1", "en_route");
+    });
+  });
+
+  it("shows pause details and lets personnel clear a vehicle selection", async () => {
+    mockedGetVehicles.mockResolvedValue([
+      {
+        id: "vehicle_1",
+        plate: "34 RTA 101",
+        model: "Ford Transit",
+        region: "Marmara",
+        province: "Istanbul",
+        status: "available",
+      },
+    ]);
+    mockedGetWorkOrders.mockResolvedValue([
+      {
+        id: "paused_1",
+        code: "DEMO-WO-PAUSED",
+        title: "Paused maintenance",
+        description: "Waiting for another person",
+        operator: "turkcell_mobile",
+        workType: "periodic_maintenance",
+        region: "Marmara",
+        province: "Istanbul",
+        address: "Demo site",
+        latitude: 41,
+        longitude: 29,
+        vehicleRequired: true,
+        status: "paused",
+        createdAt: "2026-08-06T10:00:00.000Z",
+        updatedAt: "2026-08-07T11:30:00.000Z",
+      },
+    ]);
+
+    render(<Jobs />);
+
+    expect(await screen.findByText("Paused")).toBeVisible();
+    expect(screen.getByText(/^Paused:/)).toBeVisible();
+
+    const vehicle = screen.getByLabelText(/34 RTA 101/);
+    fireEvent.click(vehicle);
+    expect(vehicle).toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear vehicle selection" }),
+    );
+    expect(vehicle).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Accept job" })).toBeDisabled();
+  });
+
+  it("refreshes the operations pool in the background", async () => {
+    let refresh: TimerHandler | undefined;
+    vi.spyOn(window, "setInterval").mockImplementation((handler, delay) => {
+      if (delay === 5_000) {
+        refresh = handler;
+      }
+      return 1 as any;
+    });
+
+    render(<Jobs />);
+    await screen.findByText("Waiting for acceptance");
+    expect(mockedGetWorkOrders).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      if (typeof refresh === "function") {
+        refresh();
+      }
+    });
+
+    await waitFor(() => {
+      expect(mockedGetWorkOrders).toHaveBeenCalledTimes(2);
     });
   });
 });

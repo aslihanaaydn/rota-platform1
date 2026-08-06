@@ -3,6 +3,7 @@ export interface PendingMessageFocus {
   messageId: string;
   conversationType: "direct" | "group" | "management";
   parentConversationId: string | null;
+  messageCreatedAt?: string;
 }
 
 const MESSAGE_FOCUS_KEY = "ello:pending-message-focus";
@@ -28,4 +29,11 @@ export const readPendingMessageFocus = (): PendingMessageFocus | null => {
 
 export const clearPendingMessageFocus = () => {
   window.sessionStorage.removeItem(MESSAGE_FOCUS_KEY);
+};
+
+export const getMessageFocusBefore = (createdAt: string) => {
+  const timestamp = new Date(createdAt).getTime();
+  return Number.isFinite(timestamp)
+    ? new Date(timestamp + 1).toISOString()
+    : undefined;
 };

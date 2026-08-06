@@ -1109,6 +1109,16 @@ export class ConversationsService implements OnModuleInit {
           !this.getConversationPreference(conversation.id, userId).isDeleted,
       )
       .filter((conversation) => {
+        if (query.archived === undefined) {
+          return true;
+        }
+
+        return (
+          this.isConversationArchivedForUser(conversation, userId) ===
+          query.archived
+        );
+      })
+      .filter((conversation) => {
         if (!query.type) {
           return true;
         }
@@ -2812,9 +2822,19 @@ export class ConversationsService implements OnModuleInit {
     return {
       ...conversation,
       isBookmarked: preference.isBookmarked,
-      isArchived: preference.isArchived,
+      isArchived: this.isConversationArchivedForUser(conversation, userId),
       isMuted: preference.isMuted,
     };
+  }
+
+  private isConversationArchivedForUser(
+    conversation: ConversationRecord,
+    userId: string,
+  ) {
+    return (
+      conversation.status === ConversationStatus.Archived ||
+      this.getConversationPreference(conversation.id, userId).isArchived
+    );
   }
 
   private async setConversationPreference(

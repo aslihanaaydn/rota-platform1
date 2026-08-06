@@ -17,7 +17,6 @@ import {
   getChatUserDetails,
   getChatUserConversations,
   getChannelDetails,
-  getArchiveContact,
   getContacts,
   readConversation,
 } from "../../../redux/actions";
@@ -44,6 +43,10 @@ import {
   showSuccessNotification,
 } from "../../../helpers/notifications";
 import { useTranslation } from "react-i18next";
+import {
+  ArchivedConversationPage,
+  getArchivedConversationsPage,
+} from "../../../api/chats";
 
 interface IndexProps {}
 type ChatListView = "groups" | "direct" | "archive";
@@ -63,7 +66,6 @@ const Index = (props: IndexProps) => {
       isContactsAdded: props.isContactsAdded,
       selectedChat: props.selectedChat,
       isFavouriteContactToggled: props.isFavouriteContactToggled,
-      archiveContacts: props.archiveContacts,
       isContactArchiveToggled: props.isContactArchiveToggled,
       chatUserDetails: props.chatUserDetails,
     }),
@@ -78,13 +80,17 @@ const Index = (props: IndexProps) => {
     isContactsAdded,
     selectedChat,
     isFavouriteContactToggled,
-    archiveContacts,
     isContactArchiveToggled,
     chatUserDetails,
   } = useAppSelector(errorData);
   const [invitations, setInvitations] = useState<ContactInvitation[]>([]);
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
   const [activeView, setActiveView] = useState<ChatListView>("groups");
+  const [archiveContacts, setArchiveContacts] = useState<Array<any>>([]);
+  const [archivePageInfo, setArchivePageInfo] = useState<
+    ArchivedConversationPage["pageInfo"] | null
+  >(null);
+  const [archiveLoading, setArchiveLoading] = useState(false);
   const [processingInvitationId, setProcessingInvitationId] = useState<
     string | null
   >(null);
@@ -98,6 +104,29 @@ const Index = (props: IndexProps) => {
       );
     }
   }, [t]);
+
+  const loadArchivePage = useCallback(
+    async (offset = 0) => {
+      setArchiveLoading(true);
+      try {
+        const page = await getArchivedConversationsPage(offset);
+        setArchiveContacts(current => {
+          if (offset === 0) return page.items;
+          const knownIds = new Set(current.map(item => item.id));
+          return [
+            ...current,
+            ...page.items.filter(item => !knownIds.has(item.id)),
+          ];
+        });
+        setArchivePageInfo(page.pageInfo);
+      } catch (error: any) {
+        showErrorNotification(String(error || t("chat.archiveLoadFailed")));
+      } finally {
+        setArchiveLoading(false);
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     refreshInvitations();
@@ -248,17 +277,17 @@ const Index = (props: IndexProps) => {
   archive contacts
   */
   useEffect(() => {
-    dispatch(getArchiveContact());
-  }, [dispatch]);
+    void loadArchivePage(0);
+  }, [loadArchivePage]);
   useEffect(() => {
     if (isContactArchiveToggled) {
-      dispatch(getArchiveContact());
+      void loadArchivePage(0);
       dispatch(getFavourites());
       dispatch(getDirectMessages());
       dispatch(getChannels());
       dispatch(getChatUserDetails(chatUserDetails.id));
     }
-  }, [dispatch, isContactArchiveToggled, chatUserDetails.id]);
+  }, [dispatch, isContactArchiveToggled, chatUserDetails.id, loadArchivePage]);
 
   //serach recent user
   const searchUsers = () => {
@@ -413,6 +442,15 @@ const Index = (props: IndexProps) => {
               archiveContacts={archiveContacts}
               selectedChat={selectedChat}
               onSelectChat={onSelectChat}
+              hasMore={archivePageInfo?.hasMore ?? false}
+              loading={archiveLoading}
+              onLoadMore={() => {
+                if (archivePageInfo?.hasMore && !archiveLoading) {
+                  void loadArchivePage(
+                    archivePageInfo.offset + archivePageInfo.limit,
+                  );
+                }
+              }}
             />
           )}
 

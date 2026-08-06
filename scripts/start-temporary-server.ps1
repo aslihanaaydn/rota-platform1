@@ -1,13 +1,61 @@
 [CmdletBinding()]
 param(
     [switch]$Build,
+    [switch]$SkipBuild,
+    [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE,
     [ValidateRange(30, 300)]
-    [int]$WaitSeconds = 120
+    [int]$WaitSeconds = 150
 )
 
 $ErrorActionPreference = "Stop"
-$tunnelName = "rotachat-quick-tunnel"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$runtimeDirectory = Join-Path $repoRoot ".runtime"
+$stateFile = Join-Path $runtimeDirectory "temporary-public-server.json"
+$chatTunnelName = "rotaplatform-rotachat-quick-tunnel"
+$trackingTunnelName = "rotaplatform-rotatakip-quick-tunnel"
+$legacyTunnelName = "rotachat-quick-tunnel"
+$tunnelNames = @($chatTunnelName, $trackingTunnelName, $legacyTunnelName)
+
+function Resolve-PlatformEnvFile {
+    param([string]$RequestedEnvFile)
+
+    if ($RequestedEnvFile) {
+        $candidate = if ([System.IO.Path]::IsPathRooted($RequestedEnvFile)) {
+            $RequestedEnvFile
+        } else {
+            Join-Path $repoRoot $RequestedEnvFile
+        }
+    } else {
+        $localEnvFile = Join-Path $repoRoot ".env"
+        $candidate = if (Test-Path -LiteralPath $localEnvFile) {
+            $localEnvFile
+        } else {
+            Join-Path $repoRoot ".env.docker.dev"
+        }
+    }
+
+    if (-not (Test-Path -LiteralPath $candidate)) {
+        throw "Environment file was not found: $candidate"
+    }
+    return (Resolve-Path -LiteralPath $candidate).Path
+}
+
+function Get-EnvValue {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$Name,
+        [string]$DefaultValue
+    )
+
+    $prefix = "$Name="
+    $line = Get-Content -LiteralPath $Path | Where-Object {
+        $_.TrimStart().StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+    } | Select-Object -First 1
+    if (-not $line) {
+        return $DefaultValue
+    }
+    return $line.Substring($line.IndexOf("=") + 1).Trim()
+}
 
 function Invoke-Docker {
     param([Parameter(Mandatory)][string[]]$Arguments)
@@ -18,30 +66,45 @@ function Invoke-Docker {
     }
 }
 
-function Wait-ForFrontend {
-    param([int]$TimeoutSeconds)
-
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while ((Get-Date) -lt $deadline) {
-        try {
-            $response = Invoke-WebRequest `
-                -Uri "http://127.0.0.1:5173/healthz" `
-                -UseBasicParsing `
-                -TimeoutSec 3
-            if ($response.StatusCode -eq 200) {
-                return
-            }
-        } catch {
-            Start-Sleep -Seconds 2
+function Remove-TunnelContainers {
+    foreach ($name in $tunnelNames) {
+        $existing = docker ps `
+            --all `
+            --filter "name=^/$name$" `
+            --format "{{.Names}}"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Docker tunnel containers could not be inspected."
+        }
+        if ($existing -contains $name) {
+            Invoke-Docker -Arguments @("rm", "--force", $name)
         }
     }
+}
 
-    throw "Frontend did not become healthy within $TimeoutSeconds seconds."
+function Start-QuickTunnel {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$OriginUrl
+    )
+
+    Invoke-Docker -Arguments @(
+        "run",
+        "--detach",
+        "--name",
+        $Name,
+        "--network",
+        "rotachat_network",
+        "cloudflare/cloudflared:latest",
+        "tunnel",
+        "--no-autoupdate",
+        "--url",
+        $OriginUrl
+    )
 }
 
 function Wait-ForTunnelUrl {
     param(
-        [string]$ContainerName,
+        [Parameter(Mandatory)][string]$ContainerName,
         [int]$TimeoutSeconds
     )
 
@@ -49,8 +112,7 @@ function Wait-ForTunnelUrl {
     while ((Get-Date) -lt $deadline) {
         $previousErrorActionPreference = $ErrorActionPreference
         try {
-            # cloudflared writes normal informational logs to stderr. Windows
-            # PowerShell otherwise promotes those lines to terminating errors.
+            # cloudflared writes informational output to stderr.
             $ErrorActionPreference = "Continue"
             $logs = docker logs $ContainerName 2>&1 | Out-String
             $logsExitCode = $LASTEXITCODE
@@ -75,7 +137,7 @@ function Wait-ForTunnelUrl {
             --format "{{.State.Running}}" `
             $ContainerName 2>$null
         if ($LASTEXITCODE -ne 0 -or $running.Trim() -ne "true") {
-            throw "Cloudflare tunnel container stopped before producing a URL."
+            throw "Cloudflare tunnel stopped before producing a public URL."
         }
 
         Start-Sleep -Seconds 2
@@ -84,75 +146,135 @@ function Wait-ForTunnelUrl {
     throw "Cloudflare did not provide a public URL within $TimeoutSeconds seconds."
 }
 
-function Wait-ForPublicTunnel {
+function Test-PublicPath {
     param(
-        [string]$PublicUrl,
-        [int]$TimeoutSeconds
+        [Parameter(Mandatory)][string]$PublicUrl,
+        [Parameter(Mandatory)][string]$Path,
+        [switch]$SocketHandshake
     )
 
-    if (-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)) {
-        Write-Warning "Public DNS readiness could not be checked on this system."
-        return
-    }
+    $targetUrl = "$($PublicUrl.TrimEnd('/'))$Path"
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $curlArguments = @(
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--max-time",
+            "12"
+        )
 
-    if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) {
-        Write-Warning "Public tunnel health could not be checked because curl.exe is unavailable."
-        return
-    }
-
-    $hostName = ([Uri]$PublicUrl).DnsSafeHost
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-
-    Write-Host "Waiting for the public URL to become reachable..."
-    while ((Get-Date) -lt $deadline) {
-        try {
-            $record = Resolve-DnsName `
-                -Name $hostName `
-                -Server "1.1.1.1" `
-                -Type A `
-                -ErrorAction Stop |
-                Where-Object { $_.IPAddress } |
-                Select-Object -First 1
-
-            if ($record.IPAddress) {
-                & curl.exe `
-                    --silent `
-                    --show-error `
-                    --fail `
-                    --max-time 10 `
-                    --resolve "$($hostName):443:$($record.IPAddress)" `
-                    "$PublicUrl/healthz" *> $null
-
-                if ($LASTEXITCODE -eq 0) {
-                    return
+        if (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) {
+            try {
+                $record = Resolve-DnsName `
+                    -Name ([Uri]$PublicUrl).DnsSafeHost `
+                    -Server "1.1.1.1" `
+                    -Type A `
+                    -ErrorAction Stop |
+                    Where-Object { $_.IPAddress } |
+                    Select-Object -First 1
+                if ($record.IPAddress) {
+                    $curlArguments += @(
+                        "--resolve",
+                        "$(([Uri]$PublicUrl).DnsSafeHost):443:$($record.IPAddress)"
+                    )
                 }
+            } catch {
+                return $false
             }
-        } catch {
-            # Quick-tunnel DNS records commonly need a few seconds to propagate.
         }
 
-        Start-Sleep -Seconds 2
-    }
-
-    throw "Cloudflare created a URL, but it did not become reachable within $TimeoutSeconds seconds."
-}
-
-function Test-SystemDns {
-    param([string]$PublicUrl)
-
-    if (-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)) {
+        $output = & curl.exe @curlArguments $targetUrl 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            return $false
+        }
+        if ($SocketHandshake) {
+            return ($output | Out-String) -match '^0\{'
+        }
         return $true
     }
 
     try {
-        Resolve-DnsName `
-            -Name ([Uri]$PublicUrl).DnsSafeHost `
-            -Type A `
-            -ErrorAction Stop *> $null
-        return $true
+        $response = Invoke-WebRequest `
+            -Uri $targetUrl `
+            -UseBasicParsing `
+            -TimeoutSec 12
+        if ($SocketHandshake) {
+            return $response.StatusCode -eq 200 -and $response.Content -match '^0\{'
+        }
+        return $response.StatusCode -eq 200
     } catch {
         return $false
     }
+}
+
+function Wait-ForPublicApplication {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$PublicUrl,
+        [switch]$IncludeSocket,
+        [int]$TimeoutSeconds
+    )
+
+    $checks = @(
+        @{ Path = "/healthz"; Socket = $false },
+        @{ Path = "/api/health"; Socket = $false }
+    )
+    if ($IncludeSocket) {
+        $checks += @{ Path = "/socket.io/?EIO=4&transport=polling"; Socket = $true }
+    }
+
+    Write-Host "Waiting for public $Name checks..."
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $allReady = $true
+        foreach ($check in $checks) {
+            if (-not (Test-PublicPath `
+                -PublicUrl $PublicUrl `
+                -Path $check.Path `
+                -SocketHandshake:$check.Socket)) {
+                $allReady = $false
+                break
+            }
+        }
+        if ($allReady) {
+            Write-Host "PASS public $Name" -ForegroundColor Green
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    throw "Cloudflare created $PublicUrl, but $Name did not become ready."
+}
+
+function Set-RotaTakipRotaChatUrl {
+    param([Parameter(Mandatory)][string]$Url)
+
+    $previousValue = [Environment]::GetEnvironmentVariable(
+        "ROTACHAT_WEB_URL",
+        "Process"
+    )
+    try {
+        $env:ROTACHAT_WEB_URL = $Url
+        Invoke-Docker -Arguments @(
+            "compose",
+            "--env-file",
+            $script:resolvedEnvFile,
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "rotatakip-api"
+        )
+    } finally {
+        if ($null -eq $previousValue) {
+            Remove-Item Env:ROTACHAT_WEB_URL -ErrorAction SilentlyContinue
+        } else {
+            $env:ROTACHAT_WEB_URL = $previousValue
+        }
+    }
+
+    & (Join-Path $PSScriptRoot "verify-platform-readiness.ps1") `
+        -TimeoutSeconds $WaitSeconds
 }
 
 Set-Location $repoRoot
@@ -161,63 +283,93 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Docker was not found. Install and start Docker Desktop first."
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $repoRoot ".env"))) {
-    throw "Root .env file is missing. Create it from .env.compose.example first."
-}
-
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
-    throw "Docker Engine is not running. Start Docker Desktop and wait for Engine running."
+    throw "Docker Engine is not running. Start Docker Desktop and try again."
 }
 
-Invoke-Docker -Arguments @("compose", "config", "--quiet")
+$resolvedEnvFile = Resolve-PlatformEnvFile -RequestedEnvFile $EnvFile
+$configuredRotaChatUrl = Get-EnvValue `
+    -Path $resolvedEnvFile `
+    -Name "ROTACHAT_WEB_URL" `
+    -DefaultValue "http://localhost:5173"
+$chatUrl = $null
+$trackingUrl = $null
+$trackingApiUsesPublicChat = $false
 
-$composeArguments = @("compose", "up", "-d")
-if ($Build) {
-    $composeArguments += "--build"
+try {
+    Write-Host "Starting the complete Rota Platform stack..."
+    & (Join-Path $PSScriptRoot "start-dev-docker.ps1") `
+        -EnvFile $resolvedEnvFile `
+        -SkipBuild:$SkipBuild
+
+    Remove-TunnelContainers
+
+    Write-Host "Starting the RotaChat Cloudflare tunnel..."
+    Start-QuickTunnel `
+        -Name $chatTunnelName `
+        -OriginUrl "http://rotachat-web:8080"
+    $chatUrl = Wait-ForTunnelUrl `
+        -ContainerName $chatTunnelName `
+        -TimeoutSeconds $WaitSeconds
+    Wait-ForPublicApplication `
+        -Name "RotaChat" `
+        -PublicUrl $chatUrl `
+        -IncludeSocket `
+        -TimeoutSeconds $WaitSeconds
+
+    Write-Host "Connecting RotaTakip iframe links to public RotaChat..."
+    $trackingApiUsesPublicChat = $true
+    Set-RotaTakipRotaChatUrl -Url $chatUrl
+
+    Write-Host "Starting the RotaTakip Cloudflare tunnel..."
+    Start-QuickTunnel `
+        -Name $trackingTunnelName `
+        -OriginUrl "http://rotatakip-web:8080"
+    $trackingUrl = Wait-ForTunnelUrl `
+        -ContainerName $trackingTunnelName `
+        -TimeoutSeconds $WaitSeconds
+    Wait-ForPublicApplication `
+        -Name "RotaTakip" `
+        -PublicUrl $trackingUrl `
+        -TimeoutSeconds $WaitSeconds
+
+    New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
+    @{
+        startedAt = (Get-Date).ToString("o")
+        envFile = $resolvedEnvFile
+        configuredRotaChatUrl = $configuredRotaChatUrl
+        rotaChatUrl = $chatUrl
+        rotaTakipUrl = $trackingUrl
+    } | ConvertTo-Json | Set-Content -LiteralPath $stateFile -Encoding UTF8
+} catch {
+    Write-Warning "Temporary publication failed; cleaning up tunnel state."
+    try {
+        Remove-TunnelContainers
+    } catch {
+        Write-Warning $_.Exception.Message
+    }
+    if ($trackingApiUsesPublicChat) {
+        try {
+            Set-RotaTakipRotaChatUrl -Url $configuredRotaChatUrl
+        } catch {
+            Write-Warning "RotaTakip local chat URL could not be restored automatically."
+        }
+    }
+    Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+    throw
 }
-
-Write-Host "Starting RotaChat Docker services..."
-Invoke-Docker -Arguments $composeArguments
-Wait-ForFrontend -TimeoutSeconds $WaitSeconds
-
-$existingTunnel = docker ps `
-    --all `
-    --filter "name=^/$tunnelName$" `
-    --format "{{.Names}}"
-if ($existingTunnel -contains $tunnelName) {
-    Write-Host "Removing the previous temporary tunnel..."
-    Invoke-Docker -Arguments @("rm", "--force", $tunnelName)
-}
-
-Write-Host "Starting a temporary Cloudflare tunnel..."
-Invoke-Docker -Arguments @(
-    "run",
-    "--detach",
-    "--name",
-    $tunnelName,
-    "cloudflare/cloudflared:latest",
-    "tunnel",
-    "--no-autoupdate",
-    "--url",
-    "http://host.docker.internal:5173"
-)
-
-$publicUrl = Wait-ForTunnelUrl `
-    -ContainerName $tunnelName `
-    -TimeoutSeconds $WaitSeconds
-Wait-ForPublicTunnel `
-    -PublicUrl $publicUrl `
-    -TimeoutSeconds $WaitSeconds
 
 Write-Host ""
-Write-Host "RotaChat is ready." -ForegroundColor Green
-Write-Host "Local:  http://localhost:5173"
-Write-Host "Public: $publicUrl" -ForegroundColor Cyan
-if (-not (Test-SystemDns -PublicUrl $publicUrl)) {
-    Write-Warning "The tunnel is live, but Windows DNS still has the earlier NXDOMAIN response cached."
-    Write-Host "Wait briefly or enable Secure DNS (Cloudflare 1.1.1.1) in the browser before opening the link."
-}
+Write-Host "Rota Platform is public and ready." -ForegroundColor Green
 Write-Host ""
-Write-Host "The public URL is temporary. Stop it with:"
-Write-Host "npm.cmd run server:temporary:stop"
+Write-Host "RotaChat"
+Write-Host "  Local:  http://localhost:5173"
+Write-Host "  Public: $chatUrl" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "RotaTakip"
+Write-Host "  Local:  http://localhost:5174"
+Write-Host "  Public: $trackingUrl" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "These URLs are temporary and change on each publication."
+Write-Host "Stop public access with: npm.cmd run platform:unpublish"

@@ -121,6 +121,45 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     ).toBe(2);
   });
 
+  it('returns a persisted decline result and then hides the work from that person', async () => {
+    const admin = await authService.login({
+      email: 'persistence-admin@example.com',
+      password: 'Persistence-admin-123!',
+    });
+    const workOrder = await workOrdersService.create(
+      {
+        code: 'PERSIST-WO-DECLINE',
+        title: 'Persistence decline test',
+        description: 'Persist and return a personnel decline without a 403.',
+        operator: 'turkcell_mobile',
+        workType: 'site_inspection',
+        region: 'Marmara',
+        province: 'Istanbul',
+        siteId: 'PERSIST-SITE-001',
+        mapPinCode: 'PERSIST-PIN-DECLINE',
+        address: 'Istanbul',
+        latitude: 41.0082,
+        longitude: 28.9784,
+        requiredPersonnelCount: 1,
+        vehicleRequired: false,
+        createdBy: admin.user.id,
+      },
+      admin.user,
+    );
+
+    await expect(
+      workOrdersService.decline(workOrder.id, personnelSession.user),
+    ).resolves.toMatchObject({
+      id: workOrder.id,
+      declinedPersonnelIds: [personnelSession.user.personnelId],
+    });
+    await expect(
+      workOrdersService.findPending(personnelSession.user),
+    ).resolves.not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: workOrder.id })]),
+    );
+  });
+
   it('uses the persisted platform role as the claim authority', async () => {
     const admin = await authService.login({
       email: 'persistence-admin@example.com',
@@ -404,6 +443,19 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         releasedByRole: 'superadmin',
       });
       expect(releaseAudit.releasedAt).toBeInstanceOf(Date);
+      await expect(
+        vehiclesService.findAssignmentHistory(
+          persistedVehicleId,
+          adminSession.user,
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({
+          personnelName: expect.any(String),
+          workOrderCode: expect.any(String),
+          workOrderTitle: 'Persistence test updated',
+          releasedByName: expect.any(String),
+        }),
+      ]);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

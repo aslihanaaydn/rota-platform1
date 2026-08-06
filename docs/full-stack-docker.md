@@ -5,6 +5,20 @@ servislerini ayni Docker Compose projesinde calistirir.
 
 ## Ilk Kurulum
 
+Demo ve gelistirme icin onerilen yol, yeni clone veya pull sonrasinda tek
+komuttur:
+
+```powershell
+npm.cmd run platform:start
+```
+
+Bu akis hostta paket kurulumu gerektirmeden repodaki `.env.docker.dev` ile
+calisabilir; varsa kok `.env` dosyasini tercih eder. Image build, migration,
+bootstrap, seed ve iki uygulamanin readiness kontrollerini tamamlar.
+
+Asagidaki manuel `.env` adimlari ozel secret veya production-benzeri Compose
+ayari kullanmak isteyenler icindir.
+
 Repo kokunde ornek environment dosyasini kopyala:
 
 ```powershell
@@ -40,8 +54,10 @@ stack yeniden baslatildiginda ayni hesaplar tekrar kullanilir.
 
 Adresler:
 
-- Frontend: `http://localhost:5173`
-- Backend health: `http://localhost:3000/api/health`
+- RotaChat frontend: `http://localhost:5173`
+- RotaTakip frontend: `http://localhost:5174`
+- RotaChat backend health: `http://localhost:3000/api/health`
+- RotaTakip backend health: `http://localhost:3100/api/health`
 - Java health: `http://localhost:8080/health`
 - Java readiness: `http://localhost:8080/ready`
 - Swagger UI: `http://localhost:3000/api/docs`

@@ -40,9 +40,10 @@ export const getChatUserDetails = (selectedChat: string | number | null) => ({
 
 export const getChatUserConversations = (
   selectedChat: string | number | null,
+  before?: string,
 ) => ({
   type: ChatsActionTypes.GET_CHAT_USER_CONVERSATIONS,
-  payload: selectedChat,
+  payload: before ? { id: selectedChat, before } : selectedChat,
 });
 
 export const toggleUserDetailsTab = (value: boolean) => ({

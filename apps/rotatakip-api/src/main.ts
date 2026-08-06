@@ -2,11 +2,13 @@ import { config } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
+import { disableAuthenticatedResponseCaching } from './configure-http-caching';
 
 config({ path: join(__dirname, '..', '.env') });
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  disableAuthenticatedResponseCaching(app);
   const apiPrefix = process.env.API_PREFIX ?? 'api';
   const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5174')
     .split(',')

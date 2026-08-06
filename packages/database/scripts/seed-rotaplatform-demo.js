@@ -3,60 +3,187 @@ const { PrismaClient } = require("@prisma/client");
 
 const prisma = new PrismaClient();
 
-async function main() {
-  if (
-    process.env.NODE_ENV === "production" &&
-    process.env.ALLOW_DEMO_SEED !== "true"
-  ) {
-    throw new Error("Set ALLOW_DEMO_SEED=true to seed a production database.");
+const demoLocations = [
+  {
+    region: ["MARMARA", "Marmara"],
+    province: ["ISTANBUL", "İstanbul", "34"],
+    latitude: 41.0082,
+    longitude: 28.9784,
+  },
+  {
+    region: ["MARMARA", "Marmara"],
+    province: ["BURSA", "Bursa", "16"],
+    latitude: 40.1885,
+    longitude: 29.061,
+  },
+  {
+    region: ["EGE", "Ege"],
+    province: ["IZMIR", "İzmir", "35"],
+    latitude: 38.4237,
+    longitude: 27.1428,
+  },
+  {
+    region: ["EGE", "Ege"],
+    province: ["MUGLA", "Muğla", "48"],
+    latitude: 37.2153,
+    longitude: 28.3636,
+  },
+  {
+    region: ["AKDENIZ", "Akdeniz"],
+    province: ["ANTALYA", "Antalya", "07"],
+    latitude: 36.8969,
+    longitude: 30.7133,
+  },
+  {
+    region: ["AKDENIZ", "Akdeniz"],
+    province: ["ADANA", "Adana", "01"],
+    latitude: 37.0,
+    longitude: 35.3213,
+  },
+  {
+    region: ["IC_ANADOLU", "İç Anadolu"],
+    province: ["ANKARA", "Ankara", "06"],
+    latitude: 39.9334,
+    longitude: 32.8597,
+  },
+  {
+    region: ["IC_ANADOLU", "İç Anadolu"],
+    province: ["KONYA", "Konya", "42"],
+    latitude: 37.8746,
+    longitude: 32.4932,
+  },
+  {
+    region: ["KARADENIZ", "Karadeniz"],
+    province: ["SAMSUN", "Samsun", "55"],
+    latitude: 41.2867,
+    longitude: 36.33,
+  },
+  {
+    region: ["KARADENIZ", "Karadeniz"],
+    province: ["TRABZON", "Trabzon", "61"],
+    latitude: 41.0027,
+    longitude: 39.7168,
+  },
+  {
+    region: ["DOGU_ANADOLU", "Doğu Anadolu"],
+    province: ["ERZURUM", "Erzurum", "25"],
+    latitude: 39.9055,
+    longitude: 41.2658,
+  },
+  {
+    region: ["DOGU_ANADOLU", "Doğu Anadolu"],
+    province: ["MALATYA", "Malatya", "44"],
+    latitude: 38.3552,
+    longitude: 38.3095,
+  },
+  {
+    region: ["GUNEYDOGU_ANADOLU", "Güneydoğu Anadolu"],
+    province: ["GAZIANTEP", "Gaziantep", "27"],
+    latitude: 37.0662,
+    longitude: 37.3833,
+  },
+  {
+    region: ["GUNEYDOGU_ANADOLU", "Güneydoğu Anadolu"],
+    province: ["DIYARBAKIR", "Diyarbakır", "21"],
+    latitude: 37.9144,
+    longitude: 40.2306,
+  },
+];
+
+const operators = [
+  "turkcell_mobile",
+  "vodafone_mobile",
+  "turkcell_fixed",
+  "vodafone_fixed",
+];
+const workTypes = [
+  "fuel_supply",
+  "fault_response",
+  "periodic_maintenance",
+  "site_inspection",
+];
+const workTitles = [
+  "Jeneratör yakıt ikmali",
+  "Baz istasyonu arıza müdahalesi",
+  "Periyodik saha bakımı",
+  "Enerji ve güvenlik kontrolü",
+];
+const vehicleModels = [
+  "Ford Transit",
+  "Renault Master",
+  "Fiat Doblo",
+  "Toyota Hilux",
+];
+
+async function upsertLocationData() {
+  const locations = [];
+  for (const [locationIndex, input] of demoLocations.entries()) {
+    const [regionCode, regionName] = input.region;
+    const [provinceCode, provinceName, plateCode] = input.province;
+    const region = await prisma.rotaRegion.upsert({
+      where: { code: regionCode },
+      create: { code: regionCode, name: regionName },
+      update: { name: regionName },
+    });
+    const province = await prisma.rotaProvince.upsert({
+      where: { regionId_code: { regionId: region.id, code: provinceCode } },
+      create: { regionId: region.id, code: provinceCode, name: provinceName },
+      update: { name: provinceName },
+    });
+
+    for (let siteNumber = 1; siteNumber <= 2; siteNumber += 1) {
+      const suffix = String(siteNumber).padStart(3, "0");
+      const code = `TM-${provinceCode}-${suffix}`;
+      const site = await prisma.rotaSite.upsert({
+        where: { code },
+        create: {
+          regionId: region.id,
+          provinceId: province.id,
+          code,
+          mapPinCode: code,
+          name: `${provinceName} ${siteNumber}. Demo Sahası`,
+          address: `${provinceName} demo operasyon adresi ${siteNumber}`,
+          latitude: input.latitude + siteNumber * 0.012,
+          longitude: input.longitude + siteNumber * 0.012,
+        },
+        update: {
+          regionId: region.id,
+          provinceId: province.id,
+          name: `${provinceName} ${siteNumber}. Demo Sahası`,
+          address: `${provinceName} demo operasyon adresi ${siteNumber}`,
+        },
+      });
+      locations.push({
+        locationIndex,
+        plateCode,
+        region,
+        province,
+        site,
+      });
+    }
   }
+  return locations;
+}
 
-  const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "RotaDemo123!";
-  const passwordHash = await bcrypt.hash(password, 12);
-  const region = await prisma.rotaRegion.upsert({
-    where: { code: "MARMARA" },
-    create: { code: "MARMARA", name: "Marmara" },
-    update: { name: "Marmara" },
-  });
-  const province = await prisma.rotaProvince.upsert({
-    where: {
-      regionId_code: { regionId: region.id, code: "ISTANBUL" },
-    },
-    create: { regionId: region.id, code: "ISTANBUL", name: "İstanbul" },
-    update: { name: "İstanbul" },
-  });
-  const site = await prisma.rotaSite.upsert({
-    where: { code: "TM-EF-132201" },
-    create: {
-      regionId: region.id,
-      provinceId: province.id,
-      code: "TM-EF-132201",
-      mapPinCode: "TM-EF-132201",
-      name: "İstanbul Demo Sahası",
-      address: "İstanbul demo saha adresi",
-      latitude: 41.0082,
-      longitude: 28.9784,
-    },
-    update: {},
-  });
-
+async function upsertUsers(primaryLocation, passwordHash) {
   const teamMembers = [
-    { key: "emir", displayName: "Emir" },
-    { key: "gulsima", displayName: "Gülsima" },
-    { key: "asli", displayName: "Aslı" },
+    { key: "emir", legacyKey: "emir", displayName: "Emir" },
+    { key: "sima", legacyKey: "gulsima", displayName: "Gulsima" },
+    { key: "asli", legacyKey: "asli", displayName: "Asli" },
   ];
   const roleTemplates = [
-    { role: "superadmin", label: "Süperadmin" },
-    { role: "region_manager", label: "Marmara Bölge Sorumlusu" },
-    { role: "province_manager", label: "İstanbul İl Sorumlusu" },
-    { role: "field_manager", label: "İstanbul Saha Sorumlusu" },
-    { role: "user", label: "Saha Kullanıcısı" },
+    { role: "superadmin", slug: "admin", label: "Superadmin" },
+    { role: "region_manager", slug: "bolge", label: "Bolge Sorumlusu" },
+    { role: "province_manager", slug: "il", label: "Il Sorumlusu" },
+    { role: "field_manager", slug: "saha", label: "Saha Sorumlusu" },
+    { role: "user", slug: "personel", label: "Saha Personeli" },
   ];
   const users = teamMembers.flatMap((member) =>
     roleTemplates.map((template) => ({
       key: `${member.key}_${template.role}`,
-      email: `${member.key}.${template.role}@rota.demo`,
-      username: `${member.key}_${template.role}`,
+      legacyEmail: `${member.legacyKey}.${template.role}@rota.demo`,
+      email: `${member.key}.${template.slug}@rota.demo`,
+      username: `${member.key}_${template.slug}`,
       role: template.role,
       fullName: `${member.displayName} ${template.label}`,
     })),
@@ -64,16 +191,23 @@ async function main() {
 
   const seededUsers = {};
   for (const input of users) {
-    const user = await prisma.user.upsert({
-      where: { email: input.email },
-      create: {
-        email: input.email,
-        username: input.username,
-        passwordHash,
-        role: input.role,
-      },
-      update: { username: input.username, role: input.role },
+    const matches = await prisma.user.findMany({
+      where: { email: { in: [input.email, input.legacyEmail] } },
     });
+    if (matches.length > 1) {
+      throw new Error(
+        `Both legacy and simplified demo accounts exist for ${input.email}.`,
+      );
+    }
+    const data = {
+      email: input.email,
+      username: input.username,
+      passwordHash,
+      role: input.role,
+    };
+    const user = matches[0]
+      ? await prisma.user.update({ where: { id: matches[0].id }, data })
+      : await prisma.user.create({ data });
     seededUsers[input.key] = user;
 
     if (input.role !== "superadmin") {
@@ -82,85 +216,105 @@ async function main() {
         create: {
           userId: user.id,
           fullName: input.fullName,
-          regionId: region.id,
-          provinceId: input.role === "region_manager" ? undefined : province.id,
-          siteId:
-            input.role === "field_manager" || input.role === "user"
-              ? site.id
-              : undefined,
+          regionId: primaryLocation.region.id,
+          provinceId:
+            input.role === "region_manager"
+              ? undefined
+              : primaryLocation.province.id,
+          siteId: ["field_manager", "user"].includes(input.role)
+            ? primaryLocation.site.id
+            : undefined,
         },
         update: {
           fullName: input.fullName,
-          regionId: region.id,
-          provinceId: input.role === "region_manager" ? null : province.id,
-          siteId:
-            input.role === "field_manager" || input.role === "user"
-              ? site.id
-              : null,
-          availabilityStatus: "available",
+          regionId: primaryLocation.region.id,
+          provinceId:
+            input.role === "region_manager"
+              ? null
+              : primaryLocation.province.id,
+          siteId: ["field_manager", "user"].includes(input.role)
+            ? primaryLocation.site.id
+            : null,
         },
       });
     }
   }
+  return seededUsers;
+}
 
-  await prisma.rotaVehicle.upsert({
-    where: { plate: "34 RTA 001" },
-    create: {
-      plate: "34 RTA 001",
-      model: "Ford Transit",
-      regionId: region.id,
-      provinceId: province.id,
-      siteId: site.id,
-      latitude: 41.012,
-      longitude: 28.981,
-    },
-    update: { siteId: site.id },
-  });
-  await prisma.rotaVehicle.upsert({
-    where: { plate: "34 RTA 002" },
-    create: {
-      plate: "34 RTA 002",
-      model: "Renault Master",
-      regionId: region.id,
-      provinceId: province.id,
-      siteId: site.id,
-      latitude: 41.015,
-      longitude: 28.975,
-    },
-    update: { siteId: site.id },
-  });
-
-  const creator = seededUsers.emir_superadmin;
-  await prisma.rotaWorkOrder.upsert({
-    where: { code: "DEMO-TM-EF-001" },
-    create: {
-      code: "DEMO-TM-EF-001",
-      title: "Demo saha kontrolü",
-      description: "Rota Platform uçtan uca iş kabulü için demo iş emri.",
-      operator: "turkcell_mobile",
-      workType: "site_inspection",
-      regionId: region.id,
-      provinceId: province.id,
-      siteId: site.id,
-      mapPinCode: site.mapPinCode,
-      address: site.address,
-      latitude: site.latitude,
-      longitude: site.longitude,
-      vehicleRequired: true,
-      createdById: creator.id,
-      audits: {
+async function upsertFleetAndWorkOrders(locations, creator) {
+  for (const [index, location] of locations.entries()) {
+    for (let vehicleNumber = 1; vehicleNumber <= 2; vehicleNumber += 1) {
+      const plate = `${location.plateCode} RTA ${String(index * 2 + vehicleNumber).padStart(3, "0")}`;
+      await prisma.rotaVehicle.upsert({
+        where: { plate },
         create: {
-          action: "created",
-          actorId: creator.id,
-          actorRole: "superadmin",
+          plate,
+          model: vehicleModels[(index + vehicleNumber) % vehicleModels.length],
+          regionId: location.region.id,
+          provinceId: location.province.id,
+          siteId: location.site.id,
+          latitude: Number(location.site.latitude) + vehicleNumber * 0.002,
+          longitude: Number(location.site.longitude) + vehicleNumber * 0.002,
+        },
+        update: {
+          regionId: location.region.id,
+          provinceId: location.province.id,
+          siteId: location.site.id,
+        },
+      });
+    }
+
+    const operator = operators[index % operators.length];
+    const workType = workTypes[index % workTypes.length];
+    const code = `DEMO-WO-${String(index + 1).padStart(3, "0")}`;
+    await prisma.rotaWorkOrder.upsert({
+      where: { code },
+      create: {
+        code,
+        title: workTitles[index % workTitles.length],
+        description: `${location.site.name} için built-in demo iş emri.`,
+        operator,
+        workType,
+        regionId: location.region.id,
+        provinceId: location.province.id,
+        siteId: location.site.id,
+        mapPinCode: location.site.mapPinCode,
+        address: location.site.address,
+        latitude: location.site.latitude,
+        longitude: location.site.longitude,
+        vehicleRequired: index % 3 !== 0,
+        createdById: creator.id,
+        audits: {
+          create: {
+            action: "created",
+            actorId: creator.id,
+            actorRole: "superadmin",
+          },
+        },
+        integrationEvents: {
+          create: { type: "work_order_created", payload: {} },
         },
       },
-    },
-    update: {},
-  });
+      update: {},
+    });
+  }
+}
 
+async function main() {
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.ALLOW_DEMO_SEED !== "true"
+  ) {
+    throw new Error("Set ALLOW_DEMO_SEED=true to seed a production database.");
+  }
+  const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "rota1234";
+  const passwordHash = await bcrypt.hash(password, 12);
+  const locations = await upsertLocationData();
+  const seededUsers = await upsertUsers(locations[0], passwordHash);
+  await upsertFleetAndWorkOrders(locations, seededUsers.emir_superadmin);
   console.log(
-    "Rota Platform demo seed completed: 15 team-role accounts, 1 site, 2 vehicles, 1 work order.",
+    "Rota Platform demo seed completed: 15 accounts, 7 regions, 14 provinces, 28 sites, 56 vehicles, 28 work orders.",
   );
 }
 

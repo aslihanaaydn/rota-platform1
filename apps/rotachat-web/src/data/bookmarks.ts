@@ -24,5 +24,6 @@ export interface BookMarkTypes {
     id: string;
     username: string;
     email: string;
+    isBot?: boolean;
   } | null;
 }

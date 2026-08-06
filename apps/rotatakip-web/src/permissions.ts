@@ -12,6 +12,7 @@ export type RolePermissions = {
   canCreateWorkOrder: boolean;
   canCloseWorkOrder: boolean;
   canReleaseAnyVehicle: boolean;
+  canViewVehicleHistory: boolean;
   canCreatePersonnel: boolean;
   canCreateVehicle: boolean;
   canCreateSite: boolean;
@@ -29,6 +30,7 @@ const noPermissions: RolePermissions = {
   canCreateWorkOrder: false,
   canCloseWorkOrder: false,
   canReleaseAnyVehicle: false,
+  canViewVehicleHistory: false,
   canCreatePersonnel: false,
   canCreateVehicle: false,
   canCreateSite: false,
@@ -53,6 +55,7 @@ export function getRolePermissions(role: string): RolePermissions {
       "region_manager",
       "superadmin",
     ].includes(role),
+    canViewVehicleHistory: role !== "personnel",
     canCreatePersonnel: role === "superadmin",
     canCreateVehicle: ["region_manager", "superadmin"].includes(role),
     canCreateSite: role === "superadmin",

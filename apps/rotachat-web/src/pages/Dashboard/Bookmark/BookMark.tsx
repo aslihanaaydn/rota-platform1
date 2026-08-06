@@ -9,6 +9,7 @@ import {
 
 import UpdateDeleteBookmark from "../../../components/UpdateDeleteBookmark";
 import { BookMarkTypes } from "../../../data/bookmarks";
+import { translateKnownSystemMessage } from "../../../utils/systemMessages";
 
 interface BookMarkProps {
   bookmark: BookMarkTypes;
@@ -21,8 +22,11 @@ const BookMark = ({ bookmark, onOpen, onUpdate, onDelete }: BookMarkProps) => {
   const { t, i18n } = useTranslation();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const displayTitle =
-    bookmark.title || bookmark.message.content || t("bookmark.attachment");
+  const messageTitle =
+    bookmark.message.messageType === "system" || bookmark.sender?.isBot
+      ? translateKnownSystemMessage(bookmark.message.content, t)
+      : bookmark.message.content;
+  const displayTitle = bookmark.title || messageTitle || t("bookmark.attachment");
   const conversationTitle =
     bookmark.conversation.name ||
     (bookmark.conversation.type === "direct"

@@ -1,0 +1,118 @@
+# Built-in Demo Verileri
+
+Bu belge, Rota Platform geliştirme ve demo ortamında kod tarafından otomatik
+oluşturulan kullanıcıları ve operasyon verilerini tek yerde tanımlar. Buradaki
+parolalar yalnızca local/demo içindir; production ortamında kullanılmamalıdır.
+
+## Otomatik Kurulum
+
+```powershell
+npm.cmd run platform:start
+```
+
+Komut migration sonrasında sırasıyla RotaChat built-in kullanıcı bootstrap'ını
+ve Rota Platform demo seed'ini çalıştırır. İşlemler tekrar çalıştırılabilir ve
+aynı sabit kayıtları günceller.
+
+## RotaChat Sabit Kullanıcıları
+
+Bu altı hesap bot API'sinde kısa `automationId` değerleriyle kullanılabilir.
+UUID, e-posta ve automation ID sabittir. Ortak parola `123456` değeridir.
+
+| Automation ID | UUID | E-posta | Kullanıcı adı | RotaChat rolü |
+| --- | --- | --- | --- | --- |
+| `1` | `00000000-0000-4000-8000-000000000001` | `emiradmin@ello.com` | `emiradmin` | `admin` |
+| `2` | `00000000-0000-4000-8000-000000000002` | `emiruser@ello.com` | `emiruser` | `user` |
+| `3` | `00000000-0000-4000-8000-000000000003` | `asliadmin@ello.com` | `aslıadmin` | `admin` |
+| `4` | `00000000-0000-4000-8000-000000000004` | `asliuser@ello.com` | `aslıuser` | `user` |
+| `5` | `00000000-0000-4000-8000-000000000005` | `gulsimaadmin@ello.com` | `gülsimaadmin` | `admin` |
+| `6` | `00000000-0000-4000-8000-000000000006` | `gulsimauser@ello.com` | `gülsimauser` | `user` |
+
+Bootstrap aynı UUID, automation ID, e-posta veya kullanıcı adını başka bir
+kayıtta görürse sessizce üzerine yazmak yerine çakışma hatası verir.
+
+## RotaTakip Rol Hesapları
+
+Emir, Gulsima ve Asli için beş rolün tamamı oluşturulur. Bu 15 hesabın ortak
+parolası `.env` içindeki `ROTAPLATFORM_DEMO_PASSWORD` değeridir; paylaşılan
+geliştirme ayarında `rota1234` kullanılır.
+
+| Kişi | Superadmin | Bölge sorumlusu | İl sorumlusu | Saha sorumlusu | Personel |
+| --- | --- | --- | --- | --- | --- |
+| Emir | `emir.admin@rota.demo` | `emir.bolge@rota.demo` | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` |
+| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo` | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` |
+| Asli | `asli.admin@rota.demo` | `asli.bolge@rota.demo` | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` |
+
+Roller sırasıyla `superadmin`, `region_manager`, `province_manager`,
+`field_manager` ve `user` olarak kaydedilir. Superadmin dışındaki 12 hesap için
+personel profili oluşur. Üç `*.personel@rota.demo` hesabı sunum kolaylığı için
+bütün demo bölgelerindeki iş, saha ve uygun araçları görebilir; diğer roller
+normal coğrafi yetki kurallarına tabidir.
+
+Seed eski uzun rol e-postasını bulursa aynı kullanıcı UUID'sini koruyarak sade
+e-postaya taşır. Böylece mevcut iş, sohbet ve denetim ilişkileri kopmaz.
+
+## Coğrafya
+
+Seed yedi bölge, her bölgede iki il ve her ilde iki saha üretir:
+
+| Bölge | İller |
+| --- | --- |
+| Marmara | İstanbul, Bursa |
+| Ege | İzmir, Muğla |
+| Akdeniz | Antalya, Adana |
+| İç Anadolu | Ankara, Konya |
+| Karadeniz | Samsun, Trabzon |
+| Doğu Anadolu | Erzurum, Malatya |
+| Güneydoğu Anadolu | Gaziantep, Diyarbakır |
+
+Toplam `7` bölge, `14` il ve `28` saha vardır. Saha kodları
+`TM-<IL_KODU>-<001|002>` biçimindedir; map pin kodu saha koduyla aynıdır.
+Koordinatlar seed içindeki şehir merkezlerine yakın sabit demo değerleridir.
+
+## Araçlar ve İş Emirleri
+
+- Her sahaya iki araç eklenir: toplam `56` araç.
+- Plakalar `<IL_PLAKA> RTA <SIRA>` biçimindedir.
+- Modeller Ford Transit, Renault Master, Fiat Doblo ve Toyota Hilux arasında
+  dönüşümlü seçilir.
+- Her saha için bir iş emri oluşturulur: `DEMO-WO-001` - `DEMO-WO-028`.
+- Operatörler Turkcell Mobil, Vodafone Mobil, Turkcell Sabit ve Vodafone Sabit
+  enum değerleri arasında dönüşümlüdür.
+- İş tipleri yakıt ikmali, arıza müdahalesi, periyodik bakım ve saha kontrolü
+  arasında dönüşümlüdür.
+- İşlerin araç zorunluluğu seed sırasına göre dönüşümlü ayarlanır.
+- Temiz kurulumda işler `pending`, araçlar `available` başlar.
+- Her iş için oluşturma audit kaydı ve `work_order_created` integration event'i
+  yazılır. Outbox tamamlandığında 28 iş sohbeti ve 28 yönetici sohbeti oluşur.
+
+Seed idempotenttir. Var olan `DEMO-WO-*` işlerini yeniden oluşturmaz ve canlı
+durumlarını sıfırlamaz; bu nedenle kullanılmış bir volume'daki sayılar ve iş
+durumları temiz kurulumdan farklı olabilir.
+
+## Seed Dışındaki Sistem Kayıtları
+
+`automation.bot@ello.local` hesabı RotaChat otomasyon servisinin sistem
+kullanıcısıdır ve login için kullanılmaz. Eski volume'larda
+`admin@example.com` ve `personel@example.com` hesapları önceki RotaTakip
+bootstrap ayarlarından kalabilir. Bu iki hesap güncel temiz kurulum demo
+seed'inin parçası değildir ve veri korunduğu için otomatik silinmez.
+
+## Kaynaklar ve Doğrulama
+
+- RotaChat kullanıcı kaynağı:
+  `apps/rotachat-api/scripts/bootstrap-built-in-users.js`
+- RotaTakip seed kaynağı:
+  `packages/database/scripts/seed-rotaplatform-demo.js`
+- Paylaşılan demo ayarları: `.env.docker.dev`
+
+```powershell
+npm.cmd run test:demo-accounts
+npm.cmd run platform:check
+```
+
+İlk komut 15 Rota rol hesabının iki API'de de giriş yapabildiğini doğrular.
+İkinci komut iki frontend, iki API ve RotaChat Socket.IO yolunu kontrol eder.
+
+Production profilinde demo seed ancak `ALLOW_DEMO_SEED=true` açıkça verilirse
+çalışır. Kalıcı ortamda bu bayrak kapalı tutulmalıdır.

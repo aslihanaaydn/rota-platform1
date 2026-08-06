@@ -72,19 +72,28 @@ npm run build:rotachat
 npm run test:rotachat
 ```
 
-## Tek Komutla Docker Gelistirme Ortami
+## Pull Sonrasi Tek Komutla Calistirma
 
-Docker Desktop acikken yeni bir clone'da ek `.env` hazirlamadan tum platformu
-baslatmak icin:
+Docker Desktop acikken yeni clone veya pull sonrasinda host makineye ayri ayri
+paket kurmadan tum platformu baslatmak icin:
 
 ```powershell
-npm.cmd run docker:dev
+npm.cmd run platform:start
 ```
 
 Komut gerekli volume'u olusturur; image'lari build eder; migration, yerlesik
 kullanici bootstrap'i ve demo seed'ini calistirir; servislerin saglikli olmasini
-bekler. Ardindan RotaChat `http://localhost:5173`, RotaTakip ise
-`http://localhost:5174` adresinde acilir.
+bekler. Son olarak iki frontend, iki API ve RotaChat Socket.IO yolunu kontrol
+eder. Ardindan RotaChat `http://localhost:5173`, RotaTakip ise
+`http://localhost:5174` adresinde hazirdir.
+
+Image'lar zaten guncelse build adimini atlamak veya acik platformu tekrar
+kontrol etmek icin:
+
+```powershell
+npm.cmd run platform:start:fast
+npm.cmd run platform:check
+```
 
 Makinede eski bir kok `.env` bulunsa bile repodaki paylasilan gelistirme
 ayarlarini ve `rota-platform-dev-postgres-data` volume'unu kesin olarak secmek
@@ -94,14 +103,49 @@ icin su komut kullanilir:
 npm.cmd run docker:dev:shared
 ```
 
-PowerShell execution policy `npm.ps1` dosyasina izin veriyorsa ayni komut
-`npm run docker:dev` olarak da calistirilabilir. Stack'i kapatmak icin:
+Eski `docker:dev` komutlari uyumluluk icin korunur. Stack'i kapatip PostgreSQL
+verisini korumak icin:
 
 ```powershell
-npm.cmd run docker:dev:stop
+npm.cmd run platform:stop
 ```
 
 Loglari izlemek icin `npm.cmd run docker:dev:logs` kullanilir.
+
+## Cloudflare ile Gecici Internet Yayini
+
+RotaChat ve RotaTakip'i ellO'daki gibi gecici Cloudflare adresleriyle birlikte
+yayinlamak icin:
+
+```powershell
+npm.cmd run platform:publish
+```
+
+Komut stack'i baslatip kontrol eder ve Docker icindeki resmi `cloudflared`
+image'iyla iki ayri `trycloudflare.com` adresi uretir. RotaTakip'teki sohbet
+iframe baglantilari yayin boyunca public RotaChat adresini kullanir. Host
+makineye `cloudflared` kurmak gerekmez.
+
+Image'lar guncelse `npm.cmd run platform:publish:fast` kullanilabilir. Yalniz
+internet erisimini kapatip local servisleri acik birakmak icin:
+
+```powershell
+npm.cmd run platform:unpublish
+```
+
+Ayrintili akis ve guvenlik notlari
+[`docs/temporary-public-server.md`](docs/temporary-public-server.md) dosyasindadir.
+
+Built-in demo seed tekrar calistirilabilir ve 15 Rota rol hesabinin yaninda
+7 bolge, 14 il, 28 saha, 56 arac ve 28 bekleyen is emri olusturur. Uc demo
+personel hesabi (`emir`, `sima`, `asli`) sunum kolayligi icin butun demo
+bolgelerindeki isleri, sahalari ve araclari gorebilir. Normal personel hesaplari
+atanmis bolge kisitini korur.
+
+Personel is durumunu hem RotaTakip hem RotaChat `Isler` ekranindan ilerletebilir.
+RotaChat havuzu 5 saniyede bir arka planda yenilenir; ara verilen isler ara verme
+tarihiyle tekrar havuzda gorunur. Secilen arac, isi degistirmeden
+`Arac secimini kaldir` komutuyla temizlenebilir.
 
 Calisan Docker ortamina karsi RotaTakip -> RotaChat is emri yasam dongusunu
 dogrulamak icin:
@@ -110,11 +154,21 @@ dogrulamak icin:
 npm.cmd run test:rotachat-lifecycle
 ```
 
-Komut benzersiz bir `SMOKE-*` isi olusturur; claim, yeniden onay, durum
-gecisleri, outbox, bot mesaji, embed ve arsivlemeyi denetler. Basarili test
+Komut benzersiz bir `SMOKE-*` isi olusturur; claim, ara verme, araci personelde
+tutarak yeniden claim, yeniden onay, durum gecisleri, outbox, bot mesaji, embed
+ve sohbetin aktif listeden arsive tasinmasini denetler. Basarili test
 kaydi denetim izi olarak arsivde kalir. Stack acikca `.env.docker.dev` ile
 baslatildiysa ayni dosya testte de `$env:ROTAPLATFORM_ENV_FILE='.env.docker.dev'`
 ile secilebilir.
+
+Destek ticket'inin yenileme olmadan admin ekranına ulaştığını doğrulamak için:
+
+```powershell
+npm.cmd run test:rotachat-realtime
+```
+
+Bu smoke testi ticket'i kullanıcı hesabıyla açar, admin Socket.IO oturumunda
+`ticket:created` olayını bekler ve ticket'i claim edip kapatarak temizler.
 
 Gercek PostgreSQL uzerindeki auth, saha, personel, arac, is emri, grup
 katilimi ve outbox kaliciligini dogrulamak icin:
@@ -141,13 +195,22 @@ kullanilmamalidir.
 ### Demo hesaplari
 
 Seed, Emir, Gulsima ve Asli icin bes rolun tamamini idempotent olarak olusturur.
-Butun hesaplarin gelistirme sifresi `RotaDemo123!` degeridir.
+Butun hesaplarin gelistirme sifresi `rota1234` degeridir.
 
-| Kisi    | Superadmin                     | Bolge sorumlusu                    | Il sorumlusu                         | Saha sorumlusu                    | Kullanici                |
-| ------- | ------------------------------ | ---------------------------------- | ------------------------------------ | --------------------------------- | ------------------------ |
-| Emir    | `emir.superadmin@rota.demo`    | `emir.region_manager@rota.demo`    | `emir.province_manager@rota.demo`    | `emir.field_manager@rota.demo`    | `emir.user@rota.demo`    |
-| Gulsima | `gulsima.superadmin@rota.demo` | `gulsima.region_manager@rota.demo` | `gulsima.province_manager@rota.demo` | `gulsima.field_manager@rota.demo` | `gulsima.user@rota.demo` |
-| Asli    | `asli.superadmin@rota.demo`    | `asli.region_manager@rota.demo`    | `asli.province_manager@rota.demo`    | `asli.field_manager@rota.demo`    | `asli.user@rota.demo`    |
+| Kisi    | Superadmin              | Bolge sorumlusu          | Il sorumlusu       | Saha sorumlusu       | Personel               |
+| ------- | ----------------------- | ------------------------ | ------------------ | -------------------- | ---------------------- |
+| Emir    | `emir.admin@rota.demo` | `emir.bolge@rota.demo`   | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` |
+| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo`   | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` |
+| Asli    | `asli.admin@rota.demo` | `asli.bolge@rota.demo`   | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` |
+
+`npm run test:demo-accounts` komutu 15 hesabin hem RotaTakip hem RotaChat girisini
+canli API'ler uzerinden dogrular. Seed eski uzun e-posta kayitlarini ayni kullanici
+ID'lerini koruyarak bu sade adlara tasir; is ve sohbet gecmisi kopmaz.
+
+RotaChat'in sabit automation ID'leri, tum demo hesaplari, bolge/il/saha listesi,
+araclar ve is emirleri
+[`devdocs/BUILT_IN_DEMO_DATA.md`](devdocs/BUILT_IN_DEMO_DATA.md) dosyasinda
+tek tabloda belgelenmistir.
 
 Migration ve yerlesik kullanici bootstrap islemleri ayni `rotachat-tools`
 image'ini kullanir. Demo seed de API'ler baslamadan once ayni image ile tek

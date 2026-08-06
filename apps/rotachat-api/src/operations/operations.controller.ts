@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { AuthenticatedUser } from "../auth/authenticated-user.interface";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { OperationsService } from "./operations.service";
-import { ClaimRotaWorkOrder } from "./operations.types";
+import {
+  ClaimRotaWorkOrder,
+  UpdateRotaWorkOrderStatus,
+} from "./operations.types";
 
 @ApiTags("operations")
 @ApiBearerAuth()
@@ -23,9 +34,22 @@ export class OperationsController {
     return this.operationsService.findPendingWorkOrders(user);
   }
 
+  @Get("work-orders/current")
+  findCurrentWorkOrder(@CurrentUser() user: AuthenticatedUser) {
+    return this.operationsService.findCurrentWorkOrder(user);
+  }
+
   @Get("vehicles/available")
   findAvailableVehicles(@CurrentUser() user: AuthenticatedUser) {
     return this.operationsService.findAvailableVehicles(user);
+  }
+
+  @Post("vehicles/:vehicleId/release")
+  releaseVehicle(
+    @Param("vehicleId") vehicleId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.releaseVehicle(vehicleId, user);
   }
 
   @Post("work-orders/:workOrderId/claim")
@@ -35,5 +59,18 @@ export class OperationsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.operationsService.claimWorkOrder(workOrderId, input, user);
+  }
+
+  @Patch("work-orders/:workOrderId/status")
+  updateWorkOrderStatus(
+    @Param("workOrderId") workOrderId: string,
+    @Body() input: UpdateRotaWorkOrderStatus,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.updateWorkOrderStatus(
+      workOrderId,
+      input,
+      user,
+    );
   }
 }

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import type { PersonnelRole } from '../src/personnel/personnel.types';
 import { AppModule } from './../src/app.module';
+import { disableAuthenticatedResponseCaching } from '../src/configure-http-caching';
 
 function readAccessToken(responseText: string): string {
   const body: unknown = JSON.parse(responseText);
@@ -35,6 +36,7 @@ describe('AppController (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    disableAuthenticatedResponseCaching(app);
     app.setGlobalPrefix('api');
     await app.init();
 
@@ -91,6 +93,21 @@ describe('AppController (e2e)', () => {
           },
         });
       });
+  });
+
+  it('does not cache authenticated operational responses', async () => {
+    const first = await request(app.getHttpServer())
+      .get('/api/work-orders')
+      .set('Authorization', `Bearer ${tokens.get('personnel')}`)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+
+    expect(first.headers.etag).toBeUndefined();
+    await request(app.getHttpServer())
+      .get('/api/work-orders')
+      .set('Authorization', `Bearer ${tokens.get('personnel')}`)
+      .set('If-None-Match', 'W/"stale-client-cache"')
+      .expect(200);
   });
 
   it.each([
@@ -239,6 +256,38 @@ describe('AppController (e2e)', () => {
             releasedByRole: 'province_manager',
           }),
         ]);
+      });
+  });
+
+  it('allows scoped vehicle edits only for region managers and above', async () => {
+    const vehicle = await request(app.getHttpServer())
+      .post('/api/vehicles')
+      .set('Authorization', `Bearer ${tokens.get('superadmin')}`)
+      .send({
+        plate: '34 E2E 002',
+        model: 'Original model',
+        region: 'Marmara',
+        province: 'Istanbul',
+      })
+      .expect(201);
+    const vehicleBody = JSON.parse(vehicle.text) as { id: string };
+
+    await request(app.getHttpServer())
+      .patch(`/api/vehicles/${vehicleBody.id}`)
+      .set('Authorization', `Bearer ${tokens.get('province_manager')}`)
+      .send({ model: 'Forbidden model' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch(`/api/vehicles/${vehicleBody.id}`)
+      .set('Authorization', `Bearer ${tokens.get('region_manager')}`)
+      .send({ model: 'Updated model' })
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = JSON.parse(response.text);
+        expect(body).toEqual(
+          expect.objectContaining({ model: 'Updated model' }),
+        );
       });
   });
 

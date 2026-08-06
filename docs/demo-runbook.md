@@ -1,4 +1,4 @@
-# RotaChat Presentation And Demo Runbook
+# Rota Platform Presentation And Demo Runbook
 
 This runbook is for the v0.1 technical presentation and live demo. It avoids
 destructive resets and keeps recovery steps short enough to use during a
@@ -9,22 +9,23 @@ presentation.
 Run from the repository root at least 10 minutes before the presentation:
 
 ```powershell
-git switch codex/post-handoff-demo-fixes
-git pull --ff-only origin codex/post-handoff-demo-fixes
-docker compose up -d --build
+git switch main
+git pull --ff-only origin main
+npm.cmd run platform:start
 docker compose ps
-npm.cmd run test:full-stack
+npm.cmd run platform:check
 ```
 
 Expected:
 
-- `backend`, `frontend`, `java-webhook`, and `postgres` are `healthy`.
-- `migrate` and `built-in-users-bootstrap` finish with exit code `0`.
-- The full-stack script returns `"ok": true`.
+- PostgreSQL, two APIs, two frontends, and Java webhook are `healthy`.
+- `migrate`, `built-in-users-bootstrap`, and `demo-data-seed` exit with code `0`.
+- Five platform readiness checks pass.
 
 Open and keep these pages ready:
 
-- Application: `http://localhost:5173`
+- RotaChat: `http://localhost:5173`
+- RotaTakip: `http://localhost:5174`
 - Swagger: `http://localhost:3000/api/docs`
 - Technical report: `output/pdf/rotachat-teknik-dokumani.pdf`
 
@@ -33,13 +34,24 @@ Use separate browser origins for two independent local sessions:
 - Admin session: `http://localhost:5173`
 - User session: `http://127.0.0.1:5173`
 
-Suggested accounts:
+Suggested RotaChat accounts:
 
 | Session | Email | Password |
 | --- | --- | --- |
 | Admin | `emiradmin@ello.com` | `123456` |
 | User 1 | `asliuser@ello.com` | `123456` |
 | User 2 / phone | `gulsimauser@ello.com` | `123456` |
+
+Suggested RotaTakip accounts:
+
+| Session | Email | Password |
+| --- | --- | --- |
+| Superadmin | `emir.admin@rota.demo` | `rota1234` |
+| Province manager | `sima.il@rota.demo` | `rota1234` |
+| Personnel | `asli.personel@rota.demo` | `rota1234` |
+
+The complete built-in account and seeded operation data table is in
+`devdocs/BUILT_IN_DEMO_DATA.md`.
 
 Do not show the root `.env`, JWTs, webhook secrets, or Docker environment
 output on the projector.

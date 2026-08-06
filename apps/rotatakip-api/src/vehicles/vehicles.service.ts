@@ -104,19 +104,31 @@ export class VehiclesService {
     if (this.prisma?.enabled) {
       const assignments = await this.prisma.rotaVehicleAssignment.findMany({
         where: { vehicleId: id },
+        include: {
+          personnel: { select: { fullName: true } },
+          workOrder: { select: { code: true, title: true } },
+          releasedBy: { select: { username: true, email: true } },
+        },
         orderBy: { assignedAt: 'desc' },
       });
       return assignments.map((assignment) => ({
         id: assignment.id,
         vehicleId: assignment.vehicleId,
         personnelId: assignment.personnelId,
+        personnelName: assignment.personnel.fullName,
         workOrderId: assignment.workOrderId,
+        workOrderCode: assignment.workOrder.code,
+        workOrderTitle: assignment.workOrder.title,
         assignedAt: assignment.assignedAt.toISOString(),
         releasedAt: assignment.releasedAt?.toISOString(),
         releaseReason: assignment.releaseReason ?? undefined,
         releaseNote: assignment.releaseNote ?? undefined,
         releasedById: assignment.releasedById ?? undefined,
         releasedByRole: assignment.releasedByRole ?? undefined,
+        releasedByName:
+          assignment.releasedBy?.username ??
+          assignment.releasedBy?.email ??
+          undefined,
       }));
     }
 
@@ -180,8 +192,12 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async update(id: string, input: UpdateVehicleInput): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
+  async update(
+    id: string,
+    input: UpdateVehicleInput,
+    actor?: AuthenticatedUser,
+  ): Promise<Vehicle> {
+    const vehicle = await this.findOne(id, actor);
     if (input.status && !VEHICLE_STATUSES.includes(input.status)) {
       throw new BadRequestException('Geçersiz araç durumu.');
     }
@@ -192,6 +208,12 @@ export class VehiclesService {
     ) {
       throw new ConflictException('Atanmış araç önce serbest bırakılmalıdır.');
     }
+    this.assertInputScope(
+      input.region ?? vehicle.region,
+      input.province === undefined ? vehicle.province : input.province,
+      input.siteId === undefined ? vehicle.siteId : input.siteId,
+      actor,
+    );
     if (this.prisma?.enabled) {
       const plate = input.plate
         ? this.requiredText(input.plate, 'plate').toLocaleUpperCase('tr-TR')

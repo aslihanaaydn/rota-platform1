@@ -42,7 +42,7 @@ function* getFavourites() {
   try {
     const response: Promise<any> = yield call(getFavouritesApi);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.GET_FAVOURITES, response)
+      chatsApiResponseSuccess(ChatsActionTypes.GET_FAVOURITES, response),
     );
   } catch (error: any) {
     yield put(chatsApiResponseError(ChatsActionTypes.GET_FAVOURITES, error));
@@ -53,11 +53,11 @@ function* getDirectMessages() {
   try {
     const response: Promise<any> = yield call(getDirectMessagesApi);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.GET_DIRECT_MESSAGES, response)
+      chatsApiResponseSuccess(ChatsActionTypes.GET_DIRECT_MESSAGES, response),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.GET_DIRECT_MESSAGES, error)
+      chatsApiResponseError(ChatsActionTypes.GET_DIRECT_MESSAGES, error),
     );
   }
 }
@@ -85,27 +85,39 @@ function* getChatUserDetails({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(getChatUserDetailsApi, id);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.GET_CHAT_USER_DETAILS, response)
+      chatsApiResponseSuccess(ChatsActionTypes.GET_CHAT_USER_DETAILS, response),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.GET_CHAT_USER_DETAILS, error)
+      chatsApiResponseError(ChatsActionTypes.GET_CHAT_USER_DETAILS, error),
     );
   }
 }
 
-function* getChatUserConversations({ payload: id }: any) {
+function* getChatUserConversations({ payload }: any) {
   try {
-    const response: Promise<any> = yield call(getChatUserConversationsApi, id);
+    const id = payload && typeof payload === "object" ? payload.id : payload;
+    const options =
+      payload && typeof payload === "object"
+        ? { before: payload.before }
+        : undefined;
+    const response: Promise<any> = yield call(
+      getChatUserConversationsApi,
+      id,
+      options,
+    );
     yield put(
       chatsApiResponseSuccess(
         ChatsActionTypes.GET_CHAT_USER_CONVERSATIONS,
-        response
-      )
+        response,
+      ),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.GET_CHAT_USER_CONVERSATIONS, error)
+      chatsApiResponseError(
+        ChatsActionTypes.GET_CHAT_USER_CONVERSATIONS,
+        error,
+      ),
     );
   }
 }
@@ -114,7 +126,7 @@ function* onSendMessage({ payload: data }: any) {
   try {
     const response: Promise<any> = yield call(sendMessage, data);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.ON_SEND_MESSAGE, response)
+      chatsApiResponseSuccess(ChatsActionTypes.ON_SEND_MESSAGE, response),
     );
   } catch (error: any) {
     yield call(showErrorNotification, error);
@@ -126,7 +138,7 @@ function* receiveMessage({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(receiveMessageApi, id);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.RECEIVE_MESSAGE, response)
+      chatsApiResponseSuccess(ChatsActionTypes.RECEIVE_MESSAGE, response),
     );
   } catch (error: any) {
     yield put(chatsApiResponseError(ChatsActionTypes.RECEIVE_MESSAGE, error));
@@ -148,12 +160,12 @@ function* receiveMessageFromUser({ payload: id }: any) {
     yield put(
       chatsApiResponseSuccess(
         ChatsActionTypes.RECEIVE_MESSAGE_FROM_USER,
-        response
-      )
+        response,
+      ),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.RECEIVE_MESSAGE_FROM_USER, error)
+      chatsApiResponseError(ChatsActionTypes.RECEIVE_MESSAGE_FROM_USER, error),
     );
   }
 }
@@ -163,10 +175,10 @@ function* deleteMessage({ payload: { userId, messageId } }: any) {
     const response: Promise<any> = yield call(
       deleteMessageApi,
       userId,
-      messageId
+      messageId,
     );
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.DELETE_MESSAGE, response)
+      chatsApiResponseSuccess(ChatsActionTypes.DELETE_MESSAGE, response),
     );
   } catch (error: any) {
     yield put(chatsApiResponseError(ChatsActionTypes.DELETE_MESSAGE, error));
@@ -177,7 +189,7 @@ function* forwardMessage({ payload: data }: any) {
   try {
     const response: Promise<any> = yield call(forwardMessageApi, data);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.FORWARD_MESSAGE, response)
+      chatsApiResponseSuccess(ChatsActionTypes.FORWARD_MESSAGE, response),
     );
     yield call(showSuccessNotification, response + "");
   } catch (error: any) {
@@ -190,13 +202,13 @@ function* deleteUserMessages({ payload: userId }: any) {
   try {
     const response: Promise<any> = yield call(deleteUserMessagesApi, userId);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.DELETE_USER_MESSAGES, response)
+      chatsApiResponseSuccess(ChatsActionTypes.DELETE_USER_MESSAGES, response),
     );
     yield call(showSuccessNotification, response + "");
   } catch (error: any) {
     yield call(showErrorNotification, error + "");
     yield put(
-      chatsApiResponseError(ChatsActionTypes.DELETE_USER_MESSAGES, error)
+      chatsApiResponseError(ChatsActionTypes.DELETE_USER_MESSAGES, error),
     );
   }
 }
@@ -205,11 +217,11 @@ function* getChannelDetails({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(getChannelDetailsApi, id);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.GET_CHANNEL_DETAILS, response)
+      chatsApiResponseSuccess(ChatsActionTypes.GET_CHANNEL_DETAILS, response),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.GET_CHANNEL_DETAILS, error)
+      chatsApiResponseError(ChatsActionTypes.GET_CHANNEL_DETAILS, error),
     );
   }
 }
@@ -220,14 +232,14 @@ function* toggleFavouriteContact({ payload: id }: any) {
     yield put(
       chatsApiResponseSuccess(
         ChatsActionTypes.TOGGLE_FAVOURITE_CONTACT,
-        response
-      )
+        response,
+      ),
     );
     yield call(showSuccessNotification, response + "");
   } catch (error: any) {
     yield call(showErrorNotification, error + "");
     yield put(
-      chatsApiResponseError(ChatsActionTypes.TOGGLE_FAVOURITE_CONTACT, error)
+      chatsApiResponseError(ChatsActionTypes.TOGGLE_FAVOURITE_CONTACT, error),
     );
   }
 }
@@ -236,11 +248,11 @@ function* getArchiveContact() {
   try {
     const response: Promise<any> = yield call(getArchiveContactApi);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.GET_ARCHIVE_CONTACT, response)
+      chatsApiResponseSuccess(ChatsActionTypes.GET_ARCHIVE_CONTACT, response),
     );
   } catch (error: any) {
     yield put(
-      chatsApiResponseError(ChatsActionTypes.GET_ARCHIVE_CONTACT, error)
+      chatsApiResponseError(ChatsActionTypes.GET_ARCHIVE_CONTACT, error),
     );
   }
 }
@@ -249,13 +261,16 @@ function* toggleArchiveContact({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(toggleArchiveContactApi, id);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.TOGGLE_ARCHIVE_CONTACT, response)
+      chatsApiResponseSuccess(
+        ChatsActionTypes.TOGGLE_ARCHIVE_CONTACT,
+        response,
+      ),
     );
     yield call(showSuccessNotification, response + "");
   } catch (error: any) {
     yield call(showErrorNotification, error + "");
     yield put(
-      chatsApiResponseError(ChatsActionTypes.TOGGLE_ARCHIVE_CONTACT, error)
+      chatsApiResponseError(ChatsActionTypes.TOGGLE_ARCHIVE_CONTACT, error),
     );
   }
 }
@@ -264,7 +279,7 @@ function* readConversation({ payload: id }: any) {
   try {
     const response: Promise<any> = yield call(readConversationApi, id);
     yield put(
-      chatsApiResponseSuccess(ChatsActionTypes.READ_CONVERSATION, response)
+      chatsApiResponseSuccess(ChatsActionTypes.READ_CONVERSATION, response),
     );
     yield put(getDirectMessagesAction());
     yield put(getFavouritesAction());
@@ -280,7 +295,7 @@ function* deleteImage({ payload: { userId, messageId, imageId } }: any) {
       deleteImageApi,
       userId,
       messageId,
-      imageId
+      imageId,
     );
     yield put(chatsApiResponseSuccess(ChatsActionTypes.DELETE_IMAGE, response));
   } catch (error: any) {
@@ -307,7 +322,7 @@ export function* watchGetChatUserDetails() {
 export function* watchGetChatUserConversations() {
   yield takeEvery(
     ChatsActionTypes.GET_CHAT_USER_CONVERSATIONS,
-    getChatUserConversations
+    getChatUserConversations,
   );
 }
 export function* watchOnSendMessage() {
@@ -322,7 +337,7 @@ export function* watchReadMessage() {
 export function* watchReceiveMessageFromUser() {
   yield takeEvery(
     ChatsActionTypes.RECEIVE_MESSAGE_FROM_USER,
-    receiveMessageFromUser
+    receiveMessageFromUser,
   );
 }
 export function* watchDeleteMessage() {
@@ -340,7 +355,7 @@ export function* watchGetChannelDetails() {
 export function* watchToggleFavouriteContact() {
   yield takeEvery(
     ChatsActionTypes.TOGGLE_FAVOURITE_CONTACT,
-    toggleFavouriteContact
+    toggleFavouriteContact,
   );
 }
 export function* watchGetArchiveContact() {
@@ -349,7 +364,7 @@ export function* watchGetArchiveContact() {
 export function* watchToggleArchiveContact() {
   yield takeEvery(
     ChatsActionTypes.TOGGLE_ARCHIVE_CONTACT,
-    toggleArchiveContact
+    toggleArchiveContact,
   );
 }
 export function* watchReadConversation() {

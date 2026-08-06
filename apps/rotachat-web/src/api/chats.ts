@@ -41,7 +41,9 @@ const getConversations = async () => {
   }
 
   conversationsRequest = api
-    .get("/conversations")
+    .get("/conversations", {
+      params: { archived: false, limit: 100 },
+    })
     .then((response: any) =>
       Array.isArray(response) ? response : response?.items || [],
     );
@@ -53,10 +55,8 @@ const getConversations = async () => {
   }
 };
 
-const findConversation = async (id: string | number) => {
-  const conversations = await getConversations();
-  return conversations.find((conversation: any) => conversation.id === id);
-};
+const findConversation = (id: string | number) =>
+  api.get(`/conversations/${id}`);
 
 const getFavourites = async () => {
   const [users, conversations] = await Promise.all([
@@ -179,10 +179,16 @@ const getChatUserDetails = async (id: string | number) => {
     : { id, firstName: "Conversation", lastName: "" };
 };
 
-const getChatUserConversations = async (id: string | number) => {
+const getChatUserConversations = async (
+  id: string | number,
+  options: { before?: string } = {},
+) => {
   const [response, users]: [any, Array<any>] = await Promise.all([
     api.get(`/conversations/${id}/messages`, {
-      params: { limit: 100 },
+      params: {
+        limit: 100,
+        ...(options.before ? { before: options.before } : {}),
+      },
     }),
     getUsers(true),
   ]);
@@ -338,18 +344,50 @@ const toggleFavouriteContact = async (id?: string | number) => {
     : "Conversation bookmark removed";
 };
 
-const getArchiveContact = async () => {
-  const [users, conversations] = await Promise.all([
-    getUsers(),
-    getConversations(),
-  ]);
+export type ArchivedConversationPage = {
+  items: Array<any>;
+  pageInfo: {
+    limit: number;
+    offset: number;
+    total: number;
+    hasMore: boolean;
+  };
+};
 
-  return conversations
-    .filter((conversation: any) => conversation.isArchived)
-    .filter(
-      (conversation: any) => !isBotDirectConversation(conversation, users),
-    )
-    .map((conversation: any) => mapConversationToListItem(conversation, users));
+const getArchivedConversationsPage = async (
+  offset = 0,
+  limit = 25,
+): Promise<ArchivedConversationPage> => {
+  const [users, response] = await Promise.all([
+    getUsers(),
+    api.get("/conversations", {
+      params: { archived: true, offset, limit },
+    }) as Promise<any>,
+  ]);
+  const conversations = Array.isArray(response)
+    ? response
+    : response?.items || [];
+
+  return {
+    items: conversations
+      .filter(
+        (conversation: any) => !isBotDirectConversation(conversation, users),
+      )
+      .map((conversation: any) =>
+        mapConversationToListItem(conversation, users),
+      ),
+    pageInfo: response?.pageInfo ?? {
+      limit,
+      offset,
+      total: conversations.length,
+      hasMore: false,
+    },
+  };
+};
+
+const getArchiveContact = async () => {
+  const page = await getArchivedConversationsPage(0, 100);
+  return page.items;
 };
 
 const toggleArchiveContact = async (id?: string | number) => {
@@ -407,6 +445,7 @@ export {
   getChannelDetails,
   toggleFavouriteContact,
   getArchiveContact,
+  getArchivedConversationsPage,
   toggleArchiveContact,
   readConversation,
   deleteImage,

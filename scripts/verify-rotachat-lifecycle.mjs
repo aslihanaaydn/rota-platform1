@@ -17,14 +17,14 @@ const rotaTakipApi = stripTrailingSlash(
 const rotaChatApi = stripTrailingSlash(
   process.env.ROTACHAT_SMOKE_API_URL ?? "http://127.0.0.1:3000/api",
 );
-const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "RotaDemo123!";
+const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "rota1234";
 const adminEmail =
-  process.env.ROTAPLATFORM_SMOKE_ADMIN_EMAIL ?? "emir.superadmin@rota.demo";
+  process.env.ROTAPLATFORM_SMOKE_ADMIN_EMAIL ?? "emir.admin@rota.demo";
 const personnelEmail =
-  process.env.ROTAPLATFORM_SMOKE_PERSONNEL_EMAIL ?? "emir.user@rota.demo";
+  process.env.ROTAPLATFORM_SMOKE_PERSONNEL_EMAIL ?? "emir.personel@rota.demo";
 const managerEmail =
   process.env.ROTAPLATFORM_SMOKE_MANAGER_EMAIL ??
-  "emir.province_manager@rota.demo";
+  "emir.il@rota.demo";
 const botSecret = process.env.BOT_WEBHOOK_SECRET;
 
 if (!botSecret) {
@@ -140,6 +140,56 @@ async function run() {
     403,
   );
 
+  const personnelSocket = await connectChatSocket(chatPersonnel.accessToken);
+  try {
+    const participantAdded = waitForSocketEvent(
+      personnelSocket,
+      "participant:added",
+      (event) => event.conversationId === initialEmbed.conversationId,
+    );
+    await apiRequest(
+      rotaChatApi,
+      `/operations/work-orders/${workOrder.id}/claim`,
+      {
+        method: "POST",
+        token: chatPersonnel.accessToken,
+        body: { vehicleId: vehicle.id },
+      },
+    );
+    await participantAdded;
+  } finally {
+    personnelSocket.disconnect();
+  }
+
+  await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
+    method: "PATCH",
+    token: personnel.accessToken,
+    body: { status: "paused" },
+  });
+  const pausedOrder = await apiRequest(
+    rotaTakipApi,
+    `/work-orders/${workOrder.id}`,
+    { token: personnel.accessToken },
+  );
+  assert.equal(pausedOrder.status, "paused");
+  assert.equal(pausedOrder.currentPersonnelId ?? null, null);
+  const vehiclesWhilePaused = await apiRequest(rotaTakipApi, "/vehicles", {
+    token: personnel.accessToken,
+  });
+  const retainedVehicle = vehiclesWhilePaused.find(
+    (candidate) => candidate.id === vehicle.id,
+  );
+  assert.equal(retainedVehicle?.status, "assigned");
+  assert.equal(retainedVehicle?.currentPersonnelId, personnel.user.personnelId);
+  const pausedPool = await apiRequest(
+    rotaChatApi,
+    "/operations/work-orders/pending",
+    { token: chatPersonnel.accessToken },
+  );
+  assert.ok(
+    pausedPool.some((candidate) => candidate.id === workOrder.id),
+    "Paused work order did not return to the RotaChat work pool.",
+  );
   await apiRequest(
     rotaChatApi,
     `/operations/work-orders/${workOrder.id}/claim`,
@@ -149,7 +199,9 @@ async function run() {
       body: { vehicleId: vehicle.id },
     },
   );
-  console.log("3/9 Personnel claimed work and vehicle through RotaChat.");
+  console.log(
+    "3/9 Personnel claimed, paused and reclaimed work while retaining the vehicle.",
+  );
 
   await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}`, {
     method: "PATCH",
@@ -219,12 +271,12 @@ async function run() {
         (item) => item.workOrder.code === code,
       );
       return (
-        events.length === 8 &&
+        events.length === 10 &&
         events.every((item) => item.status === "completed")
       );
     },
   );
-  console.log("7/9 All eight outbox events completed in order.");
+  console.log("7/9 All ten outbox events completed in order.");
 
   const archivedEmbed = await apiRequest(
     rotaTakipApi,
@@ -239,6 +291,33 @@ async function run() {
     { headers: { "x-bot-secret": botSecret } },
   );
   assert.equal(group.status, "archived");
+
+  const archivedConversations = await apiRequest(
+    rotaChatApi,
+    "/conversations?archived=true&limit=100",
+    { token: chatPersonnel.accessToken },
+  );
+  assert.ok(
+    archivedConversations.items.some(
+      (conversation) =>
+        conversation.id === initialEmbed.conversationId &&
+        conversation.isArchived === true,
+    ),
+    "Completed work group is missing from the personnel archive.",
+  );
+
+  const activeConversations = await apiRequest(
+    rotaChatApi,
+    "/conversations?archived=false&limit=100",
+    { token: chatPersonnel.accessToken },
+  );
+  assert.equal(
+    activeConversations.items.some(
+      (conversation) => conversation.id === initialEmbed.conversationId,
+    ),
+    false,
+    "Completed work group is still present in the active conversation list.",
+  );
   assert.ok(
     group.participants.some(
       (participant) => participant.userId === personnel.user.id,
@@ -275,6 +354,7 @@ async function run() {
   const content = messages.map((message) => message.content ?? "").join("\n");
   for (const expected of [
     "isi kabul etti",
+    "accepted -> paused",
     "Is emri guncellendi",
     "degisikliklerini onayladi",
     "accepted -> en_route",
@@ -284,7 +364,9 @@ async function run() {
   ]) {
     assert.match(content, new RegExp(escapeRegExp(expected)));
   }
-  console.log("8/9 Group roles, messages, archived embed and status verified.");
+  console.log(
+    "8/9 Group roles, messages, archived embed, status and list placement verified.",
+  );
 
   await apiRequest(rotaTakipApi, `/vehicles/${vehicle.id}/release`, {
     method: "POST",
@@ -365,6 +447,49 @@ async function waitFor(label, operation, accept, timeoutMs = 30_000) {
   throw new Error(
     `Timed out waiting for ${label}.${lastError ? ` ${lastError.message}` : ""}`,
   );
+}
+
+async function connectChatSocket(token) {
+  const { io } = await import("socket.io-client");
+  return new Promise((resolvePromise, reject) => {
+    const socket = io(
+      stripTrailingSlash(rotaChatApi.replace(/\/api$/, "")) + "/chat",
+      {
+        auth: { token },
+        transports: ["websocket", "polling"],
+        reconnection: false,
+      },
+    );
+    const timeout = setTimeout(() => {
+      socket.disconnect();
+      reject(new Error("RotaChat socket connection timed out."));
+    }, 5_000);
+    socket.once("connect", () => {
+      clearTimeout(timeout);
+      resolvePromise(socket);
+    });
+    socket.once("connect_error", (error) => {
+      clearTimeout(timeout);
+      socket.disconnect();
+      reject(error);
+    });
+  });
+}
+
+function waitForSocketEvent(socket, eventName, accept, timeoutMs = 30_000) {
+  return new Promise((resolvePromise, reject) => {
+    const timeout = setTimeout(() => {
+      socket.off(eventName, onEvent);
+      reject(new Error(`Timed out waiting for ${eventName}.`));
+    }, timeoutMs);
+    const onEvent = (event) => {
+      if (!accept(event)) return;
+      clearTimeout(timeout);
+      socket.off(eventName, onEvent);
+      resolvePromise(event);
+    };
+    socket.on(eventName, onEvent);
+  });
 }
 
 function loadEnvironment(filePath) {

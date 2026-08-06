@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Input, Spinner } from "reactstrap";
 import { MessagesTypes } from "../../../data/messages";
 import { searchConversationMessages } from "../../../api/chats";
+import { translateKnownSystemMessage } from "../../../utils/systemMessages";
 
 interface MessageSearchPanelProps {
   conversationId: string | number;
@@ -135,7 +136,12 @@ const MessageSearchPanel = ({
                   </time>
                 </span>
                 <span className="message-search-result-copy">
-                  {message.text || t("chat.attachment")}
+                  {message.text
+                    ? message.messageType === "system" ||
+                      message.meta.userData?.isBot
+                      ? translateKnownSystemMessage(message.text, t)
+                      : message.text
+                    : t("chat.attachment")}
                 </span>
               </button>
             );

@@ -6,10 +6,113 @@ type Translate = (
 const localizeUsername = (username: string, t: Translate) =>
   username === "A user" ? t("system.unknownUser") : username;
 
+const knownWorkStatuses = new Set([
+  "pending",
+  "accepted",
+  "en_route",
+  "on_site",
+  "paused",
+  "completed_pending_approval",
+  "completed",
+  "cancelled",
+  "active",
+  "archived",
+]);
+
+const knownWorkFields = new Set([
+  "title",
+  "description",
+  "region",
+  "province",
+  "siteId",
+  "mapPinCode",
+  "address",
+  "latitude",
+  "longitude",
+  "requiredPersonnelCount",
+  "vehicleRequired",
+  "operator",
+  "workType",
+]);
+
+const localizeWorkStatus = (status: string, t: Translate) =>
+  knownWorkStatuses.has(status) ? t(`system.workStatus.${status}`) : status;
+
+const localizeWorkField = (field: string, t: Translate) =>
+  knownWorkFields.has(field) ? t(`system.workField.${field}`) : field;
+
+const localizeWorkValue = (value: string, t: Translate) => {
+  if (value === "bos") return t("system.emptyValue");
+  if (value === "true" || value === "false") {
+    return t(`system.boolean.${value}`);
+  }
+  return localizeWorkStatus(value, t);
+};
+
+const translateKnownAutomationMessage = (
+  content: string,
+  t: Translate,
+): string | null => {
+  const claim = content.match(
+    /^(.+?) isi kabul etti\.(?: Arac: (.+?)\.)?$/,
+  );
+  if (claim) {
+    const [, personnel, vehicle] = claim;
+    return vehicle
+      ? t("system.workClaimedWithVehicle", { personnel, vehicle })
+      : t("system.workClaimed", { personnel });
+  }
+
+  const exactMessages: Record<string, string> = {
+    "Is emri ayrintilari guncellendi ve yeniden onay bekleniyor.":
+      "system.workUpdatedForReapproval",
+    "Personel is emri degisikliklerini onayladi.":
+      "system.reapprovalApproved",
+    "Personel is emri degisikliklerini reddetti; is yeniden bekleyenler havuzuna alindi.":
+      "system.reapprovalRejected",
+    "Is sorumlu tarafindan tamamlandi ve sohbet arsivlendi.":
+      "system.workCompletedArchived",
+    "Is iptal edildi ve sohbet arsivlendi.":
+      "system.workCancelledArchived",
+  };
+  if (exactMessages[content]) return t(exactMessages[content]);
+
+  const statusChange = content.match(/^Is durumu degisti: (.+?) -> (.+)$/);
+  if (statusChange) {
+    return t("system.workStatusChanged", {
+      previous: localizeWorkStatus(statusChange[1], t),
+      next: localizeWorkStatus(statusChange[2], t),
+    });
+  }
+
+  const updatePrefix = "Is emri guncellendi. ";
+  if (content.startsWith(updatePrefix)) {
+    const details = content
+      .slice(updatePrefix.length)
+      .split("; ")
+      .map(detail => {
+        const change = detail.match(/^([^:]+): (.*?) -> (.*)$/);
+        if (!change) return detail;
+        return t("system.workChange", {
+          field: localizeWorkField(change[1], t),
+          previous: localizeWorkValue(change[2], t),
+          next: localizeWorkValue(change[3], t),
+        });
+      })
+      .join("; ");
+    return t("system.workUpdated", { details });
+  }
+
+  return null;
+};
+
 export const translateKnownSystemMessage = (
   content: string,
   t: Translate,
 ): string => {
+  const automationMessage = translateKnownAutomationMessage(content, t);
+  if (automationMessage) return automationMessage;
+
   let translated = content;
 
   translated = translated.replace(

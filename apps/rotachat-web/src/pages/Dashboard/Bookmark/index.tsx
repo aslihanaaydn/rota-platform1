@@ -19,7 +19,10 @@ import {
   readConversation,
   updateBookmark,
 } from "../../../redux/actions";
-import { savePendingMessageFocus } from "../../../utils/messageFocus";
+import {
+  getMessageFocusBefore,
+  savePendingMessageFocus,
+} from "../../../utils/messageFocus";
 import BookMark from "./BookMark";
 
 const bookmarkState = createSelector(
@@ -84,6 +87,7 @@ const Bookmark = () => {
       messageId: bookmark.messageId,
       conversationType: bookmark.conversation.type,
       parentConversationId: bookmark.conversation.parentConversationId,
+      messageCreatedAt: bookmark.message.createdAt,
     });
 
     dispatch(
@@ -91,7 +95,14 @@ const Bookmark = () => {
         ? getChatUserDetails(targetConversationId)
         : getChannelDetails(targetConversationId),
     );
-    dispatch(getChatUserConversations(targetConversationId));
+    dispatch(
+      getChatUserConversations(
+        targetConversationId,
+        bookmark.conversation.type === "management"
+          ? undefined
+          : getMessageFocusBefore(bookmark.message.createdAt),
+      ),
+    );
     dispatch(readConversation(bookmark.conversation.id));
     dispatch(changeSelectedChat(targetConversationId));
     dispatch(changeTab(TABS.CHAT));

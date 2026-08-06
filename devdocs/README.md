@@ -5,6 +5,7 @@ durumunu tek yerde tutar.
 
 - [Ürün ve mimari kararları](./PRODUCT_DECISIONS.md)
 - [Güncel geliştirme durumu](./CURRENT_STATUS.md)
+- [Built-in demo kullanıcıları ve verileri](./BUILT_IN_DEMO_DATA.md)
 - [Emir laptop handoff](./emir/HANDOFF.md)
 
 ## Belge Kuralı
