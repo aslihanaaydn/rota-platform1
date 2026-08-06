@@ -47,6 +47,19 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  demo-data-seed:
+    <<: *rotachat-tools
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+      ROTAPLATFORM_DEMO_PASSWORD: ${ROTAPLATFORM_DEMO_PASSWORD:-RotaDemo123!}
+    command: ["node", "database-scripts/seed-rotaplatform-demo.js"]
+    depends_on:
+      built-in-users-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+
   rotatakip-api:
     image: rotatakip-api:local
     build:
@@ -70,7 +83,7 @@ services:
     ports:
       - "127.0.0.1:3100:3100"
     depends_on:
-      migrate:
+      demo-data-seed:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -143,7 +156,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
-      built-in-users-bootstrap:
+      demo-data-seed:
         condition: service_completed_successfully
       rotatakip-api:
         condition: service_healthy
@@ -220,7 +233,7 @@ services:
 
 volumes:
   postgres_data:
-    name: chat-app-demo_postgres_data
+    name: ${POSTGRES_VOLUME_NAME:-chat-app-demo_postgres_data}
     external: true
 
 networks:

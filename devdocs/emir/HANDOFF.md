@@ -24,7 +24,7 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/dev-docker-bootstrap` (`main` tabanı: `f071ab8`)
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
@@ -181,6 +181,24 @@ Gereken temel sürümler:
 - npm `>=10`
 - Git
 - Docker Desktop ve çalışan Linux container motoru
+
+Yeni clone veya güncel pull sonrasında bütün platform için tercih edilen komut:
+
+```powershell
+npm.cmd run docker:dev
+```
+
+Bu komut `.env` mevcutsa eski volume uyumluluğu için onu, yoksa repodaki sahte
+secret'lı `.env.docker.dev` dosyasını kullanır. Volume, migration, bootstrap,
+15 ekip/rol demo hesabı ve health bekleme otomatik tamamlanır. Kapatmak için
+`npm.cmd run docker:dev:stop`, loglar için `npm.cmd run docker:dev:logs`
+kullanılır. Paylaşılan dev dosyası `rota-platform-dev-postgres-data`, eski kök
+`.env` ise varsayılan `chat-app-demo_postgres_data` volume'unu kullanır. Bu
+komutlar veriyi silmez; `down -v` kullanılmamalıdır.
+
+Demo şifresi `RotaDemo123!` değeridir. E-postalar her kişi için
+`<emir|gulsima|asli>.<superadmin|region_manager|province_manager|field_manager|user>@rota.demo`
+kalıbındadır.
 
 Repo kökünde:
 

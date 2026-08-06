@@ -375,6 +375,21 @@ unit test, production build ve 40/40 Playwright senaryosu geçti.
 
 ## 7. Son Entegrasyon ve Açık İşler
 
+6 Ağustos'ta geliştirme ortamı tek komutluk Docker akışına alındı. Commitlenen
+`.env.docker.dev` yalnızca sahte geliştirme secret'ları içerir; makinede kök
+`.env` varsa mevcut volume parolasıyla uyumluluk için o tercih edilir.
+`npm.cmd run docker:dev` volume oluşturma, build, migration, bootstrap, demo seed
+ve health bekleme işlemlerini birlikte yürütür. Paylaşılan dev akışı
+`rota-platform-dev-postgres-data`, eski `.env` akışı varsayılan
+`chat-app-demo_postgres_data` volume'unu kullanır. Veri otomatik temizlenmez.
+
+Demo seed, Emir, Gülsima ve Aslı için `superadmin`, `region_manager`,
+`province_manager`, `field_manager` ve `user` rollerinin tamamını kapsayan 15
+hesap oluşturacak şekilde genişletildi. Hesaplar, personel profilleri, demo saha,
+iki araç ve bekleyen iş upsert ile tekrar çalıştırılabilir. Gerçek Docker
+doğrulamasında seed iki kez çalıştırıldı; hesap sayısı 15 kaldı. RotaChat API,
+RotaTakip API ve iki web uygulaması health/HTTP 200 kontrolünden geçti.
+
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
 katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler

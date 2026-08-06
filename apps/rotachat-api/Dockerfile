@@ -11,6 +11,7 @@ RUN npx prisma generate --schema ./prisma/schema.prisma
 COPY apps/rotachat-api/nest-cli.json apps/rotachat-api/tsconfig.json apps/rotachat-api/tsconfig.build.json ./
 COPY apps/rotachat-api/src ./src
 COPY apps/rotachat-api/scripts ./scripts
+COPY packages/database/scripts/seed-rotaplatform-demo.js ./database-scripts/seed-rotaplatform-demo.js
 RUN npm run build
 
 FROM build AS migration
