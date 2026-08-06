@@ -390,6 +390,17 @@ iki araç ve bekleyen iş upsert ile tekrar çalıştırılabilir. Gerçek Docke
 doğrulamasında seed iki kez çalıştırıldı; hesap sayısı 15 kaldı. RotaChat API,
 RotaTakip API ve iki web uygulaması health/HTTP 200 kontrolünden geçti.
 
+Kişi 1 entegrasyon doğrulamasında `npm.cmd run test:rotachat-lifecycle` komutu
+eklendi. Script gerçek Docker servisleri üzerinde benzersiz bir iş oluşturur ve
+create, bot grubu/embed, araçlı claim, düzenleme, zorunlu yeniden onay, personel
+durum geçişleri, yönetici tamamlaması, sekiz sıralı outbox olayı, RotaChat
+manager/member rolleri, sistem mesajları ve arşivli embed sonucunu birlikte
+doğrular. İlk canlı koşu, tamamlanan veya iptal edilen işte araç atamasının açık
+kaldığını buldu. PostgreSQL ve in-memory yolları araç atamasını kapatıp aracı
+yeniden `available` yapacak şekilde düzeltildi. Sonuç: canlı lifecycle `8/8`,
+RotaTakip API `46` unit test, istemci `3` test ve gerçek PostgreSQL persistence
+`3/3` geçti.
+
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
 katılımcı ve manager rollerini istenen son duruma getirir. Bot ve global adminler
@@ -425,10 +436,9 @@ RotaChat outbox tamamlandı. Güncel migration zinciri entegrasyon olaylarıyla 
 ulaştı. Full-stack iş emri yaşam döngüsü doğrulandı. Bu volume testten önce
 mevcut olmadığı için yedeklenecek eski kullanıcı verisi yoktu.
 
-Sıradaki doğrulama, iki uygulamayı gerçek demo kullanıcıları ve kalıcı desktop
-PostgreSQL verisiyle açıp tek bir iş üzerinde create -> claim -> düzenleme ->
-yeniden onay -> yolda -> sahada -> tamamlanma onayı -> arşiv akışını elle
-tamamlamaktır. Her adımda RotaTakip durumu, outbox kaydı, RotaChat mesajı,
+Tam yaşam döngüsünün API ve persistence tarafı otomatik Docker smoke testiyle
+doğrulandı. Sıradaki doğrulama aynı akışı iki tarayıcı oturumunda elle tamamlayıp
+RotaTakip durumu, outbox kaydı, RotaChat mesajı,
 katılımcı/manager rolleri ve read-only iframe birlikte kontrol edilmelidir.
 
 Canlı testte iki entegrasyon kusuru bulundu ve PR #7 ile `main`e alındı: il

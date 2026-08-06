@@ -95,6 +95,19 @@ npm.cmd run docker:dev:stop
 
 Loglari izlemek icin `npm.cmd run docker:dev:logs` kullanilir.
 
+Calisan Docker ortamina karsi RotaTakip -> RotaChat is emri yasam dongusunu
+dogrulamak icin:
+
+```powershell
+npm.cmd run test:rotachat-lifecycle
+```
+
+Komut benzersiz bir `SMOKE-*` isi olusturur; claim, yeniden onay, durum
+gecisleri, outbox, bot mesaji, embed ve arsivlemeyi denetler. Basarili test
+kaydi denetim izi olarak arsivde kalir. Stack acikca `.env.docker.dev` ile
+baslatildiysa ayni dosya testte de `$env:ROTAPLATFORM_ENV_FILE='.env.docker.dev'`
+ile secilebilir.
+
 Repoya eklenen `.env.docker.dev` yalnizca acik ve sahte gelistirme degerleri
 icerir; production deploy'unda kullanilmaz. Makinede kok `.env` varsa baslatma
 scripti mevcut volume uyumlulugunu korumak icin onu tercih eder. Yoksa paylasilan
@@ -112,11 +125,11 @@ kullanilmamalidir.
 Seed, Emir, Gulsima ve Asli icin bes rolun tamamini idempotent olarak olusturur.
 Butun hesaplarin gelistirme sifresi `RotaDemo123!` degeridir.
 
-| Kisi | Superadmin | Bolge sorumlusu | Il sorumlusu | Saha sorumlusu | Kullanici |
-| --- | --- | --- | --- | --- | --- |
-| Emir | `emir.superadmin@rota.demo` | `emir.region_manager@rota.demo` | `emir.province_manager@rota.demo` | `emir.field_manager@rota.demo` | `emir.user@rota.demo` |
+| Kisi    | Superadmin                     | Bolge sorumlusu                    | Il sorumlusu                         | Saha sorumlusu                    | Kullanici                |
+| ------- | ------------------------------ | ---------------------------------- | ------------------------------------ | --------------------------------- | ------------------------ |
+| Emir    | `emir.superadmin@rota.demo`    | `emir.region_manager@rota.demo`    | `emir.province_manager@rota.demo`    | `emir.field_manager@rota.demo`    | `emir.user@rota.demo`    |
 | Gulsima | `gulsima.superadmin@rota.demo` | `gulsima.region_manager@rota.demo` | `gulsima.province_manager@rota.demo` | `gulsima.field_manager@rota.demo` | `gulsima.user@rota.demo` |
-| Asli | `asli.superadmin@rota.demo` | `asli.region_manager@rota.demo` | `asli.province_manager@rota.demo` | `asli.field_manager@rota.demo` | `asli.user@rota.demo` |
+| Asli    | `asli.superadmin@rota.demo`    | `asli.region_manager@rota.demo`    | `asli.province_manager@rota.demo`    | `asli.field_manager@rota.demo`    | `asli.user@rota.demo`    |
 
 Migration ve yerlesik kullanici bootstrap islemleri ayni `rotachat-tools`
 image'ini kullanir. Demo seed de API'ler baslamadan once ayni image ile tek

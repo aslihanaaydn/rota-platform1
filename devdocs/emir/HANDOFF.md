@@ -318,7 +318,7 @@ Geçiş öncesi geri dönüş yedeği:
 - Gerçek HTTP claim işleminden sonra API container restart edildi; iş durumu
   `accepted`, assignment sayısı `1` olarak kalmaya devam etti.
 - Outbox testi `created -> claimed -> en_route -> on_site ->
-  completed_pending_approval -> completed` eventlerini bot HTTP sözleşmesine
+completed_pending_approval -> completed` eventlerini bot HTTP sözleşmesine
   iletti ve arşiv çağrısını doğruladı.
 - RotaChat client entegrasyon testi gerçek RotaChat API'ye karşı tam iş emri
   sohbet yaşam döngüsünü geçti.
@@ -404,12 +404,12 @@ geçici ortam kaldırıldı ve ana database değiştirilmedi. Saha sorumlusu kap
 PR #12 ile `main`e birleştirildi. Güvenli Sass dilimi PR #13, CI sadeleştirmesi
 PR #14, desired-state RotaChat grup API'si PR #15 ile `main`e birleştirildi.
 RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
-`main` commit'i `02d88ce`dir; merge sonrası RotaTakip CI, RotaChat API CI,
+`main` Docker bootstrap hotfix commit'i `7db2344`dür; merge sonrası RotaTakip CI, RotaChat API CI,
 RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
-1. RotaTakip ve RotaChat'i gerçek kullanıcı/iş verisiyle açıp create, claim,
-   düzenleme, yeniden onay, tamamlama ve arşiv görünümünü manuel doğrula.
+1. Otomatik `test:rotachat-lifecycle` ile geçen create, claim, düzenleme, yeniden
+   onay, tamamlama ve arşiv akışını iki tarayıcı oturumunda görsel olarak doğrula.
 2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
 3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
@@ -417,6 +417,14 @@ Sıradaki çalışma sırası:
 
 Arama sekmesi kaldırılmış durumda; sesli arama, destek ve çalışan diğer RotaChat
 özellikleri düşük kullanım varsayımıyla silinmeyecek.
+
+Kişi 1 dalı `codex/rotachat-integration-validation` üzerinde gerçek Docker
+servislerine karşı tam yaşam döngüsü smoke testi eklendi. Test sırasında
+tamamlanan/iptal edilen işlerin araç atamasını açık bıraktığı bulundu;
+PostgreSQL transaction'ı ve in-memory yol araç atamasını kapatıp aracı yeniden
+uygun yapacak şekilde düzeltildi. Canlı lifecycle `8/8`, RotaTakip API `46`,
+istemci `3` ve gerçek PostgreSQL persistence `3/3` test geçti. Bu çalışma henüz
+commitlenip `main`e alınmadı.
 
 RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden

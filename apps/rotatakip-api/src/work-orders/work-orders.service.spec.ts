@@ -111,6 +111,65 @@ describe('WorkOrdersService', () => {
     expect(paused.assignments[0].releaseReason).toBe('paused');
   });
 
+  it('releases the assigned vehicle when a work order is completed', async () => {
+    const first = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+    const second = await service.create({
+      ...createInput(),
+      code: 'TM-EF-132202',
+      vehicleRequired: true,
+    });
+    const vehicle = await vehiclesService.create({
+      plate: '34 RTA 102',
+      model: 'Renault Master',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+
+    await service.claim(first.id, {
+      personnelId: personnel.personnelId,
+      vehicleId: vehicle.id,
+    });
+    for (const status of [
+      'en_route',
+      'on_site',
+      'completed_pending_approval',
+    ] as const) {
+      await service.updateStatus(first.id, { status }, personnel);
+    }
+    await service.updateStatus(
+      first.id,
+      { status: 'completed' },
+      {
+        id: 'manager_1',
+        email: 'manager@example.com',
+        role: 'province_manager',
+        region: 'Marmara',
+        province: createInput().province,
+      },
+    );
+
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'available',
+      currentPersonnelId: undefined,
+      currentWorkOrderId: undefined,
+    });
+    await expect(
+      service.claim(second.id, {
+        personnelId: personnel.personnelId,
+        vehicleId: vehicle.id,
+      }),
+    ).resolves.toMatchObject({ status: 'accepted' });
+  });
+
   it('prevents personnel from updating another persons work order', async () => {
     const workOrder = await service.create(createInput());
     await service.claim(workOrder.id, { personnelId: 'personnel_1' });
@@ -198,6 +257,49 @@ describe('WorkOrdersService', () => {
     expect(resolved.status).toBe('pending');
     expect(resolved.currentPersonnelId).toBeUndefined();
     expect(resolved.auditTrail.at(-1)?.action).toBe('reapproval_rejected');
+  });
+
+  it('releases the assigned vehicle when reapproval is rejected', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+    });
+    const vehicle = await vehiclesService.create({
+      plate: '34 RTA 103',
+      model: 'Ford Transit',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: createInput().province,
+    };
+
+    await service.claim(workOrder.id, {
+      personnelId: personnel.personnelId,
+      vehicleId: vehicle.id,
+    });
+    await service.update(workOrder.id, { title: 'Updated title' }, manager);
+    await service.respondToReapproval(
+      workOrder.id,
+      { approved: false },
+      personnel,
+    );
+
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'available',
+      currentPersonnelId: undefined,
+      currentWorkOrderId: undefined,
+    });
   });
 
   it('does not expose a work order outside the users geographic scope', async () => {

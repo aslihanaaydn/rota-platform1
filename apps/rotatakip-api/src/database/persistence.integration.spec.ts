@@ -20,6 +20,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
   let vehiclesService: VehiclesService;
   let workOrdersService: WorkOrdersService;
   let persistedWorkOrderId: string;
+  let persistedVehicleId: string;
   let personnelSession: Awaited<ReturnType<AuthService['login']>>;
 
   beforeAll(async () => {
@@ -86,6 +87,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       admin.user,
     );
     persistedWorkOrderId = workOrder.id;
+    persistedVehicleId = vehicle.id;
     personnelSession = personnelLogin;
 
     await workOrdersService.claim(
@@ -293,6 +295,11 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           expect.stringContaining('sohbet arsivlendi'),
         ]),
       );
+      expect(await vehiclesService.findOne(persistedVehicleId)).toMatchObject({
+        status: 'available',
+        currentPersonnelId: undefined,
+        currentWorkOrderId: undefined,
+      });
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

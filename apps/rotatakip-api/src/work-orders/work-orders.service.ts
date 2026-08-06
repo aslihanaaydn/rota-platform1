@@ -452,6 +452,11 @@ export class WorkOrdersService {
         : 'reapproval_rejected';
       await this.prisma.$transaction(async (transaction) => {
         if (!input.approved && workOrder.currentPersonnelId) {
+          const vehicleAssignments =
+            await transaction.rotaVehicleAssignment.findMany({
+              where: { workOrderId: id, releasedAt: null },
+              select: { vehicleId: true },
+            });
           await transaction.rotaWorkOrderAssignment.updateMany({
             where: {
               workOrderId: id,
@@ -467,6 +472,23 @@ export class WorkOrdersService {
             where: { id: workOrder.currentPersonnelId },
             data: { availabilityStatus: 'available' },
           });
+          await transaction.rotaVehicleAssignment.updateMany({
+            where: { workOrderId: id, releasedAt: null },
+            data: {
+              releasedAt: new Date(now),
+              releaseReason: 'reapproval_rejected',
+            },
+          });
+          if (vehicleAssignments.length) {
+            await transaction.rotaVehicle.updateMany({
+              where: {
+                id: {
+                  in: vehicleAssignments.map(({ vehicleId }) => vehicleId),
+                },
+              },
+              data: { status: 'available' },
+            });
+          }
         }
         await transaction.rotaWorkOrder.update({
           where: { id },
@@ -505,6 +527,7 @@ export class WorkOrdersService {
       return workOrder;
     }
 
+    await this.releaseInMemoryVehicle(workOrder.id);
     this.releaseCurrentPersonnel(workOrder, 'reapproval_rejected', now);
     workOrder.status = 'pending';
     this.appendAudit(workOrder, 'reapproval_rejected', actor);
@@ -558,6 +581,11 @@ export class WorkOrdersService {
       );
       await this.prisma.$transaction(async (transaction) => {
         if (shouldRelease && workOrder.currentPersonnelId) {
+          const vehicleAssignments =
+            await transaction.rotaVehicleAssignment.findMany({
+              where: { workOrderId: id, releasedAt: null },
+              select: { vehicleId: true },
+            });
           await transaction.rotaWorkOrderAssignment.updateMany({
             where: {
               workOrderId: id,
@@ -574,6 +602,23 @@ export class WorkOrdersService {
             where: { id: workOrder.currentPersonnelId },
             data: { availabilityStatus: 'available' },
           });
+          await transaction.rotaVehicleAssignment.updateMany({
+            where: { workOrderId: id, releasedAt: null },
+            data: {
+              releasedAt: new Date(now),
+              releaseReason: input.status,
+            },
+          });
+          if (vehicleAssignments.length) {
+            await transaction.rotaVehicle.updateMany({
+              where: {
+                id: {
+                  in: vehicleAssignments.map(({ vehicleId }) => vehicleId),
+                },
+              },
+              data: { status: 'available' },
+            });
+          }
         }
         await transaction.rotaWorkOrder.update({
           where: { id },
@@ -609,6 +654,7 @@ export class WorkOrdersService {
       input.status === 'completed' ||
       input.status === 'cancelled'
     ) {
+      await this.releaseInMemoryVehicle(workOrder.id);
       this.releaseCurrentPersonnel(workOrder, input.status, now);
     }
     workOrder.status = input.status;
@@ -617,6 +663,14 @@ export class WorkOrdersService {
       status: { previous: previousStatus, next: input.status },
     });
     return workOrder;
+  }
+
+  private async releaseInMemoryVehicle(workOrderId: string): Promise<void> {
+    if (this.prisma?.enabled) return;
+    const assignedVehicle = (await this.vehiclesService.findAll()).find(
+      (vehicle) => vehicle.currentWorkOrderId === workOrderId,
+    );
+    if (assignedVehicle) await this.vehiclesService.release(assignedVehicle.id);
   }
 
   private async claimPersistedWorkOrder(
