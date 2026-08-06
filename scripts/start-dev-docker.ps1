@@ -23,8 +23,11 @@ try {
         throw "Docker Engine is not running. Start Docker Desktop and try again."
     }
 
-    docker volume inspect $volumeName *> $null
+    $existingVolumes = @(docker volume ls --quiet --filter "name=$volumeName")
     if ($LASTEXITCODE -ne 0) {
+        throw "Could not inspect Docker volumes."
+    }
+    if ($existingVolumes -notcontains $volumeName) {
         docker volume create $volumeName | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "Could not create Docker volume '$volumeName'."
