@@ -40,38 +40,27 @@ async function main() {
     update: {},
   });
 
-  const users = [
-    {
-      email: "superadmin@rota.demo",
-      username: "rota_superadmin",
-      role: "superadmin",
-      fullName: "Rota Süperadmin",
-    },
-    {
-      email: "region.manager@rota.demo",
-      username: "rota_region_manager",
-      role: "region_manager",
-      fullName: "Marmara Bölge Sorumlusu",
-    },
-    {
-      email: "province.manager@rota.demo",
-      username: "rota_province_manager",
-      role: "province_manager",
-      fullName: "İstanbul İl Sorumlusu",
-    },
-    {
-      email: "field.manager@rota.demo",
-      username: "rota_field_manager",
-      role: "field_manager",
-      fullName: "İstanbul Saha Sorumlusu",
-    },
-    {
-      email: "user@rota.demo",
-      username: "rota_user",
-      role: "user",
-      fullName: "Demo Personel",
-    },
+  const teamMembers = [
+    { key: "emir", displayName: "Emir" },
+    { key: "gulsima", displayName: "Gülsima" },
+    { key: "asli", displayName: "Aslı" },
   ];
+  const roleTemplates = [
+    { role: "superadmin", label: "Süperadmin" },
+    { role: "region_manager", label: "Marmara Bölge Sorumlusu" },
+    { role: "province_manager", label: "İstanbul İl Sorumlusu" },
+    { role: "field_manager", label: "İstanbul Saha Sorumlusu" },
+    { role: "user", label: "Saha Kullanıcısı" },
+  ];
+  const users = teamMembers.flatMap((member) =>
+    roleTemplates.map((template) => ({
+      key: `${member.key}_${template.role}`,
+      email: `${member.key}.${template.role}@rota.demo`,
+      username: `${member.key}_${template.role}`,
+      role: template.role,
+      fullName: `${member.displayName} ${template.label}`,
+    })),
+  );
 
   const seededUsers = {};
   for (const input of users) {
@@ -83,9 +72,9 @@ async function main() {
         passwordHash,
         role: input.role,
       },
-      update: { passwordHash, role: input.role },
+      update: { username: input.username, passwordHash, role: input.role },
     });
-    seededUsers[input.role] = user;
+    seededUsers[input.key] = user;
 
     if (input.role !== "superadmin") {
       await prisma.rotaPersonnelProfile.upsert({
@@ -141,7 +130,7 @@ async function main() {
     update: { siteId: site.id },
   });
 
-  const creator = seededUsers.superadmin;
+  const creator = seededUsers.emir_superadmin;
   await prisma.rotaWorkOrder.upsert({
     where: { code: "DEMO-TM-EF-001" },
     create: {
@@ -171,7 +160,7 @@ async function main() {
   });
 
   console.log(
-    "Rota Platform demo seed completed: 5 roles, 1 site, 2 vehicles, 1 work order.",
+    "Rota Platform demo seed completed: 15 team-role accounts, 1 site, 2 vehicles, 1 work order.",
   );
 }
 

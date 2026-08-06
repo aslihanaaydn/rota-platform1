@@ -72,31 +72,55 @@ npm run build:rotachat
 npm run test:rotachat
 ```
 
-PostgreSQL, RotaChat, Java webhook ve web uygulamasinin production benzeri
-ortami `docker-compose.yml` ile calisir. RotaTakip servisleri veri modeli
-netlestirildikten sonra ayni stack'e eklenecek.
+## Tek Komutla Docker Gelistirme Ortami
 
-Kok `.env` dosyasini `.env.compose.example` uzerinden hazirlayip ornek secret
-degerlerini degistirdikten sonra butun RotaChat altyapisini tek Docker Desktop
-grubu olarak baslatmak icin:
+Docker Desktop acikken yeni bir clone'da ek `.env` hazirlamadan tum platformu
+baslatmak icin:
 
 ```powershell
-docker volume create chat-app-demo_postgres_data
-docker compose up -d --build
+npm.cmd run docker:dev
 ```
 
-Docker Desktop'ta uygulama `rotachat` adiyla gorunur. Kapatmak icin:
+Komut gerekli volume'u olusturur; image'lari build eder; migration, yerlesik
+kullanici bootstrap'i ve demo seed'ini calistirir; servislerin saglikli olmasini
+bekler. Ardindan RotaChat `http://localhost:5173`, RotaTakip ise
+`http://localhost:5174` adresinde acilir.
+
+PowerShell execution policy `npm.ps1` dosyasina izin veriyorsa ayni komut
+`npm run docker:dev` olarak da calistirilabilir. Stack'i kapatmak icin:
 
 ```powershell
-docker compose down
+npm.cmd run docker:dev:stop
 ```
 
-PostgreSQL verisi external `chat-app-demo_postgres_data` volume'unda tutulur ve
-`docker compose down` ile silinmez. Veri temizligi amaclanmiyorsa volume elle
-silinmemeli ve Compose komutlarinda `-v` kullanilmamalidir.
+Loglari izlemek icin `npm.cmd run docker:dev:logs` kullanilir.
+
+Repoya eklenen `.env.docker.dev` yalnizca acik ve sahte gelistirme degerleri
+icerir; production deploy'unda kullanilmaz. Makinede kok `.env` varsa baslatma
+scripti mevcut volume uyumlulugunu korumak icin onu tercih eder. Yoksa paylasilan
+dev dosyasini kullanir.
+
+Paylasilan dev akisi PostgreSQL verisini external
+`rota-platform-dev-postgres-data` volume'unda tutar. Eski kok `.env` kullanan
+kurulumlar geriye uyumluluk icin varsayilan `chat-app-demo_postgres_data`
+volume'unda kalir. Baslatma ve kapatma komutlari mevcut veriyi silmez. Veri
+temizligi amaclanmiyorsa volume elle silinmemeli ve Compose komutlarinda `-v`
+kullanilmamalidir.
+
+### Demo hesaplari
+
+Seed, Emir, Gulsima ve Asli icin bes rolun tamamini idempotent olarak olusturur.
+Butun hesaplarin gelistirme sifresi `RotaDemo123!` degeridir.
+
+| Kisi | Superadmin | Bolge sorumlusu | Il sorumlusu | Saha sorumlusu | Kullanici |
+| --- | --- | --- | --- | --- | --- |
+| Emir | `emir.superadmin@rota.demo` | `emir.region_manager@rota.demo` | `emir.province_manager@rota.demo` | `emir.field_manager@rota.demo` | `emir.user@rota.demo` |
+| Gulsima | `gulsima.superadmin@rota.demo` | `gulsima.region_manager@rota.demo` | `gulsima.province_manager@rota.demo` | `gulsima.field_manager@rota.demo` | `gulsima.user@rota.demo` |
+| Asli | `asli.superadmin@rota.demo` | `asli.region_manager@rota.demo` | `asli.province_manager@rota.demo` | `asli.field_manager@rota.demo` | `asli.user@rota.demo` |
 
 Migration ve yerlesik kullanici bootstrap islemleri ayni `rotachat-tools`
-image'ini kullanir. Baska bir container RotaChat API'yi kullanacaksa
+image'ini kullanir. Demo seed de API'ler baslamadan once ayni image ile tek
+seferlik calisir. Baska bir container RotaChat API'yi kullanacaksa
 `rotachat_network` agina katilip `http://rotachat-api:3000` adresine erisebilir;
 PostgreSQL veri volume'u baska bir database container'iyla paylasilmamalidir.
 

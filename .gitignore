@@ -5,6 +5,7 @@ coverage/
 .env.*
 !.env.example
 !.env.compose.example
+!.env.docker.dev
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
