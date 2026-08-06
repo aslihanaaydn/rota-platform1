@@ -2528,6 +2528,13 @@ test("personnel can accept a pending job with an available vehicle", async ({
   let acceptedPayload: Record<string, unknown> | null = null;
   let accepted = false;
 
+  await client.page.route("**/api/operations/work-orders/current", route =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, data: null }),
+    }),
+  );
   await client.page.route("**/api/operations/work-orders/pending", route =>
     route.fulfill({
       status: 200,
