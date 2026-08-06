@@ -422,9 +422,16 @@ Kişi 1 dalı `codex/rotachat-integration-validation` üzerinde gerçek Docker
 servislerine karşı tam yaşam döngüsü smoke testi eklendi. Test sırasında
 tamamlanan/iptal edilen işlerin araç atamasını açık bıraktığı bulundu;
 PostgreSQL transaction'ı ve in-memory yol araç atamasını kapatıp aracı yeniden
-uygun yapacak şekilde düzeltildi. Canlı lifecycle `8/8`, RotaTakip API `46`,
-istemci `3` ve gerçek PostgreSQL persistence `3/3` test geçti. Bu çalışma henüz
-commitlenip `main`e alınmadı.
+uygun yapacak şekilde düzeltildi. Canlı lifecycle `8/8`, RotaTakip API `47`,
+istemci `3` ve gerçek PostgreSQL persistence `3/3` test geçti. İlk dilim branch'e
+commitlenip pushlandı; çalışma henüz `main`e alınmadı.
+
+Aynı dalın ikinci diliminde outbox teslimatı bağlantı kaybıyla `failed` yapılıp
+manuel retry sonrası `completed` duruma getirildi; event UUID'sinin iki denemede
+de aynı mesaj idempotency anahtarı kaldığı test edildi. Embed testleri aktif
+üyeye erişim, arşivli salt-okunur görünüm ve çıkarılan üyenin eski tokenının
+anında reddedilmesini kapsar. Tam sonuç: RotaChat API `73`, RotaChat web `53`,
+RotaTakip API `47`, istemci `3` test geçti.
 
 RotaChat bot API'de `PUT /api/bot/groups/sync`, tipli istemcide `syncGroup` ve
 `syncWorkOrderGroup` hazırlandı. Kalıcı `externalRef` üzerinden oluşturma/yeniden

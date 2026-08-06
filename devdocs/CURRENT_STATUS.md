@@ -398,8 +398,16 @@ manager/member rolleri, sistem mesajları ve arşivli embed sonucunu birlikte
 doğrular. İlk canlı koşu, tamamlanan veya iptal edilen işte araç atamasının açık
 kaldığını buldu. PostgreSQL ve in-memory yolları araç atamasını kapatıp aracı
 yeniden `available` yapacak şekilde düzeltildi. Sonuç: canlı lifecycle `8/8`,
-RotaTakip API `46` unit test, istemci `3` test ve gerçek PostgreSQL persistence
+RotaTakip API `47` unit test, istemci `3` test ve gerçek PostgreSQL persistence
 `3/3` geçti.
+
+Outbox hata/retry testi ilk mesaj teslimatında bağlantı kaybını simüle eder;
+eventin `failed` olması, manuel retry ile `completed` durumuna gelmesi ve iki
+denemede de aynı event UUID/client message kimliğinin kullanılması doğrulandı.
+Embed güvenlik testleri aktif katılımcıya token verildiğini, arşivli otomasyon
+grubunun `readOnly` kaldığını ve gruptan çıkarılan kullanıcının mevcut tokenının
+mesajlar okunmadan reddedildiğini kilitler. Güncel tam sonuç RotaChat API `73`,
+RotaChat web `53`, RotaTakip API `47` ve istemci `3` testtir.
 
 6 Ağustos'ta RotaChat bot API'ye `PUT /api/bot/groups/sync` eklendi. Endpoint
 kalıcı `externalRef` üzerinden grubu oluşturur veya ad, politika, durum, aktif
