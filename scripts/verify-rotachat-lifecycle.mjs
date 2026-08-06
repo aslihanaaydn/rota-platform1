@@ -22,6 +22,9 @@ const adminEmail =
   process.env.ROTAPLATFORM_SMOKE_ADMIN_EMAIL ?? "emir.superadmin@rota.demo";
 const personnelEmail =
   process.env.ROTAPLATFORM_SMOKE_PERSONNEL_EMAIL ?? "emir.user@rota.demo";
+const managerEmail =
+  process.env.ROTAPLATFORM_SMOKE_MANAGER_EMAIL ??
+  "emir.province_manager@rota.demo";
 const botSecret = process.env.BOT_WEBHOOK_SECRET;
 
 if (!botSecret) {
@@ -35,19 +38,42 @@ async function run() {
   console.log(`RotaChat lifecycle smoke test: ${code}`);
   const admin = await login(adminEmail);
   const personnel = await login(personnelEmail);
+  const chatPersonnel = await chatLogin(personnelEmail);
+  const chatManager = await chatLogin(managerEmail);
   assert.equal(admin.user.role, "superadmin");
   assert.equal(personnel.user.role, "personnel");
   assert.ok(personnel.user.personnelId, "Personnel profile is not linked.");
 
-  const vehicles = await apiRequest(
-    rotaTakipApi,
-    "/vehicles?status=available",
-    {
-      token: personnel.accessToken,
-    },
+  const personnelContext = await apiRequest(
+    rotaChatApi,
+    "/operations/context",
+    { token: chatPersonnel.accessToken },
   );
-  const vehicle = vehicles.find((candidate) => candidate.siteId);
-  assert.ok(vehicle, "No site-scoped available vehicle was found.");
+  assert.equal(personnelContext.platformRole, "personnel");
+  assert.equal(personnelContext.personnelId, personnel.user.personnelId);
+  assert.equal(personnelContext.canClaim, true);
+
+  const managerContext = await apiRequest(rotaChatApi, "/operations/context", {
+    token: chatManager.accessToken,
+  });
+  assert.equal(managerContext.platformRole, "province_manager");
+  assert.equal(managerContext.canClaim, false);
+
+  const sites = await apiRequest(rotaTakipApi, "/sites", {
+    token: admin.accessToken,
+  });
+  assert.ok(sites.length > 0, "No shared-database site was found.");
+
+  const vehicles = await apiRequest(rotaTakipApi, "/vehicles", {
+    token: personnel.accessToken,
+  });
+  const vehicle = vehicles.find(
+    (candidate) =>
+      candidate.siteId &&
+      (candidate.status === "available" ||
+        candidate.currentPersonnelId === personnel.user.personnelId),
+  );
+  assert.ok(vehicle, "No eligible site-scoped vehicle was found.");
 
   const workOrder = await apiRequest(rotaTakipApi, "/work-orders", {
     method: "POST",
@@ -70,7 +96,7 @@ async function run() {
       createdBy: admin.user.id,
     },
   });
-  console.log("1/8 Work order created.");
+  console.log("1/9 Shared identity, role scope, site and work order verified.");
 
   const initialEmbed = await waitFor(
     "initial RotaChat group",
@@ -82,14 +108,48 @@ async function run() {
     (result) => result.status !== 409,
   );
   assert.equal(initialEmbed.conversationId.length > 0, true);
-  console.log("2/8 Bot-managed group and embed token created.");
+  console.log("2/9 Bot-managed group and embed token created.");
 
-  await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/claim`, {
-    method: "POST",
-    token: personnel.accessToken,
-    body: { vehicleId: vehicle.id },
-  });
-  console.log("3/8 Personnel and vehicle claimed the work order.");
+  const chatPending = await apiRequest(
+    rotaChatApi,
+    "/operations/work-orders/pending",
+    { token: chatPersonnel.accessToken },
+  );
+  assert.ok(
+    chatPending.some((candidate) => candidate.id === workOrder.id),
+    "The new work order is missing from the RotaChat work pool.",
+  );
+
+  const chatVehicles = await apiRequest(
+    rotaChatApi,
+    "/operations/vehicles/available",
+    { token: chatPersonnel.accessToken },
+  );
+  assert.ok(
+    chatVehicles.some((candidate) => candidate.id === vehicle.id),
+    "The eligible vehicle is missing from RotaChat.",
+  );
+
+  await expectStatus(
+    () =>
+      apiRequest(rotaChatApi, `/operations/work-orders/${workOrder.id}/claim`, {
+        method: "POST",
+        token: chatManager.accessToken,
+        body: { vehicleId: vehicle.id },
+      }),
+    403,
+  );
+
+  await apiRequest(
+    rotaChatApi,
+    `/operations/work-orders/${workOrder.id}/claim`,
+    {
+      method: "POST",
+      token: chatPersonnel.accessToken,
+      body: { vehicleId: vehicle.id },
+    },
+  );
+  console.log("3/9 Personnel claimed work and vehicle through RotaChat.");
 
   await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}`, {
     method: "PATCH",
@@ -111,7 +171,7 @@ async function run() {
       }),
     409,
   );
-  console.log("4/8 Update triggered reapproval and blocked status changes.");
+  console.log("4/9 Update triggered reapproval and blocked status changes.");
 
   await apiRequest(
     rotaTakipApi,
@@ -122,7 +182,7 @@ async function run() {
       body: { approved: true },
     },
   );
-  console.log("5/8 Personnel approved the changed work order.");
+  console.log("5/9 Personnel approved the changed work order.");
 
   for (const status of ["en_route", "on_site", "completed_pending_approval"]) {
     await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
@@ -140,7 +200,7 @@ async function run() {
       }),
     403,
   );
-  console.log("6/8 Personnel progressed the work and could not close it.");
+  console.log("6/9 Personnel progressed the work and could not close it.");
 
   await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
     method: "PATCH",
@@ -164,7 +224,7 @@ async function run() {
       );
     },
   );
-  console.log("7/8 All eight outbox events completed in order.");
+  console.log("7/9 All eight outbox events completed in order.");
 
   const archivedEmbed = await apiRequest(
     rotaTakipApi,
@@ -224,12 +284,35 @@ async function run() {
   ]) {
     assert.match(content, new RegExp(escapeRegExp(expected)));
   }
-  console.log("8/8 Group roles, messages, archived embed and status verified.");
+  console.log("8/9 Group roles, messages, archived embed and status verified.");
+
+  await apiRequest(rotaTakipApi, `/vehicles/${vehicle.id}/release`, {
+    method: "POST",
+    token: personnel.accessToken,
+    body: { reason: "smoke_test_completed" },
+  });
+  const releasedVehicles = await apiRequest(rotaTakipApi, "/vehicles", {
+    token: personnel.accessToken,
+  });
+  assert.equal(
+    releasedVehicles.find((candidate) => candidate.id === vehicle.id)?.status,
+    "available",
+  );
+  console.log(
+    "9/9 Vehicle ownership was released explicitly after completion.",
+  );
   console.log(`PASS ${code} (${initialEmbed.conversationId})`);
 }
 
 async function login(email) {
   return apiRequest(rotaTakipApi, "/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
+}
+
+async function chatLogin(email) {
+  return apiRequest(rotaChatApi, "/auth/login", {
     method: "POST",
     body: { email, password },
   });

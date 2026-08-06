@@ -31,6 +31,7 @@ export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
 
 export interface WorkOrderAssignment {
   personnelId: string;
+  personnelName?: string;
   claimedAt: string;
   releasedAt?: string;
   releaseReason?: 'paused' | 'cancelled' | 'completed' | 'reapproval_rejected';
@@ -69,6 +70,8 @@ export interface WorkOrder {
   vehicleRequired: boolean;
   status: WorkOrderStatus;
   createdBy: string;
+  createdByRole?: string;
+  rotaChatGroupId?: string;
   currentPersonnelId?: string;
   declinedPersonnelIds: string[];
   assignments: WorkOrderAssignment[];

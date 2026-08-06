@@ -1942,6 +1942,10 @@ body[data-bs-theme="light"] .chat-leftsidebar .text-muted {
     align-items: center;
     justify-content: center;
     gap: 7px;
+
+    span {
+      color: inherit;
+    }
   }
 }
 

@@ -6,11 +6,12 @@ import { Alert } from "../../../components/StableReactstrap";
 import {
   claimWorkOrder,
   getAvailableVehicles,
+  getOperationsContext,
   getPendingWorkOrders,
+  RotaOperationsContext,
   RotaVehicle,
   RotaWorkOrder,
 } from "../../../api/operations";
-import { getCurrentAuthUser } from "../../../api/backendAdapters";
 
 const Jobs = () => {
   const { t, i18n } = useTranslation();
@@ -26,18 +27,22 @@ const Jobs = () => {
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const canClaim = getCurrentAuthUser()?.role === "user";
+  const [operationsContext, setOperationsContext] =
+    useState<RotaOperationsContext | null>(null);
+  const canClaim = operationsContext?.canClaim === true;
 
   const loadOperations = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [nextWorkOrders, nextVehicles] = await Promise.all([
+      const [nextWorkOrders, nextVehicles, nextContext] = await Promise.all([
         getPendingWorkOrders(),
         getAvailableVehicles(),
+        getOperationsContext(),
       ]);
       setWorkOrders(nextWorkOrders);
       setVehicles(nextVehicles);
+      setOperationsContext(nextContext);
       setSelectedWorkOrderId(current =>
         current && nextWorkOrders.some(item => item.id === current)
           ? current
@@ -239,7 +244,9 @@ const Jobs = () => {
                       <span>{vehicle.model}</span>
                       <small>
                         {vehicle.province || vehicle.region} ·{" "}
-                        {t("jobs.available")}
+                        {vehicle.status === "assigned"
+                          ? t("jobs.assignedToYou")
+                          : t("jobs.available")}
                       </small>
                     </span>
                   </label>
@@ -252,9 +259,16 @@ const Jobs = () => {
                 <div>
                   <strong>{selectedWorkOrder.code}</strong>
                   <span>
-                    {selectedWorkOrder.vehicleRequired
-                      ? t("jobs.mustSelectVehicle")
-                      : t("jobs.vehicleOptional")}
+                    {selectedVehicleId
+                      ? t("jobs.vehicleSelected", {
+                          plate:
+                            matchingVehicles.find(
+                              vehicle => vehicle.id === selectedVehicleId,
+                            )?.plate ?? "",
+                        })
+                      : selectedWorkOrder.vehicleRequired
+                        ? t("jobs.mustSelectVehicle")
+                        : t("jobs.vehicleOptional")}
                   </span>
                 </div>
               )}

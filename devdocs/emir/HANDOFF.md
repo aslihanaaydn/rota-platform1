@@ -24,7 +24,9 @@ bölümünden devam et.
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Ana dal: `main`
 - RotaChat temelinin `main` merge commit'i: `f145725`
-- Güncel çalışma dalı: `main` (Docker geliştirme bootstrap'ı dahil)
+- Güncel çalışma dalı: `codex/rotachat-integration-validation`
+- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
+  tam platform bağlantısı değişiklikleri henüz commitlenmedi/merge edilmedi.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - Güncel RotaTakip -> RotaChat lifecycle merge commit'i: `02d88ce`
 - RotaChat kapsam dalı PR #1 ile `main`e birleştirildi.
@@ -408,12 +410,23 @@ RotaTakip lifecycle senkronizasyonu PR #16 ile `main`e birleştirildi. Güncel
 RotaChat Web CI ve Secret Scan başarılıdır.
 Sıradaki çalışma sırası:
 
-1. Otomatik `test:rotachat-lifecycle` ile geçen create, claim, düzenleme, yeniden
-   onay, tamamlama ve arşiv akışını iki tarayıcı oturumunda görsel olarak doğrula.
-2. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
+1. Bu daldaki tam platform bağlantısı diff'ini gözden geçir; kullanıcı onayıyla
+   commit/push ve PR hazırlığı yap. `main` ile merge henüz yapılmadı.
+2. Rol bazlı RotaTakip web testlerini personel/saha/araç oluşturma, iş düzenleme
+   ve araç bırakma kontrolleriyle genişlet.
+3. Yetkilinin zorla araç bırakma işlemine zorunlu gerekçe ve kalıcı audit kaydı
+   ekle. Çok personelli iş ile gerçek GPS/tracker entegrasyonu ayrı ürün dilimidir.
+4. Bootstrap tema zincirinin kalan `@import` geçişini 5.3 üzerinde zorlamama;
    modül uyumlu upstream sürüm veya ayrı tema ayrıştırma planını bekle.
-3. MSSQL `Sites` iskeletinin ana kaynak mı yalnız dış entegrasyon mu olacağına
-   ekip kararı gelmeden onu Nest modülüne bağlama.
+
+Tam platform bağlantısı bu dalda tamamlandı. Kalıcı kullanıcı-personel/rol
+eşlemesi, RotaChat üzerinden gerçek iş+araç kabulü, saha/personel/araç Prisma
+yönetimi, iş detayı/düzenleme/audit arayüzü, yönetici kapatma kuralı ve aracın
+personelde kalma politikası birlikte çalışır. Son sonuç: lifecycle `9/9`,
+RotaTakip istemci `3` + API `49`, RotaChat API `75` + web `53`, PostgreSQL
+persistence `4/4`; iki production build ve Prisma validate geçti. Masaüstü ve
+mobil tarayıcı kontrollerinde yakalanan personel kartı taşması ile iş kabul
+butonu kontrastı da düzeltildi.
 
 Arama sekmesi kaldırılmış durumda; sesli arama, destek ve çalışan diğer RotaChat
 özellikleri düşük kullanım varsayımıyla silinmeyecek.

@@ -86,6 +86,14 @@ kullanici bootstrap'i ve demo seed'ini calistirir; servislerin saglikli olmasini
 bekler. Ardindan RotaChat `http://localhost:5173`, RotaTakip ise
 `http://localhost:5174` adresinde acilir.
 
+Makinede eski bir kok `.env` bulunsa bile repodaki paylasilan gelistirme
+ayarlarini ve `rota-platform-dev-postgres-data` volume'unu kesin olarak secmek
+icin su komut kullanilir:
+
+```powershell
+npm.cmd run docker:dev:shared
+```
+
 PowerShell execution policy `npm.ps1` dosyasina izin veriyorsa ayni komut
 `npm run docker:dev` olarak da calistirilabilir. Stack'i kapatmak icin:
 
@@ -107,6 +115,16 @@ gecisleri, outbox, bot mesaji, embed ve arsivlemeyi denetler. Basarili test
 kaydi denetim izi olarak arsivde kalir. Stack acikca `.env.docker.dev` ile
 baslatildiysa ayni dosya testte de `$env:ROTAPLATFORM_ENV_FILE='.env.docker.dev'`
 ile secilebilir.
+
+Gercek PostgreSQL uzerindeki auth, saha, personel, arac, is emri, grup
+katilimi ve outbox kaliciligini dogrulamak icin:
+
+```powershell
+npm.cmd run test:rotatakip:persistence
+```
+
+Bu komut calisan RotaTakip API'yi kontrollu olarak durdurur, izole test
+kayitlarini olusturup temizler ve API'yi yeniden saglikli duruma getirir.
 
 Repoya eklenen `.env.docker.dev` yalnizca acik ve sahte gelistirme degerleri
 icerir; production deploy'unda kullanilmaz. Makinede kok `.env` varsa baslatma

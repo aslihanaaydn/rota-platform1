@@ -1,6 +1,7 @@
 import { ForbiddenException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
+import { PrismaService } from "../database/prisma.service";
 import { UserRole } from "../users/user-role.enum";
 import { OperationsService } from "./operations.service";
 
@@ -18,6 +19,9 @@ describe("OperationsService", () => {
   const jwtService = {
     signAsync: jest.fn(async () => "short-lived-operations-token"),
   } as unknown as JwtService;
+  const prismaService = {
+    enabled: false,
+  } as PrismaService;
   const user = {
     id: "11111111-1111-4111-8111-111111111111",
     email: "personnel@ello.com",
@@ -35,7 +39,11 @@ describe("OperationsService", () => {
         headers: { "Content-Type": "application/json" },
       }),
     );
-    const service = new OperationsService(configService, jwtService);
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
 
     await expect(service.findPendingWorkOrders(user)).resolves.toEqual([
       { id: "wo_1" },
@@ -66,7 +74,11 @@ describe("OperationsService", () => {
         headers: { "Content-Type": "application/json" },
       }),
     );
-    const service = new OperationsService(configService, jwtService);
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
 
     await service.claimWorkOrder("wo_1", { vehicleId: "vehicle_1" }, user);
 
@@ -79,11 +91,73 @@ describe("OperationsService", () => {
     );
   });
 
-  it("does not let a RotaChat admin claim personnel work", () => {
-    const service = new OperationsService(configService, jwtService);
+  it("does not let a RotaChat admin claim personnel work", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
 
-    expect(() =>
+    await expect(
       service.claimWorkOrder("wo_1", {}, { ...user, role: UserRole.Admin }),
-    ).toThrow(ForbiddenException);
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("includes the personnel vehicle alongside available claim options", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          { id: "available", status: "available" },
+          { id: "mine", status: "assigned", currentPersonnelId: user.id },
+          { id: "other", status: "assigned", currentPersonnelId: "other" },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(service.findAvailableVehicles(user)).resolves.toEqual([
+      { id: "available", status: "available" },
+      { id: "mine", status: "assigned", currentPersonnelId: user.id },
+    ]);
+  });
+
+  it("uses the shared database role and scope instead of guessing from the chat role", async () => {
+    const databasePrisma = {
+      enabled: true,
+      client: {
+        user: {
+          findUnique: jest.fn(async () => ({
+            id: user.id,
+            email: user.email,
+            role: "province_manager",
+            rotaPersonnelProfile: {
+              id: "profile_1",
+              region: { name: "Marmara" },
+              province: { name: "İstanbul" },
+              siteId: null,
+            },
+          })),
+        },
+      },
+    } as unknown as PrismaService;
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      databasePrisma,
+    );
+
+    await expect(service.getContext(user)).resolves.toEqual({
+      platformRole: "province_manager",
+      canClaim: false,
+      personnelId: "profile_1",
+      region: "Marmara",
+      province: "İstanbul",
+      siteId: undefined,
+    });
   });
 });

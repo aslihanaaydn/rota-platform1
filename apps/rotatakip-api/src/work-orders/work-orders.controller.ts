@@ -97,17 +97,6 @@ export class WorkOrdersController {
     );
   }
 
-  @Post(':id/assign')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('province_manager')
-  assign(
-    @Param('id') id: string,
-    @Body() input: ClaimWorkOrderInput,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.workOrdersService.claim(id, input, user);
-  }
-
   @Post(':id/decline')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')

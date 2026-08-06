@@ -24,8 +24,26 @@ export interface RotaVehicle {
   status: string;
   latitude?: number;
   longitude?: number;
+  currentPersonnelId?: string;
+  currentWorkOrderId?: string;
 }
 
 export interface ClaimRotaWorkOrder {
   vehicleId?: string;
+}
+
+export type RotaPlatformRole =
+  | "personnel"
+  | "field_manager"
+  | "province_manager"
+  | "region_manager"
+  | "superadmin";
+
+export interface RotaOperationsContext {
+  platformRole: RotaPlatformRole;
+  canClaim: boolean;
+  personnelId?: string;
+  region?: string;
+  province?: string;
+  siteId?: string;
 }

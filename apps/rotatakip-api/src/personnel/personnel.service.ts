@@ -260,6 +260,9 @@ export class PersonnelService implements OnModuleInit {
   }
 
   private canAccess(person: Personnel, actor: AuthenticatedUser): boolean {
+    if (actor.role === 'personnel') {
+      return Boolean(actor.personnelId && actor.personnelId === person.id);
+    }
     return canAccessGeographicScope(
       actor,
       person.region,

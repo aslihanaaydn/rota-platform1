@@ -10,7 +10,9 @@ Son güncelleme: 6 Ağustos 2026
   `C:\Users\emovi\OneDrive\Documents\GitHub\rota-platform`
 - Ana dal: `main`
 - Paylaşılan güncel dal: `main`
-- Güncel çalışma dalı: `main`
+- Güncel çalışma dalı: `codex/rotachat-integration-validation`
+- Dal tabanı: `main` commit `7db2344`; ilk üç doğrulama commit'i remote'da,
+  aşağıdaki tam entegrasyon dilimi henüz commitlenmedi/merge edilmedi.
 - Full-stack doğrulama merge commit'i: `a45a6c2`
 - ellO v0.1 kaynak repo son commit'i: `c219bad`
 - Yeni repodaki ellO baseline commit'i: `2f951e1`
@@ -53,6 +55,40 @@ iş emri, audit akışları ve API'ye bağlı operasyon paneliyle değiştirildi
 
 Geçiş `e4a2908` commit'iyle `main` dalına fast-forward merge edilmiş ve GitHub'a
 pushlanmıştır.
+
+### 6 Ağustos tam platform bağlantısı
+
+`codex/rotachat-integration-validation` dalında iki uygulama aynı PostgreSQL
+kayıtları üzerinden uçtan uca bağlandı:
+
+- RotaChat `GET /api/operations/context` ile oturum kullanıcısını ortak
+  kullanıcı/personel profiline, RotaTakip rolüne ve coğrafi kapsamına eşler.
+  Personel gerçek iş/araç havuzundan kabul yapar; yöneticiler salt-okunurdur.
+- RotaTakip iş akışı `accepted -> en_route -> on_site ->
+  completed_pending_approval -> completed` olarak kalıcı çalışır. Personel işi
+  kapatamaz; kapatan yönetici aktif RotaChat grup katılımcısı olmak zorundadır.
+- İş düzenleme yalnız oluşturan veya daha üst roldedir ve kabul edilmiş işte
+  yeniden onay üretir. Manuel manager atama endpoint'i kaldırıldı.
+- Araç iş durduğunda/kapandığında personelde kalır; sonraki işte yeniden
+  kullanılabilir ve yalnız açık bırakma işlemiyle serbest kalır.
+- Eski, bağlı olmayan MSSQL `DatabaseService` kaldırıldı. Saha listesi ve
+  superadmin create/update işlemleri ortak Prisma `RotaSite/Province/Region`
+  kayıtlarını kullanır. Personel ve araç listeleri de gerçek profile/saha
+  verisidir.
+- RotaTakip web iş detayı, açıklama, konum, araç, personel, düzenleme ve ters
+  kronolojik audit geçmişini gösterir. Yetkili kullanıcılar personel, araç ve
+  saha kayıtlarını gerçek API formlarından oluşturabilir.
+- Mobil personel kartı taşması ve RotaChat mobil iş kabul butonu kontrastı
+  düzeltildi. RotaTakip masaüstü iş detayı/audit ile iki uygulamanın İşler
+  ekranları gerçek tarayıcıda kontrol edildi.
+- `docker:dev:shared` her makinede repodaki açık geliştirme env'ini ve ortak dev
+  volume'u seçer. `test:rotatakip:persistence`, çalışan API'yi kontrollü
+  durdurup testi çalıştırır, geçici fixture'ları temizler ve servisi geri açar.
+
+Son doğrulama: RotaChat lifecycle `9/9`, RotaTakip istemci `3` + API `49`,
+RotaChat API `75` + web `53`, gerçek PostgreSQL persistence `4/4`; iki ürünün
+production build'i ve Prisma schema doğrulaması geçti. Compose içindeki iki web,
+iki API, PostgreSQL ve Java webhook servisleri sağlıklıdır.
 
 ## 3. Tamamlanan RotaChat Geçişi
 
