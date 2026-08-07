@@ -183,6 +183,10 @@ describe("Jobs", () => {
     render(<Jobs />);
 
     expect(await screen.findByText("Jeneratör yakıt ikmali")).toBeVisible();
+    expect(screen.getByText("Turkcell Mobile")).toBeVisible();
+    expect(screen.getByText("Generator fuel supply")).toBeVisible();
+    expect(screen.getByText("Demo saha")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Work progress" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Accept job" })).toBeNull();
   });
 
