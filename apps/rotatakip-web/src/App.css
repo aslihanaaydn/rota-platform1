@@ -1,21 +1,37 @@
 :root {
-  --canvas: #f3f6f5;
+  --canvas: #fff8f1;
   --surface: #ffffff;
-  --surface-soft: #f7f9f8;
-  --sidebar: #173f37;
-  --sidebar-muted: #b9d1ca;
-  --ink: #1d2b27;
-  --muted: #64736e;
-  --line: #dce5e1;
-  --green: #15765f;
-  --green-dark: #0e5f4c;
-  --green-soft: #e7f4ef;
-  --amber: #9a5c10;
-  --amber-soft: #fff2dc;
+  --surface-soft: #fff3e7;
+  --sidebar: #c8490b;
+  --sidebar-muted: #ffd7bf;
+  --ink: #382116;
+  --muted: #7b6255;
+  --line: #f0d7c3;
+  --green: #e86212;
+  --green-dark: #c8490b;
+  --green-soft: #fff0e4;
+  --amber: #a85a07;
+  --amber-soft: #fff1db;
   --blue: #276aa8;
   --blue-soft: #eaf2fa;
   --red: #b33a3a;
   --red-soft: #fdecec;
+  --sidebar-background: radial-gradient(
+    circle at 18% 10%,
+    #ffb14a 0,
+    #f47a15 31%,
+    #d94b0e 70%,
+    #b93b0e 100%
+  );
+  --sidebar-shadow: 10px 0 32px rgba(148, 58, 12, 0.16);
+  --login-hero-background: radial-gradient(
+    circle at 18% 18%,
+    #ffb14a 0,
+    #f47a15 34%,
+    #d94b0e 72%,
+    #b93b0e 100%
+  );
+  --accent-shadow: rgba(190, 75, 15, 0.14);
 }
 
 * {
@@ -46,9 +62,9 @@ button {
   display: flex;
   width: 244px;
   flex-direction: column;
-  background: var(--sidebar);
+  background: var(--sidebar-background);
   color: #ffffff;
-  box-shadow: 10px 0 32px rgba(18, 45, 39, 0.14);
+  box-shadow: var(--sidebar-shadow);
 }
 
 .brand {
@@ -396,7 +412,7 @@ button {
 .metric-card-action:hover,
 .metric-card-action:focus-visible {
   border-color: var(--green);
-  box-shadow: 0 10px 24px rgba(21, 118, 95, 0.12);
+  box-shadow: 0 10px 24px var(--accent-shadow);
   outline: none;
   transform: translateY(-2px);
 }
@@ -2295,7 +2311,7 @@ td:first-child > small {
 }
 
 .login-hero {
-  background: #173f37;
+  background: var(--login-hero-background);
 }
 
 .login-brand {
@@ -2447,6 +2463,10 @@ html[data-theme="dark"] {
   --blue-soft: #1d3143;
   --red: #ff8d8d;
   --red-soft: #422426;
+  --sidebar-background: #0d2924;
+  --sidebar-shadow: 10px 0 32px rgba(0, 0, 0, 0.2);
+  --login-hero-background: #173f37;
+  --accent-shadow: rgba(67, 180, 147, 0.16);
   background: var(--canvas);
 }
 

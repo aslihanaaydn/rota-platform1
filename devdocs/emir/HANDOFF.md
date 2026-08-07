@@ -865,3 +865,26 @@ README, demo runbook, full-stack Docker ve iki uygulamalı Cloudflare yayın
 belgeleri güncel komutlarla eşleştirildi. MVP completion kapsamı main teslimi
 öncesinde `platform:start`, beş readiness kontrolü ve gerçek iki Quick Tunnel
 akışıyla doğrulandı. `output/` klasörüne dokunulmadı.
+
+### 7 Ağustos 2026 - current-work UI ve iki temalı RotaTakip
+
+RotaChat `İşler` sekmesindeki aktif iş görünümü yeniden tasarlandı. Önceki
+720 px küçük kart ve dikey merkezleme kaldırıldı; panel 1080 px'e kadar çalışma
+alanını kullanır. Başlık, durum rozeti, kabul/yol/saha/tamamlama ilerleme hattı,
+iş açıklaması, konum, saha adresi, operatör, iş tipi, araç ve açılış tarihi aynı
+ekranda gösterilir. Durum eylemleri sağdaki komut alanındadır; tamamlanmayı
+bildirmiş personel bunun yerine sorumlu onayı beklendiğini görür. Dar ekranda
+detay ve komut alanı tek sütuna iner.
+
+RotaTakip açık tema eski ürün görünümüne geri bağlandı: sıcak açık yüzeyler,
+turuncu vurgu ve turuncu gradient sidebar/login kullanılır. Koyu tema güncel
+koyu yeşil operasyon tasarımında kaldı. Tema düğmesi aynı component ve
+yerleşim üzerinde bu iki token seti arasında geçiş yapar.
+
+Canlı `emir.personel@rota.demo` oturumunda RotaChat `DEMO-WO-022` paneli ve
+RotaTakip dashboard'un açık/koyu halleri gerçek Docker servislerinde görsel
+olarak kontrol edildi; yatay taşma görülmedi. RotaChat web `67/67`, RotaTakip
+web `26/26`; RotaChat typecheck, RotaTakip lint ve iki web production build'i
+geçti. Compose'un PostgreSQL, iki API, iki web ve Java webhook servisleri
+`healthy`. Kapsam `emir/ui-theme-refinement` üzerinden `main`e alındı;
+`output/` değişmedi.

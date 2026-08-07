@@ -53,6 +53,19 @@ const STATUS_ACTIONS: Partial<
   ],
 };
 
+const WORKFLOW_STEPS = [
+  { status: "accepted", icon: "bx-check" },
+  { status: "en_route", icon: "bx-navigation" },
+  { status: "on_site", icon: "bx-map-pin" },
+  { status: "completed_pending_approval", icon: "bx-check-circle" },
+] as const;
+
+const humanizeOperationValue = (value: string) =>
+  value
+    .split("_")
+    .map(part => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(" ");
+
 const Jobs = () => {
   const { t, i18n } = useTranslation();
   const [workOrders, setWorkOrders] = useState<RotaWorkOrder[]>([]);
@@ -196,9 +209,7 @@ const Jobs = () => {
         selectedVehicleId || undefined,
       );
       setAcceptedSummary({
-        workOrder: claimedWorkOrder?.id
-          ? claimedWorkOrder
-          : selectedWorkOrder,
+        workOrder: claimedWorkOrder?.id ? claimedWorkOrder : selectedWorkOrder,
         vehicle: selectedVehicle,
       });
       setNotice(t("jobs.claimed", { code: selectedWorkOrder.code }));
@@ -261,6 +272,9 @@ const Jobs = () => {
   const currentStatusActions = currentWorkOrder
     ? STATUS_ACTIONS[currentWorkOrder.status] || []
     : [];
+  const currentWorkflowIndex = currentWorkOrder
+    ? WORKFLOW_STEPS.findIndex(step => step.status === currentWorkOrder.status)
+    : -1;
 
   return (
     <main className="operations-workspace" aria-labelledby="jobs-heading">
@@ -334,53 +348,163 @@ const Jobs = () => {
       ) : currentWorkOrder ? (
         <section className="current-work" aria-labelledby="current-work-title">
           <div className="current-work-heading">
-            <span className="operations-eyebrow">{t("jobs.current")}</span>
+            <div className="current-work-heading-copy">
+              <span className="operations-eyebrow">{t("jobs.current")}</span>
+              <span className="current-work-code">{currentWorkOrder.code}</span>
+              <h2 id="current-work-title">{currentWorkOrder.title}</h2>
+            </div>
             <Badge color="primary">
               {t(`jobs.status.${currentWorkOrder.status}`)}
             </Badge>
           </div>
-          <div className="current-work-body">
-            <span className="current-work-code">{currentWorkOrder.code}</span>
-            <h2 id="current-work-title">{currentWorkOrder.title}</h2>
-            <p>{currentWorkOrder.description}</p>
-            <dl className="current-work-details">
-              <div>
-                <dt>{t("jobs.currentLocation")}</dt>
-                <dd>
-                  {currentWorkOrder.province}, {currentWorkOrder.region}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("jobs.currentStatus")}</dt>
-                <dd>{t(`jobs.status.${currentWorkOrder.status}`)}</dd>
-              </div>
-            </dl>
-          </div>
-          <div className="current-work-footer">
-            <div className="current-work-hint">
-              <i className="bx bx-info-circle" aria-hidden="true" />
-              <span>{t("jobs.currentHint")}</span>
-            </div>
-            {currentStatusActions.length > 0 && (
-              <div className="current-work-actions">
-                {currentStatusActions.map(action => (
-                  <Button
-                    key={action.status}
-                    color={action.color}
-                    outline={action.status === "paused"}
-                    onClick={() => void onUpdateStatus(action.status)}
-                    disabled={updatingStatus}
+
+          <div className="current-work-progress">
+            <span>{t("jobs.progress")}</span>
+            <ol aria-label={t("jobs.progress")}>
+              {WORKFLOW_STEPS.map((step, index) => {
+                const isCurrent = index === currentWorkflowIndex;
+                const isComplete =
+                  currentWorkflowIndex >= 0 && index < currentWorkflowIndex;
+
+                return (
+                  <li
+                    key={step.status}
+                    className={`${isCurrent ? "is-current" : ""} ${
+                      isComplete ? "is-complete" : ""
+                    }`}
                   >
-                    {updatingStatus ? (
-                      <Spinner size="sm" />
-                    ) : (
-                      <i className={`bx ${action.icon}`} aria-hidden="true" />
-                    )}
-                    <span>{t(`jobs.actions.${action.status}`)}</span>
-                  </Button>
-                ))}
-              </div>
-            )}
+                    <span className="current-work-progress-marker">
+                      <i className={`bx ${step.icon}`} aria-hidden="true" />
+                    </span>
+                    <span>{t(`jobs.status.${step.status}`)}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+
+          <div className="current-work-content">
+            <div className="current-work-body">
+              <p className="current-work-description">
+                {currentWorkOrder.description}
+              </p>
+              <dl className="current-work-details">
+                <div>
+                  <i className="bx bx-map" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.currentLocation")}</dt>
+                    <dd>
+                      {currentWorkOrder.province}, {currentWorkOrder.region}
+                    </dd>
+                  </span>
+                </div>
+                <div>
+                  <i className="bx bx-map-pin" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.address")}</dt>
+                    <dd>{currentWorkOrder.address}</dd>
+                  </span>
+                </div>
+                <div>
+                  <i className="bx bx-building" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.operator")}</dt>
+                    <dd>
+                      {t(`jobs.operators.${currentWorkOrder.operator}`, {
+                        defaultValue: humanizeOperationValue(
+                          currentWorkOrder.operator,
+                        ),
+                      })}
+                    </dd>
+                  </span>
+                </div>
+                <div>
+                  <i className="bx bx-wrench" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.workType")}</dt>
+                    <dd>
+                      {t(`jobs.workTypes.${currentWorkOrder.workType}`, {
+                        defaultValue: humanizeOperationValue(
+                          currentWorkOrder.workType,
+                        ),
+                      })}
+                    </dd>
+                  </span>
+                </div>
+                <div>
+                  <i className="bx bx-car" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.assignedVehicleLabel")}</dt>
+                    <dd>
+                      {assignedVehicle
+                        ? `${assignedVehicle.plate} · ${assignedVehicle.model}`
+                        : currentWorkOrder.vehicleRequired
+                          ? t("jobs.noVehicleAssigned")
+                          : t("jobs.vehicleNotRequired")}
+                    </dd>
+                  </span>
+                </div>
+                <div>
+                  <i className="bx bx-calendar" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.openedAt")}</dt>
+                    <dd>
+                      {new Date(currentWorkOrder.createdAt).toLocaleString(
+                        i18n.resolvedLanguage,
+                      )}
+                    </dd>
+                  </span>
+                </div>
+              </dl>
+            </div>
+
+            <aside className="current-work-command">
+              {currentStatusActions.length > 0 ? (
+                <>
+                  <div className="current-work-command-heading">
+                    <i className="bx bx-navigation" aria-hidden="true" />
+                    <div>
+                      <strong>{t("jobs.nextStep")}</strong>
+                      <span>{t("jobs.currentHint")}</span>
+                    </div>
+                  </div>
+                  <div className="current-work-actions">
+                    {currentStatusActions.map(action => (
+                      <Button
+                        key={action.status}
+                        color={action.color}
+                        outline={action.status === "paused"}
+                        onClick={() => void onUpdateStatus(action.status)}
+                        disabled={updatingStatus}
+                      >
+                        {updatingStatus ? (
+                          <Spinner size="sm" />
+                        ) : (
+                          <i
+                            className={`bx ${action.icon}`}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{t(`jobs.actions.${action.status}`)}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="current-work-waiting">
+                  <span
+                    className="current-work-waiting-icon"
+                    aria-hidden="true"
+                  >
+                    <i className="bx bx-time-five" />
+                  </span>
+                  <div>
+                    <strong>{t("jobs.approvalWaitTitle")}</strong>
+                    <span>{t("jobs.approvalWaitDescription")}</span>
+                  </div>
+                </div>
+              )}
+            </aside>
           </div>
         </section>
       ) : (

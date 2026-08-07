@@ -744,6 +744,29 @@ teslimatında birlikte kaydedilmek üzere doğrulandı.
 Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı uzun
 ömürlü Compose servisi çalışır ve sağlıklıdır.
 
+### İş kartı ve tema ayrımı (7 Ağustos 2026)
+
+- RotaChat personel `İşler` ekranındaki küçük ve dikey ortalanmış `Şu anki iş`
+  kartı, operasyon alanını kullanan geniş bir çalışma paneline dönüştürüldü.
+  İş kodu ve başlığın yanında dört aşamalı süreç göstergesi; konum, adres,
+  operatör, iş tipi, araç ve açılış zamanı birlikte görünür. Aktif aşamalarda
+  durum güncelleme komutları, tamamlama talebinde sorumlu onayı bilgisi aynı
+  panelde sunulur.
+- Panel mobilde tek sütuna iner; süreç adımları iki sütunda taşmadan gösterilir
+  ve komut alanı detayların altına geçer. Bilinen operatör ve iş tipi adları
+  Türkçe/İngilizce kaynaklara bağlandı.
+- RotaTakip tema kimliği iki görünüm olarak ayrıldı. Açık mod önceki sıcak
+  turuncu RotaTakip paletini ve turuncu sidebar/login yüzeyini kullanır; koyu
+  mod güncel koyu yeşil operasyon arayüzünü korur. Yerleşim ve özellikler iki
+  temada ortaktır, yalnız görsel tokenlar değişir.
+- Canlı Compose üzerinde RotaChat personel hesabının `DEMO-WO-022` mevcut iş
+  görünümü ile RotaTakip giriş ve operasyon ekranlarının açık/koyu halleri
+  tarayıcıda doğrulandı. RotaChat web `67/67`, RotaTakip web `26/26` test;
+  RotaChat typecheck, RotaTakip lint ve iki production build geçti. Altı uzun
+  ömürlü Compose servisi yeni image'larla `healthy` durumundadır.
+- Kapsam `emir/ui-theme-refinement` branch'inde hazırlanıp `main`e
+  birleştirildi; `output/` klasörüne dokunulmadı.
+
 ### Built-in veri belgesi ve teslim kapanışı (7 Ağustos 2026)
 
 - RotaChat'in altı sabit automation hesabı ile RotaTakip'in 15 rol hesabı iki
