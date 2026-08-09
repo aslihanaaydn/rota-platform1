@@ -26,12 +26,7 @@ function Resolve-PlatformEnvFile {
             Join-Path $repoRoot $RequestedEnvFile
         }
     } else {
-        $localEnvFile = Join-Path $repoRoot ".env"
-        $candidate = if (Test-Path -LiteralPath $localEnvFile) {
-            $localEnvFile
-        } else {
-            Join-Path $repoRoot ".env.docker.dev"
-        }
+        $candidate = Join-Path $repoRoot ".env.docker.dev"
     }
 
     if (-not (Test-Path -LiteralPath $candidate)) {
@@ -179,12 +174,19 @@ function Test-PublicPath {
                     )
                 }
             } catch {
-                return $false
+                # Fall back to curl's normal system DNS resolution.
             }
         }
 
-        $output = & curl.exe @curlArguments $targetUrl 2>$null
-        if ($LASTEXITCODE -ne 0) {
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $output = & curl.exe @curlArguments $targetUrl 2>$null
+            $curlExitCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+        if ($curlExitCode -ne 0) {
             return $false
         }
         if ($SocketHandshake) {
@@ -279,14 +281,7 @@ function Set-RotaTakipRotaChatUrl {
 
 Set-Location $repoRoot
 
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw "Docker was not found. Install and start Docker Desktop first."
-}
-
-docker info *> $null
-if ($LASTEXITCODE -ne 0) {
-    throw "Docker Engine is not running. Start Docker Desktop and try again."
-}
+& (Join-Path $PSScriptRoot "ensure-docker-engine.ps1")
 
 $resolvedEnvFile = Resolve-PlatformEnvFile -RequestedEnvFile $EnvFile
 $configuredRotaChatUrl = Get-EnvValue `

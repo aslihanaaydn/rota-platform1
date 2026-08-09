@@ -2,7 +2,25 @@
 
 Son güncelleme: 10 Ağustos 2026
 
-## Güncel Teslim Noktası: v0.1.0
+## Güncel Teslim Noktası: v0.1.1
+
+`v0.1.1`, v0.1 ürün kapsamına temiz pull/clone kurulum yaması ekler. Docker
+Desktop kurulu bir Windows makinede repo kökünden yalnızca aşağıdaki komut
+yeterlidir; host `node_modules`, kök `.env` ve host `cloudflared` kurulumu
+gerekmez:
+
+```powershell
+npm.cmd run platform:publish
+```
+
+Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
+`.env.docker.dev` ayarlarıyla stack'i kurar, local kontrolleri çalıştırır ve
+RotaChat/RotaTakip için doğrulanmış iki geçici Cloudflare adresi üretir. Kapatma
+komutu `npm.cmd run platform:unpublish` şeklindedir. Yama doğrulama kaydı
+[`../STABLE_RELEASE_V0.1.1.md`](../STABLE_RELEASE_V0.1.1.md) içindedir. Yeni özellik
+çalışmaları `emir/v0.2` dalında devam eder.
+
+## Önceki Teslim Noktası: v0.1.0
 
 `main`, 10 Ağustos 2026 tam kod kontrolünden geçen sabit sürümdür. Yeni işler
 `emir/v0.2` dalında devam eder. Test, build, audit ve Docker sonuçlarının tamamı

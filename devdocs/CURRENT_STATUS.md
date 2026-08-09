@@ -2,6 +2,18 @@
 
 Son güncelleme: 10 Ağustos 2026
 
+## Güncel Patch: v0.1.1
+
+- `v0.1.0` ürün kapsamı korunarak temiz clone/pull sonrasında tek komutlu yayın
+  akışı sağlamlaştırıldı. Ayrıntılar `devdocs/STABLE_RELEASE_V0.1.1.md` içindedir.
+- `npm.cmd run platform:publish`, hostta `npm install` veya `cloudflared`
+  gerektirmez; Docker Desktop kapalıysa Windows'ta başlatmayı dener ve izlenen
+  `.env.docker.dev` demo ayarlarını kullanır.
+- Local web/API/Socket.IO kontrolleri ile iki public Cloudflare tüneli gerçek
+  komut üzerinden doğrulandı. `platform:unpublish` tünelleri kaldırıp local
+  platformu sağlıklı bıraktı.
+- Yeni özellik geliştirmeleri `emir/v0.2` dalında devam eder.
+
 ## Sabit Sürüm: v0.1.0
 
 - `main`, tam kod kontrolü ve Docker doğrulamasından geçen sabit Rota Platform

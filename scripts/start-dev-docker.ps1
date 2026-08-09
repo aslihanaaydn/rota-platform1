@@ -32,10 +32,7 @@ if ($volumeSetting -and $volumeSetting -match '^POSTGRES_VOLUME_NAME=(.+)$') {
 
 Push-Location $repoRoot
 try {
-    docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Docker Engine is not running. Start Docker Desktop and try again."
-    }
+    & (Join-Path $PSScriptRoot "ensure-docker-engine.ps1")
 
     $existingVolumes = @(docker volume ls --quiet --filter "name=$volumeName")
     if ($LASTEXITCODE -ne 0) {

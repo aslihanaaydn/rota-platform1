@@ -122,10 +122,20 @@ yayinlamak icin:
 npm.cmd run platform:publish
 ```
 
-Komut stack'i baslatip kontrol eder ve Docker icindeki resmi `cloudflared`
+Docker Desktop kurulu fakat kapaliysa script Windows'ta uygulamayi otomatik
+baslatip Engine'in hazir olmasini bekler. Komut her zaman repoda izlenen
+`.env.docker.dev` demo ayarlarini kullanir; kokte kalmis eski bir `.env` yayini
+etkilemez. Stack'i baslatip kontrol eder ve Docker icindeki resmi `cloudflared`
 image'iyla iki ayri `trycloudflare.com` adresi uretir. RotaTakip'teki sohbet
 iframe baglantilari yayin boyunca public RotaChat adresini kullanir. Host
 makineye `cloudflared` kurmak gerekmez.
+
+Ozel bir environment dosyasi kullanmak icin komuttan once acikca secilebilir:
+
+```powershell
+$env:ROTAPLATFORM_ENV_FILE='.env'
+npm.cmd run platform:publish
+```
 
 Image'lar guncelse `npm.cmd run platform:publish:fast` kullanilabilir. Yalniz
 internet erisimini kapatip local servisleri acik birakmak icin:

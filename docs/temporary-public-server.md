@@ -10,12 +10,15 @@ sohbet iframe baglantilari yayin boyunca public RotaChat adresini kullanir.
 
 ## Gereksinimler
 
-1. Docker Desktop kurulu ve Docker Engine calisiyor olmali.
+1. Docker Desktop kurulu olmali. Windows'ta kapaliysa script otomatik baslatmayi
+   dener ve Docker Engine'i bekler.
 2. Node.js ile `npm.cmd` erisilebilir olmali.
 3. Komutlar repo kokunde calistirilmali.
 
-Host makinede `npm install` veya `cloudflared` kurulumu gerekmez. Script varsa
-kok `.env` dosyasini, yoksa repodaki `.env.docker.dev` dosyasini otomatik secer.
+Host makinede `npm install` veya `cloudflared` kurulumu gerekmez. Script varsayilan
+olarak repodaki `.env.docker.dev` demo ayarlarini kullanir; eski bir kok `.env`
+dosyasi akisi degistirmez. Ozel dosya gerekirse `ROTAPLATFORM_ENV_FILE` ile
+acikca secilir.
 
 ## Local Platformu Baslatma
 
@@ -54,7 +57,8 @@ npm.cmd run platform:publish
 
 Script su islemleri otomatik yapar:
 
-1. Docker ve environment dosyasini kontrol eder.
+1. Docker Desktop gerekirse baslatilir; Docker Engine, Compose ve paylasilan demo
+   environment dosyasi kontrol edilir.
 2. Tam platformu build edip baslatir ve local readiness kontrollerini yapar.
 3. Docker icindeki resmi `cloudflare/cloudflared` image'ini kullanir.
 4. RotaChat icin bir Quick Tunnel acar ve frontend/API/Socket.IO'yu test eder.
