@@ -8,7 +8,7 @@ durumunu tek yerde tutar.
 - [Built-in demo kullanıcıları ve verileri](./BUILT_IN_DEMO_DATA.md)
 - [v0.1.0 sabit sürüm doğrulaması](./STABLE_RELEASE_V0.1.md)
 - [v0.1.1 kurulum ve geçici yayın yaması](./STABLE_RELEASE_V0.1.1.md)
-- [Emir laptop handoff](./emir/HANDOFF.md)
+- [Emir setup handoff](./emir/HANDOFF.md)
 
 ## Belge Kuralı
 
