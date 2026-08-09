@@ -255,7 +255,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     const messages: Array<{ content: string; clientMessageId: string }> = [];
     const server = createServer((request, response) => {
       const chunks: Buffer[] = [];
-      request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         const path = request.url ?? '';
         let data: unknown = {};

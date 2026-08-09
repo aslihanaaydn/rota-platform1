@@ -64,6 +64,7 @@ npm run dev:rotachat
 - RotaChat web: `http://localhost:5173`
 - RotaChat API: `http://localhost:3000/api`
 - RotaChat Swagger: `http://localhost:3000/api/docs`
+- RotaTakip Swagger: `http://localhost:3100/api/docs`
 
 Kontrol komutlari:
 

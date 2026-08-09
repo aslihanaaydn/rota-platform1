@@ -430,7 +430,7 @@ export class WorkOrdersService {
               action: 'updated',
               actorId: await this.resolveAuditActorId(actor.id),
               actorRole: actor.role,
-              changes: changes as object,
+              changes: changes as Prisma.InputJsonObject,
             },
           },
           integrationEvents: {
@@ -791,12 +791,8 @@ export class WorkOrdersService {
         { isolationLevel: 'Serializable' },
       );
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        (error.code === 'P2034' || error.code === 'P2002')
-      ) {
+      const errorCode = this.readErrorCode(error);
+      if (errorCode === 'P2034' || errorCode === 'P2002') {
         throw new ConflictException(
           'Work order or vehicle was claimed by another request.',
         );
@@ -805,6 +801,11 @@ export class WorkOrdersService {
     }
 
     return this.findOne(id);
+  }
+
+  private readErrorCode(error: unknown): unknown {
+    if (typeof error !== 'object' || error === null) return undefined;
+    return (error as Record<string, unknown>).code;
   }
 
   private async resolvePersonnelId(

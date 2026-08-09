@@ -505,10 +505,7 @@ export class AuthService implements OnModuleInit {
     return source
       .split(/[._-]+/)
       .filter(Boolean)
-      .map(
-        (part) =>
-          part.charAt(0).toLocaleUpperCase('tr-TR') + part.slice(1),
-      )
+      .map((part) => part.charAt(0).toLocaleUpperCase('tr-TR') + part.slice(1))
       .join(' ');
   }
 }

@@ -14,10 +14,10 @@ export class RolesGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<PersonnelRole[]>(ROLES_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const requiredRoles = this.reflector.getAllAndOverride<PersonnelRole[]>(
+      ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
     if (!requiredRoles?.length) {
       return true;
@@ -25,7 +25,8 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     return Boolean(
-      request.user && this.authService.hasRequiredRole(request.user.role, requiredRoles),
+      request.user &&
+      this.authService.hasRequiredRole(request.user.role, requiredRoles),
     );
   }
 }

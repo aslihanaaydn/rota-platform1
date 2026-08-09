@@ -1,6 +1,17 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 7 Ağustos 2026
+Son güncelleme: 10 Ağustos 2026
+
+## Sabit Sürüm: v0.1.0
+
+- `main`, tam kod kontrolü ve Docker doğrulamasından geçen sabit Rota Platform
+  teslimidir. Ayrıntılı kalite kaydı `devdocs/STABLE_RELEASE_V0.1.md` içindedir.
+- RotaTakip Swagger `http://localhost:3100/api/docs` adresinde varsayılan açıktır;
+  `ROTATAKIP_SWAGGER_ENABLED=false` ile kapatılabilir.
+- Kök ve RotaChat bağımsız lockfile auditleri temizdir. Docker Compose güncel
+  kaynaklardan yeniden kurulmuş ve altı uzun ömürlü servis `healthy` olmuştur.
+- Yeni geliştirmeler `emir/v0.2` dalında devam edecektir. Aşağıdaki tarihsel
+  branch notları yalnız önceki turların kaydıdır.
 
 ## Son Tur: Araç Zimmeti ve Yönetim Geçmişi
 

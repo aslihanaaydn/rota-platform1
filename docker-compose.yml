@@ -70,6 +70,7 @@ services:
       NODE_ENV: production
       PORT: "3100"
       API_PREFIX: api
+      SWAGGER_ENABLED: ${ROTATAKIP_SWAGGER_ENABLED:-true}
       CORS_ORIGIN: ${ROTATAKIP_CORS_ORIGIN:-http://localhost:5174}
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/chat_app_demo}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in root .env}

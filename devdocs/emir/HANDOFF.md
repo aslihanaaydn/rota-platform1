@@ -1,6 +1,22 @@
 # Emir Laptop Handoff
 
-Son güncelleme: 7 Ağustos 2026
+Son güncelleme: 10 Ağustos 2026
+
+## Güncel Teslim Noktası: v0.1.0
+
+`main`, 10 Ağustos 2026 tam kod kontrolünden geçen sabit sürümdür. Yeni işler
+`emir/v0.2` dalında devam eder. Test, build, audit ve Docker sonuçlarının tamamı
+[`../STABLE_RELEASE_V0.1.md`](../STABLE_RELEASE_V0.1.md) içindedir.
+
+- RotaChat: API `81/81` + E2E `18/18`, web `67/67`
+- RotaTakip: client `3/3`, API `59/59` + E2E `37/37`, web `26/26`
+- PostgreSQL persistence `5/5`, lifecycle `9/9`, demo hesaplar `15/15`
+- Dört production build ve güncel Docker build geçti; altı servis `healthy`
+- İki production dependency auditi `0` bilinen açık
+- RotaTakip Swagger varsayılan açık: `http://localhost:3100/api/docs`
+
+Bu başlık altındaki eski branch/commitlenmedi notları tarihsel kayıttır ve yeni
+oturumlarda kullanılmamalıdır.
 
 ## En Son Yapılanlar: Araç Bırakma ve Kullanım Geçmişi
 
@@ -62,7 +78,7 @@ devam ettirmek içindir. Önce bu dosya, ardından
 
 ```text
 SETUP: laptop
-RotaPlatform reposunda main dalını pull et.
+RotaPlatform reposunda emir/v0.2 dalını pull et.
 devdocs/emir/HANDOFF.md, devdocs/PRODUCT_DECISIONS.md ve
 devdocs/CURRENT_STATUS.md dosyalarını oku.
 Git, Node/npm ve Docker durumunu doğrula; .env değerlerini gösterme.

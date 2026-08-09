@@ -29,21 +29,14 @@ export class SitesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('superadmin')
-  create(
-    @Body() input: CreateSiteInput,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.sitesService.create(input, user);
+  create(@Body() input: CreateSiteInput) {
+    return this.sitesService.create(input);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('superadmin')
-  update(
-    @Param('id') id: string,
-    @Body() input: UpdateSiteInput,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.sitesService.update(id, input, user);
+  update(@Param('id') id: string, @Body() input: UpdateSiteInput) {
+    return this.sitesService.update(id, input);
   }
 }

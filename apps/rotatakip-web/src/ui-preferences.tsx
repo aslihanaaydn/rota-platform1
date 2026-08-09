@@ -1,39 +1,15 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+  type Replacements,
+  type UiLanguage,
+  UiPreferencesContext,
+  type UiTheme,
+} from "./ui-preferences-context";
 
-export type UiLanguage = "tr" | "en";
-export type UiTheme = "light" | "dark";
+export type { UiLanguage, UiText, UiTheme } from "./ui-preferences-context";
 
 const LANGUAGE_STORAGE_KEY = "rotatakip:language";
 const THEME_STORAGE_KEY = "rotatakip:theme";
-
-type Replacements = Record<string, string | number>;
-export type UiText = (
-  turkish: string,
-  english: string,
-  values?: Replacements,
-) => string;
-
-type UiPreferences = {
-  language: UiLanguage;
-  setLanguage: (language: UiLanguage) => void;
-  theme: UiTheme;
-  setTheme: (theme: UiTheme) => void;
-  text: UiText;
-  formatDate: (
-    value: string | number | Date,
-    options?: Intl.DateTimeFormatOptions,
-  ) => string;
-};
-
-const UiPreferencesContext = createContext<UiPreferences | null>(null);
 
 const readLanguage = (): UiLanguage => {
   const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
@@ -107,12 +83,4 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       {children}
     </UiPreferencesContext.Provider>
   );
-}
-
-export function useUiPreferences() {
-  const preferences = useContext(UiPreferencesContext);
-  if (!preferences) {
-    throw new Error("useUiPreferences must be used within UiPreferencesProvider");
-  }
-  return preferences;
 }

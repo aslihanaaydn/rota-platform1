@@ -45,9 +45,9 @@ describe('canAccessGeographicScope', () => {
       ...user('personnel'),
       email: 'another.personel@rota.demo',
     };
-    expect(
-      canAccessGeographicScope(regularPersonnel, 'Ege', 'İzmir'),
-    ).toBe(false);
+    expect(canAccessGeographicScope(regularPersonnel, 'Ege', 'İzmir')).toBe(
+      false,
+    );
   });
 
   it.each(['region_manager', 'personnel'] as const)(

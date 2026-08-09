@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import type { PersonnelRole } from '../src/personnel/personnel.types';
 import { AppModule } from './../src/app.module';
 import { disableAuthenticatedResponseCaching } from '../src/configure-http-caching';
+import { configureSwagger } from '../src/configure-swagger';
 
 function readAccessToken(responseText: string): string {
   const body: unknown = JSON.parse(responseText);
@@ -38,6 +39,7 @@ describe('AppController (e2e)', () => {
     app = moduleFixture.createNestApplication();
     disableAuthenticatedResponseCaching(app);
     app.setGlobalPrefix('api');
+    configureSwagger(app, 'api');
     await app.init();
 
     const superadminLogin = await request(app.getHttpServer())
@@ -92,6 +94,23 @@ describe('AppController (e2e)', () => {
             status: 'ok',
           },
         });
+      });
+  });
+
+  it('/api/docs and OpenAPI document are visible by default', async () => {
+    await request(app.getHttpServer()).get('/api/docs').expect(200);
+    await request(app.getHttpServer())
+      .get('/api/docs-json')
+      .expect(200)
+      .expect((response) => {
+        const body = JSON.parse(response.text) as {
+          info?: { title?: string };
+          paths?: Record<string, unknown>;
+        };
+
+        expect(body.info?.title).toBe('RotaTakip API');
+        expect(body.paths).toHaveProperty('/api/health');
+        expect(body.paths).toHaveProperty('/api/work-orders');
       });
   });
 

@@ -33,7 +33,7 @@ export class SitesService {
       .map((site) => this.toSite(site));
   }
 
-  async create(input: CreateSiteInput, _actor: AuthenticatedUser) {
+  async create(input: CreateSiteInput) {
     this.validateInput(input);
     const code = this.requiredText(input.code, 'code').toUpperCase();
     const mapPinCode = this.requiredText(
@@ -65,7 +65,7 @@ export class SitesService {
     return this.toSite(site);
   }
 
-  async update(id: string, input: UpdateSiteInput, _actor: AuthenticatedUser) {
+  async update(id: string, input: UpdateSiteInput) {
     const existing = await this.prisma.rotaSite.findUnique({
       where: { id },
       include: { region: true, province: true },

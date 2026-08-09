@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
 import { disableAuthenticatedResponseCaching } from './configure-http-caching';
+import { configureSwagger } from './configure-swagger';
 
 config({ path: join(__dirname, '..', '.env') });
 
@@ -20,6 +21,7 @@ async function bootstrap() {
     origin: allowedOrigins,
     credentials: true,
   });
+  configureSwagger(app, apiPrefix);
 
   await app.listen(Number(process.env.PORT ?? 3100));
 }

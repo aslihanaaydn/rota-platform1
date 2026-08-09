@@ -30,7 +30,8 @@ import {
   XCircle,
 } from "lucide-react";
 import "./App.css";
-import { type UiText, useUiPreferences } from "./ui-preferences";
+import type { UiText } from "./ui-preferences";
+import { useUiPreferences } from "./use-ui-preferences";
 import {
   getEligibleClaimVehicles,
   getInitialClaimVehicleId,
