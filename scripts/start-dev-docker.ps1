@@ -30,20 +30,11 @@ if ($volumeSetting -and $volumeSetting -match '^POSTGRES_VOLUME_NAME=(.+)$') {
     $volumeName = $matches[1].Trim()
 }
 
-function Invoke-ComposeUp {
+function Invoke-ComposeStartup {
     param(
         [Parameter(Mandatory)][string[]]$Arguments,
-        [Parameter(Mandatory)][string]$EnvironmentFile
-    )
-
-    & docker @Arguments
-    if ($LASTEXITCODE -eq 0) {
-        return
-    }
-
-    Write-Warning (
-        "Docker Compose did not start cleanly. " +
-        "Removing stale containers without deleting volumes, then retrying once."
+        [Parameter(Mandatory)][string]$EnvironmentFile,
+        [Parameter(Mandatory)][string]$ReadinessScript
     )
 
     $cleanupArguments = @(
@@ -53,15 +44,34 @@ function Invoke-ComposeUp {
         "down",
         "--remove-orphans"
     )
-    & docker @cleanupArguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Docker Compose recovery cleanup failed."
-    }
 
-    Start-Sleep -Seconds 3
-    & docker @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Rota Platform containers did not become ready after recovery."
+    foreach ($attempt in 1..2) {
+        $failure = $null
+        & docker @Arguments
+        if ($LASTEXITCODE -ne 0) {
+            $failure = "Docker Compose returned a non-zero exit code."
+        } else {
+            try {
+                & $ReadinessScript
+                return
+            } catch {
+                $failure = $_.Exception.Message
+            }
+        }
+
+        if ($attempt -eq 2) {
+            throw "Rota Platform did not become ready after recovery: $failure"
+        }
+
+        Write-Warning (
+            "Rota Platform did not start cleanly: $failure " +
+            "Removing stale containers without deleting volumes, then retrying once."
+        )
+        & docker @cleanupArguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "Docker Compose recovery cleanup failed."
+        }
+        Start-Sleep -Seconds 3
     }
 }
 
@@ -102,9 +112,10 @@ try {
         "180"
     )
 
-    Invoke-ComposeUp -Arguments $composeArguments -EnvironmentFile $envFile
-
-    & (Join-Path $PSScriptRoot "verify-platform-readiness.ps1")
+    Invoke-ComposeStartup `
+        -Arguments $composeArguments `
+        -EnvironmentFile $envFile `
+        -ReadinessScript (Join-Path $PSScriptRoot "verify-platform-readiness.ps1")
 
     Write-Host ""
     Write-Host "Rota Platform development stack is ready." -ForegroundColor Green

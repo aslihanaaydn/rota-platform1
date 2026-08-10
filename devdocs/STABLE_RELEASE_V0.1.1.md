@@ -21,6 +21,9 @@ npm.cmd run platform:publish
   seçilebilir.
 - Cloudflare Quick Tunnel adresinin DNS kaydı yayılana kadar public kontroller
   yeniden denenir; geçici `curl` DNS hatası yayını ilk denemede sonlandırmaz.
+- Compose başlangıcı veya host readiness kontrolü geçici olarak başarısız olursa
+  stale containerlar volume silinmeden kaldırılır ve başlangıç bir kez daha
+  denenir.
 - RotaChat ve RotaTakip tünelleri açılmadan önce local web, API ve Socket.IO
   readiness kontrolleri korunur.
 
