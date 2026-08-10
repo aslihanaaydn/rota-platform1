@@ -10,14 +10,20 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Sabit v0.1 sürümü: `v0.1.1`
-- Sabit commit: `f4bf178805be4e84bcaf09dca11553c5cafefd63`
-- `main`: `f4bf178`
+- Güncel `main`: `3161540`
 - Aktif geliştirme dalı: `emir/v0.2`
-- `origin/emir/v0.2`: `f4bf178`
-- Çalışma ağacı son kontrolde temizdi.
-- Yerel ve remote `emir/v0.2` son kontrolde `0 ahead / 0 behind` idi.
-- Pushlanmamış veya commitlenmemiş değişiklik yoktu.
+- `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
+- Çalışma ağacı merge tamamlandıktan sonra temiz ve remote ile eşit olmalıdır.
 - v0.2 özellik geliştirmesi henüz başlamadı; dal v0.1.1 tabanında hazır bekliyor.
+
+Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
+`.env.docker.dev` ayarlarıyla stack'i kurar, local kontrolleri çalıştırır ve
+RotaChat/RotaTakip için doğrulanmış iki geçici Cloudflare adresi üretir. Normal
+Windows DNS'inde çözülemeyen bir Quick Tunnel otomatik silinip yeniden oluşturulur.
+Linkleri paylaşmadan önce `npm.cmd run platform:publish:status`, kapatmak için
+`npm.cmd run platform:unpublish` kullanılır. Yama doğrulama kaydı
+[`../STABLE_RELEASE_V0.1.1.md`](../STABLE_RELEASE_V0.1.1.md) içindedir. Yeni özellik
+çalışmaları `emir/v0.2` dalında devam eder.
 
 ## Setup Değişiminde Codex'e Verilecek Mesaj
 

@@ -128,7 +128,9 @@ baslatip Engine'in hazir olmasini bekler. Komut her zaman repoda izlenen
 etkilemez. Stack'i baslatip kontrol eder ve Docker icindeki resmi `cloudflared`
 image'iyla iki ayri `trycloudflare.com` adresi uretir. RotaTakip'teki sohbet
 iframe baglantilari yayin boyunca public RotaChat adresini kullanir. Host
-makineye `cloudflared` kurmak gerekmez.
+makineye `cloudflared` kurmak gerekmez. Yeni URL normal sistem DNS'i ve gercek
+public HTTP istekleriyle calismiyorsa script tunnel'i otomatik yeniler; tarayicida
+acilmayacak bir URL'yi basarili sonuc olarak yazdirmaz.
 
 Ozel bir environment dosyasi kullanmak icin komuttan once acikca secilebilir:
 
@@ -138,6 +140,13 @@ npm.cmd run platform:publish
 ```
 
 Image'lar guncelse `npm.cmd run platform:publish:fast` kullanilabilir. Yalniz
+iki public adresi yeniden kontrol etmek icin:
+
+```powershell
+npm.cmd run platform:publish:status
+```
+
+Iki uygulama icin de `PASS` goruldukten sonra linkler paylasilabilir. Yalniz
 internet erisimini kapatip local servisleri acik birakmak icin:
 
 ```powershell

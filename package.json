@@ -38,6 +38,7 @@
     "platform:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-platform-readiness.ps1",
     "platform:publish": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1",
     "platform:publish:fast": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1 -SkipBuild",
+    "platform:publish:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/show-temporary-server.ps1",
     "platform:unpublish": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-temporary-server.ps1",
     "platform:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-temporary-server.ps1 -StopStack",
     "server:temporary": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-temporary-server.ps1",
