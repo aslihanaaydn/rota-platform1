@@ -30,6 +30,41 @@ if ($volumeSetting -and $volumeSetting -match '^POSTGRES_VOLUME_NAME=(.+)$') {
     $volumeName = $matches[1].Trim()
 }
 
+function Invoke-ComposeUp {
+    param(
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][string]$EnvironmentFile
+    )
+
+    & docker @Arguments
+    if ($LASTEXITCODE -eq 0) {
+        return
+    }
+
+    Write-Warning (
+        "Docker Compose did not start cleanly. " +
+        "Removing stale containers without deleting volumes, then retrying once."
+    )
+
+    $cleanupArguments = @(
+        "compose",
+        "--env-file",
+        $EnvironmentFile,
+        "down",
+        "--remove-orphans"
+    )
+    & docker @cleanupArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Docker Compose recovery cleanup failed."
+    }
+
+    Start-Sleep -Seconds 3
+    & docker @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Rota Platform containers did not become ready after recovery."
+    }
+}
+
 Push-Location $repoRoot
 try {
     & (Join-Path $PSScriptRoot "ensure-docker-engine.ps1")
@@ -67,10 +102,7 @@ try {
         "180"
     )
 
-    & docker @composeArguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Rota Platform containers did not become ready."
-    }
+    Invoke-ComposeUp -Arguments $composeArguments -EnvironmentFile $envFile
 
     & (Join-Path $PSScriptRoot "verify-platform-readiness.ps1")
 
