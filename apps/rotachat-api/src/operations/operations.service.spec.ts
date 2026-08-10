@@ -115,6 +115,30 @@ describe("OperationsService", () => {
     );
   });
 
+  it("forwards a pre-quorum withdrawal to RotaTakip", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "wo_1", status: "pending" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.withdrawFromWorkOrder("wo_1", user);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://rotatakip.test/api/work-orders/wo_1/withdraw",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    );
+  });
+
   it("forwards personnel vehicle releases to RotaTakip", async () => {
     const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ id: "vehicle_1", status: "available" }), {
@@ -149,8 +173,8 @@ describe("OperationsService", () => {
           },
           {
             id: "current",
-            status: "en_route",
-            currentPersonnelId: user.id,
+            status: "staffing",
+            activePersonnelIds: [user.id],
           },
           {
             id: "other",
@@ -169,8 +193,8 @@ describe("OperationsService", () => {
 
     await expect(service.findCurrentWorkOrder(user)).resolves.toEqual({
       id: "current",
-      status: "en_route",
-      currentPersonnelId: user.id,
+      status: "staffing",
+      activePersonnelIds: [user.id],
     });
   });
 

@@ -8,6 +8,7 @@ const localizeUsername = (username: string, t: Translate) =>
 
 const knownWorkStatuses = new Set([
   "pending",
+  "staffing",
   "accepted",
   "en_route",
   "on_site",
@@ -54,13 +55,30 @@ const translateKnownAutomationMessage = (
   t: Translate,
 ): string | null => {
   const claim = content.match(
-    /^(.+?) isi kabul etti\.(?: Arac: (.+?)\.)?$/,
+    /^(.+?) isi kabul etti(?: ve ekibe katildi)?\.(?: Ekip: (\d+)\/(\d+)\.)?(?: Arac: (.+?)\.)?$/,
   );
   if (claim) {
-    const [, personnel, vehicle] = claim;
+    const [, personnel, assigned, required, vehicle] = claim;
+    if (assigned && required) {
+      return vehicle
+        ? t("system.workJoinedTeamWithVehicle", {
+            personnel,
+            assigned,
+            required,
+            vehicle,
+          })
+        : t("system.workJoinedTeam", { personnel, assigned, required });
+    }
     return vehicle
       ? t("system.workClaimedWithVehicle", { personnel, vehicle })
       : t("system.workClaimed", { personnel });
+  }
+
+  const withdrawal = content.match(
+    /^(.+?) ekip tamamlanmadan isten cekildi\.$/,
+  );
+  if (withdrawal) {
+    return t("system.workAssignmentWithdrawn", { personnel: withdrawal[1] });
   }
 
   const exactMessages: Record<string, string> = {

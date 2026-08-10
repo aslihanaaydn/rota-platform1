@@ -803,3 +803,30 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
   `platform:*` komutlarına taşındı.
 - `codex/mvp-completion` kapsamı `main` teslimatı için test edilmiş tek paket
   olarak hazırlandı; `output/` klasörüne dokunulmadı.
+
+### v0.2 çok personelli iş modeli (10 Ağustos 2026)
+
+- İş emirleri artık `requiredPersonnelCount` ile 1-20 personel isteyebilir. Ekip
+  lideri yoktur; aktif atamalardaki personeller eşit yetkiye sahiptir.
+- Yeni `staffing` durumu eklendi. İlk kabul personeli rezerve eder, gerekli sayı
+  tamamlanana kadar yola çıkma/saha/tamamlama adımlarını kilitler; son kabul işi
+  `accepted` durumuna geçirir.
+- Personel yalnız ekip tamamlanmadan `POST /api/work-orders/:id/withdraw` ile
+  çekilebilir. RotaChat operasyon köprüsünde aynı davranış
+  `POST /api/operations/work-orders/:workOrderId/withdraw` yoluyla sunulur.
+- PostgreSQL kısmi unique indexleri bir personelin aynı anda yalnızca tek aktif
+  işte olmasını ve aynı işte yinelenen aktif atamayı veri tabanı seviyesinde
+  engeller. Claim transaction'ı yarış hatalarını kontrollü conflict yanıtına
+  çevirir.
+- Çok personelli iş için tek aktif ekip aracı yeterlidir. Aktif ekip üyesi ortak
+  durumu ilerletebilir; değişiklik yeniden onayı ekip adına ortak işlenir.
+- RotaTakip ve RotaChat arayüzleri ekip doluluğunu, güvenlik kilidini ve çekilme
+  komutunu gösterir. RotaChat sistem mesajları Türkçe/İngilizce yeni staffing ve
+  çekilme metinlerini tanır.
+- Coğrafi kapsam oluşturma normalize edilmiş bölge/il kodunu esas alacak şekilde
+  düzeltildi; `İstanbul/Istanbul` gibi yazım farkları unique çakışması üretmez.
+  Arşivlenen RotaChat iş grubunda geçmiş ekip üyeleri korunur.
+- Doğrulama: tam RotaTakip paketi istemci `3/3`, API `62` geçiş ve web `27/27`;
+  tam RotaChat paketi API `82/82` ve web `69/69` geçti. Gerçek PostgreSQL
+  persistence senaryoları `6/6` sonuçlandı. İki web ve iki API production build'i
+  geçti; `platform:start` beş readiness kontrolünü başarıyla tamamladı.

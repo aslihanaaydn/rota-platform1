@@ -1696,8 +1696,12 @@ body[data-bs-theme="light"] .chat-leftsidebar .text-muted {
   width: 100%;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   background: var(--bs-body-bg);
 }
@@ -1849,6 +1853,7 @@ body[data-bs-theme="light"] .chat-leftsidebar .text-muted {
 
 .current-work {
   width: min(1080px, 100%);
+  flex: 0 0 auto;
   margin: 0 auto;
   overflow: hidden;
   border: 1px solid var(--bs-border-color);
@@ -1937,8 +1942,12 @@ body[data-bs-theme="light"] .chat-leftsidebar .text-muted {
     }
 
     > span:last-child {
+      position: relative;
+      z-index: 1;
       min-width: 0;
-      padding-right: 18px;
+      padding: 3px 12px 3px 0;
+      background: var(--bs-body-bg);
+      line-height: 1.35;
       overflow-wrap: anywhere;
     }
 

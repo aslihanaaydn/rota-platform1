@@ -15,6 +15,7 @@ import {
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,
+  withdrawFromWorkOrder,
 } from "../../../api/operations";
 import Jobs from ".";
 
@@ -26,6 +27,7 @@ vi.mock("../../../api/operations", () => ({
   getPendingWorkOrders: vi.fn(),
   releaseVehicle: vi.fn(),
   updateWorkOrderStatus: vi.fn(),
+  withdrawFromWorkOrder: vi.fn(),
 }));
 
 const mockedClaim = vi.mocked(claimWorkOrder);
@@ -35,6 +37,7 @@ const mockedGetContext = vi.mocked(getOperationsContext);
 const mockedGetWorkOrders = vi.mocked(getPendingWorkOrders);
 const mockedReleaseVehicle = vi.mocked(releaseVehicle);
 const mockedUpdateStatus = vi.mocked(updateWorkOrderStatus);
+const mockedWithdraw = vi.mocked(withdrawFromWorkOrder);
 
 describe("Jobs", () => {
   beforeEach(() => {
@@ -77,6 +80,7 @@ describe("Jobs", () => {
     mockedClaim.mockResolvedValue({} as never);
     mockedReleaseVehicle.mockResolvedValue({} as never);
     mockedUpdateStatus.mockResolvedValue({} as never);
+    mockedWithdraw.mockResolvedValue({} as never);
   });
 
   afterEach(() => {
@@ -217,6 +221,88 @@ describe("Jobs", () => {
 
     await waitFor(() => {
       expect(mockedUpdateStatus).toHaveBeenCalledWith("active_1", "en_route");
+    });
+  });
+
+  it("locks field progress and allows withdrawal while staffing", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "staffing_1",
+      code: "DEMO-WO-TEAM",
+      title: "Two-person safety work",
+      description: "Requires two personnel",
+      operator: "turkcell_mobile",
+      workType: "site_inspection",
+      region: "Marmara",
+      province: "Istanbul",
+      address: "Demo site",
+      latitude: 41,
+      longitude: 29,
+      requiredPersonnelCount: 2,
+      assignedPersonnelCount: 1,
+      activePersonnelIds: ["profile_1"],
+      staffingComplete: false,
+      vehicleRequired: false,
+      status: "staffing",
+      createdAt: "2026-08-10T09:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    expect(await screen.findByText("1/2")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start journey" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw from work" }));
+
+    await waitFor(() => {
+      expect(mockedWithdraw).toHaveBeenCalledWith("staffing_1");
+    });
+  });
+
+  it("does not ask a joining team member for a second vehicle", async () => {
+    mockedGetWorkOrders.mockResolvedValue([
+      {
+        id: "staffing_1",
+        code: "DEMO-WO-TEAM",
+        title: "Two-person safety work",
+        description: "Requires two personnel",
+        operator: "turkcell_mobile",
+        workType: "site_inspection",
+        region: "Marmara",
+        province: "Istanbul",
+        address: "Demo site",
+        latitude: 41,
+        longitude: 29,
+        requiredPersonnelCount: 2,
+        assignedPersonnelCount: 1,
+        activePersonnelIds: ["profile_2"],
+        staffingComplete: false,
+        hasActiveVehicle: true,
+        vehicleRequired: true,
+        status: "staffing",
+        createdAt: "2026-08-10T09:00:00.000Z",
+      },
+    ]);
+    mockedGetVehicles.mockResolvedValue([]);
+    mockedClaim.mockResolvedValue({
+      id: "staffing_1",
+      code: "DEMO-WO-TEAM",
+      title: "Two-person safety work",
+      province: "Istanbul",
+      region: "Marmara",
+      hasActiveVehicle: true,
+      status: "accepted",
+    } as never);
+
+    render(<Jobs />);
+
+    const acceptButton = await screen.findByRole("button", {
+      name: "Accept job",
+    });
+    expect(acceptButton).toBeEnabled();
+    expect(screen.getAllByText("The team vehicle is ready").length).toBeGreaterThan(0);
+
+    fireEvent.click(acceptButton);
+    await waitFor(() => {
+      expect(mockedClaim).toHaveBeenCalledWith("staffing_1", undefined);
     });
   });
 

@@ -1,6 +1,6 @@
 # Rota Platform Ürün ve Mimari Kararları
 
-Son güncelleme: 5 Ağustos 2026
+Son güncelleme: 10 Ağustos 2026
 
 Bu belge, RotaTakip ve RotaChat için ekip içinde kesinleştirilen iş kurallarının
 ana kaynağıdır. Burada **Açık konu** olarak belirtilmeyen maddeler ilk sürümün
@@ -171,13 +171,10 @@ Operatör ve iş tipi iş emri oluşturulurken seçilir ve daha sonra değiştir
 - Oluşturma ve güncelleme zamanları
 - Genel iş durumu
 
-İş emri en az bir personel gerektirebilir. Gerekli personel sayısı ve ileride
-eklenebilecek maksimum değer için model genişlemeye açık tutulur.
-
-İlk sürümde bir işi aynı anda yalnızca bir personel claim edebilir. Doğrudan
-personel ataması yapılmaz; uygun personel işi bölgesel bekleyen işler havuzundan
-kendi isteğiyle alır. Veri modeli gelecekte çoklu aktif personeli engellemeyecek
-şekilde kurulacaktır.
+İş emri 1 ile 20 arasında personel gerektirebilir. Doğrudan personel ataması
+yapılmaz; uygun personel işi bölgesel bekleyen işler havuzundan kendi isteğiyle
+alır. Ekip lideri veya birincil personel rolü yoktur; aktif atamalardaki bütün
+personeller aynı iş ekibinin eşit üyeleridir.
 
 ## 6. İşin Claim Edilmesi ve Personel Durumu
 
@@ -185,6 +182,15 @@ kendi isteğiyle alır. Veri modeli gelecekte çoklu aktif personeli engellemeye
   havuzunda kalır.
 - Personel aynı anda yalnızca bir aktif işte çalışabilir.
 - Personel durumu kişi bazında tutulur.
+- Gerekli personel sayısı birden fazlaysa ilk claim işi `staffing` durumuna alır.
+  Claim yapan personel başka iş alamaz, ancak iş süreci henüz ilerletilemez.
+- Son gerekli personel claim ettiğinde ekip tamamlanır ve iş `accepted` durumuna
+  geçer. `en_route`, `on_site` ve tamamlama adımları ekip tamamlanmadan kapalıdır.
+- Aktif ekip üyelerinden biri yalnız `staffing` aşamasında işten çekilebilir.
+  Çekilme audit ve entegrasyon olayına yazılır; sayı sıfıra düşerse iş yeniden
+  `pending` olur.
+- Ekip tamamlandıktan sonra bütün aktif ekip üyeleri ortak iş durumunu
+  ilerletebilir. Ayrı ekip lideri onayı aranmaz.
 - İlk durum akışı `kabul edildi -> yolda -> sahada -> ara verildi veya bitirdi`
   şeklindedir.
 - Personelin `bitirdi` demesi işi kapatmaz; iş sorumlu onayını bekler.
@@ -209,25 +215,29 @@ Ara verme davranışı:
 - Personel iş alanlarını düzenleyemez; yalnızca kendi süreç durumunu günceller.
 - Operatör ve iş tipi oluşturma sonrasında sabittir.
 - En küçük iş emri değişikliği bile aktif personelden yeniden onay ister.
-- Personel değişikliği onaylarsa işe mevcut durumundan devam eder.
-- Personel değişiklik sonrasında işi beklemeye alırsa aktif ataması kaldırılır ve
-  iş yeniden havuza düşer.
+- Aktif ekip üyelerinden herhangi biri değişikliği onaylarsa ekip işe mevcut
+  durumundan devam eder.
+- Aktif ekip üyelerinden herhangi biri değişikliği reddederse bütün aktif
+  atamalar kaldırılır ve iş yeniden havuza düşer.
 - Her değişiklik denetim kaydına yazılır.
 - Değişiklik geçmişi önceki değer ve yeni değer açıkça görülecek şekilde
   gösterilir.
 
 ## 8. İşi Tamamlama, İptal ve Arşiv
 
-- Personel yalnızca işi bitirdiğini bildirir; işi kapatamaz.
-- İş, aktif personel bitirdi durumuna gelmeden tamamlandı ilan edilemez.
+- Aktif ekip üyelerinden herhangi biri yalnızca işin bittiğini bildirir; işi
+  kapatamaz.
+- İş, ekip tamamlanmadan ve aktif ekipten biri bitirme talebi oluşturmadan
+  tamamlandı ilan edilemez.
 - İşi kapatacak kullanıcı işin RotaChat grubunda bulunmalıdır.
 - Grupta olmayan kullanıcı, rolü yüksek olsa bile işi kapatamaz.
 - Gruptaki personel dışındaki en düşük uygun yetkiliden başlayarak il sorumlusu,
   bölge sorumlusu ve süperadmin kapatma yetkisine sahip olabilir.
 - İşi oluşturan veya kapsam içindeki daha yüksek yetkili kullanıcı işi iptal
   edebilir.
-- Tamamlama veya iptal RotaChat grubunu arşivler ve aktif personeli iş açısından
-  müsait hale getirir.
+- Tamamlama, iptal veya ara verme bütün aktif ekip atamalarını sonlandırır;
+  personelleri iş açısından müsait hale getirir. Tamamlama ve iptal RotaChat
+  grubunu arşivler.
 - Araç, iş bittiğinde otomatik bırakılmaz; araç sahibi personel açıkça serbest
   bırakana kadar onda kalır.
 - Tamamlanan ve iptal edilen işler fiziksel olarak silinmez.
@@ -239,10 +249,14 @@ Ara verme davranışı:
 - Bütün iş grupları yalnızca RotaTakip botu tarafından oluşturulur.
 - Personel, il sorumlusu, bölge sorumlusu ve süperadmin manuel grup oluşturamaz.
 - İş emri oluşturulduğu anda sohbet grubu açılır.
-- İş claim edildiğinde personel bot tarafından gruba eklenir.
+- İş claim edildiğinde her ekip üyesi bot tarafından gruba eklenir; ekip doluluk
+  bilgisi sistem mesajında gösterilir.
 - Aktif atama değişirse bot grup üyeliğini günceller.
-- Eski personel gruptan çıkarılmaz; okumaya ve yazmaya devam eder.
+- `staffing` aşamasında çekilen personel aktif gruptan çıkarılır. Ara verme veya
+  iş devri geçmişindeki eski personel grupta kalabilir, ancak aktif ekip hesabına
+  dahil edilmez.
 - İş tamamlandığında veya iptal edildiğinde grup arşivlenir.
+- Arşivlenen grupta işi daha önce üstlenmiş personeller tarihçe için korunur.
 
 Yönetici üyeliği iş emrini açan role göre belirlenir:
 
@@ -269,6 +283,8 @@ Yönetici üyeliği iş emrini açan role göre belirlenir:
   koordinatlar kullanılabilir.
 - Personel işi ve isteğe bağlı aracı tek işlemde claim eder; yarış durumlarını
   önlemek için işlem transaction içinde yapılır.
+- Çok personelli işte tek geçerli aktif ekip aracı yeterlidir. İlk ekip üyesinin
+  sağladığı araç varken sonraki üyelerden ikinci araç istenmez.
 - Bir personel aynı anda en fazla bir aracı claim edebilir.
 - Bir araç aynı anda yalnızca bir personelde olabilir.
 - Araç iş tamamlandığında, iptal edildiğinde veya ara verildiğinde otomatik
@@ -353,8 +369,8 @@ kullanım tahmini nedeniyle kaldırılmayacak; kaldırma ancak güvenlik, bakım
 
 Aşağıdaki konular henüz kesinleşmemiştir:
 
-- Çoklu aktif personelin hangi sürümde açılacağı ve çoklu kabul yarışının kuralı
-- Gerekli personel sayısının kesin üst sınırı
+- Çok personelli işlerde ileride personel bazlı alt görev veya bireysel ilerleme
+  takibi gerekip gerekmediği
 - Saha kodunun bütün bileşenleri ve resmi kod eşleme tablosu
 - Gerçek GPS tracker sağlayıcısı ve veri formatı
 - İl ve bölge sorumlusu dışında yeni operasyon rolleri

@@ -8,6 +8,7 @@ import {
 describe("work-order status labels", () => {
   it.each([
     ["pending", "Bekliyor"],
+    ["staffing", "Personel bekleniyor"],
     ["accepted", "İş alındı"],
     ["en_route", "Yolda"],
     ["on_site", "Sahada"],

@@ -23,6 +23,7 @@ export class OperationsService {
   private readonly baseUrl: string;
   private readonly activeWorkOrderStatuses = new Set([
     "accepted",
+    "staffing",
     "en_route",
     "on_site",
     "completed_pending_approval",
@@ -56,7 +57,8 @@ export class OperationsService {
     return (
       workOrders.find(
         (workOrder) =>
-          workOrder.currentPersonnelId === identity.personnelId &&
+          (workOrder.activePersonnelIds?.includes(identity.personnelId!) ??
+            workOrder.currentPersonnelId === identity.personnelId) &&
           this.activeWorkOrderStatuses.has(workOrder.status),
       ) ?? null
     );
@@ -107,6 +109,22 @@ export class OperationsService {
         method: "POST",
         body: JSON.stringify({ vehicleId: input.vehicleId }),
       },
+      identity,
+    );
+  }
+
+  async withdrawFromWorkOrder(
+    workOrderId: string,
+    user: AuthenticatedUser,
+  ) {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) {
+      throw new ForbiddenException("Only personnel accounts can withdraw");
+    }
+    return this.request<RotaWorkOrder>(
+      `/work-orders/${encodeURIComponent(workOrderId)}/withdraw`,
+      user,
+      { method: "POST", body: JSON.stringify({}) },
       identity,
     );
   }

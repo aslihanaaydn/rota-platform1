@@ -13,8 +13,9 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 - Güncel `main`: `3161540`
 - Aktif geliştirme dalı: `emir/v0.2`
 - `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
-- Çalışma ağacı merge tamamlandıktan sonra temiz ve remote ile eşit olmalıdır.
-- v0.2 özellik geliştirmesi henüz başlamadı; dal v0.1.1 tabanında hazır bekliyor.
+- v0.2 çok personelli iş modeli çalışma ağacında tamamlandı ve doğrulandı; henüz
+  commitlenip pushlanmadı.
+- Local Docker stack çalışır durumdadır: RotaChat `5173`, RotaTakip `5174`.
 
 Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
 `.env.docker.dev` ayarlarıyla stack'i kurar, local kontrolleri çalıştırır ve
@@ -205,7 +206,9 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 - İş grupları yalnızca RotaTakip/bot otomasyonu tarafından açılır; kullanıcılar ve
   superadminler manuel grup oluşturamaz.
 - Superadmin bütün iş gruplarını görebilir ve mesaj gönderebilir.
-- Personel normalde aynı anda tek aktif işte çalışır; `paused` iş havuza dönebilir.
+- İş 1-20 personel isteyebilir. Personel aynı anda tek aktif işte çalışır;
+  eksik ekip `staffing` durumunda bekler ve süreç ekip dolmadan ilerlemez.
+- Ekip lideri yoktur; aktif ekip üyeleri ortak iş durumunda eşit yetkilidir.
 - Personel işi claim eder, durumunu günceller ve bitirme onayı ister; yetkili yönetici
   işi kapatır.
 - Araç personelde, açıkça bırakılana kadar zimmetli kalır.
@@ -227,24 +230,19 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 
 ## Next Work
 
-v0.2 dalı hazırdır fakat v0.2 için yeni özellik değişikliği henüz yapılmamıştır.
-Yeni setup'taki ilk tur:
+Çok personelli iş modeli kod, migration, frontend ve doküman katmanında hazırdır.
+Sıradaki tur:
 
-1. `emir/v0.2` dalının temiz ve remote ile eşit olduğunu doğrula.
-2. Docker ve local platform readiness kontrolünü çalıştır.
-3. Kullanıcıyla v0.2 kapsamını netleştir; seçilmemiş bir özelliği varsayarak kodlama
-   başlatma.
-4. İlk v0.2 işi seçilince değişiklikleri doğrudan `main` yerine `emir/v0.2` üzerinde
-   geliştir, test et ve belgeleri güncelle.
+1. `git diff` kapsamını ve `git diff --check` sonucunu gözden geçir.
+2. Tam workspace test/build doğrulamasını çalıştır; full RotaChat testinde daha
+   önce yalnız yoğun koşuda görülen login timeout'unu ayrıca izle.
+3. Tarayıcıda iki personelli manuel senaryoyu doğrula: ilk kabulde staffing kilidi,
+   ikinci kabulde accepted, staffing sırasında çekilme ve RotaChat ekip mesajları.
+4. Kullanıcı onayıyla `emir/v0.2` dalında commit/push yap. Doğrudan `main`e merge
+   etme.
 
-Muhtemel v0.2 adayları, öncelik sırası henüz kararlaştırılmadan:
-
-- RotaChat Sass/Bootstrap teknik borcunu kontrollü modernize etmek.
-- Read-only iframe ve operasyon ekranlarındaki polling/realtime sınırını yeniden
-  değerlendirmek.
-- Kalıcı hosting, secret yönetimi ve TURN gereksinimlerini production hedeflerine göre
-  tasarlamak.
-- Genel kod kontrolünden çıkacak yeni bug ve kullanılabilirlik işlerini önceliklendirmek.
-
-Setup değişimi anında gerekli tüm v0.1 değişiklikleri commitlenmiş, `main` ve
-`emir/v0.2` remote branch'lerine pushlanmış durumdadır.
+Uygulanan migration:
+`packages/database/prisma/migrations/20260810150000_add_multi_person_work_orders`.
+Yeni RotaTakip endpoint'i `POST /api/work-orders/:id/withdraw`, RotaChat köprüsü
+`POST /api/operations/work-orders/:workOrderId/withdraw` yoludur. Kalıcı test
+`npm.cmd run test:rotatakip:persistence` ile `6/6` geçti.

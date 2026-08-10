@@ -54,6 +54,18 @@ describe("known system message translations", () => {
     ).toBe("Emir Demo işi kabul etti. Araç: 34 RTA 001.");
     expect(
       translateKnownSystemMessage(
+        "Asli Demo isi kabul etti ve ekibe katildi. Ekip: 1/2.",
+        translate,
+      ),
+    ).toBe("Asli Demo iş ekibine katıldı (1/2).");
+    expect(
+      translateKnownSystemMessage(
+        "Asli Demo ekip tamamlanmadan isten cekildi.",
+        translate,
+      ),
+    ).toBe("Asli Demo gerekli ekip tamamlanmadan işten geri çekildi.");
+    expect(
+      translateKnownSystemMessage(
         "Is durumu degisti: accepted -> en_route",
         translate,
       ),

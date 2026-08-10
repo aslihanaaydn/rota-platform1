@@ -10,9 +10,14 @@ export interface RotaWorkOrder {
   address: string;
   latitude: number;
   longitude: number;
+  requiredPersonnelCount: number;
   vehicleRequired: boolean;
   status: string;
   currentPersonnelId?: string;
+  activePersonnelIds?: string[];
+  assignedPersonnelCount?: number;
+  staffingComplete?: boolean;
+  hasActiveVehicle?: boolean;
   createdAt: string;
   updatedAt?: string;
 }

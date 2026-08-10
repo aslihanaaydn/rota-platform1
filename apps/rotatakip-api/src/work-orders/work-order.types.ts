@@ -18,6 +18,7 @@ export type WorkOrderType = (typeof WORK_ORDER_TYPES)[number];
 
 export const WORK_ORDER_STATUSES = [
   'pending',
+  'staffing',
   'accepted',
   'en_route',
   'on_site',
@@ -34,7 +35,12 @@ export interface WorkOrderAssignment {
   personnelName?: string;
   claimedAt: string;
   releasedAt?: string;
-  releaseReason?: 'paused' | 'cancelled' | 'completed' | 'reapproval_rejected';
+  releaseReason?:
+    | 'withdrawn'
+    | 'paused'
+    | 'cancelled'
+    | 'completed'
+    | 'reapproval_rejected';
 }
 
 export interface WorkOrderAuditEntry {
@@ -43,6 +49,7 @@ export interface WorkOrderAuditEntry {
     | 'created'
     | 'updated'
     | 'declined'
+    | 'withdrawn'
     | 'reapproval_accepted'
     | 'reapproval_rejected'
     | 'status_changed';
@@ -73,6 +80,10 @@ export interface WorkOrder {
   createdByRole?: string;
   rotaChatGroupId?: string;
   currentPersonnelId?: string;
+  activePersonnelIds: string[];
+  assignedPersonnelCount: number;
+  staffingComplete: boolean;
+  hasActiveVehicle: boolean;
   declinedPersonnelIds: string[];
   assignments: WorkOrderAssignment[];
   requiresReapproval: boolean;

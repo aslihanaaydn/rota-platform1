@@ -14,9 +14,14 @@ export interface RotaWorkOrder {
   address: string;
   latitude: number;
   longitude: number;
+  requiredPersonnelCount?: number;
   vehicleRequired: boolean;
   status: string;
   currentPersonnelId?: string;
+  activePersonnelIds?: string[];
+  assignedPersonnelCount?: number;
+  staffingComplete?: boolean;
+  hasActiveVehicle?: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -78,6 +83,12 @@ const claimWorkOrder = (workOrderId: string, vehicleId?: string) =>
     vehicleId,
   }) as unknown as Promise<RotaWorkOrder>;
 
+const withdrawFromWorkOrder = (workOrderId: string) =>
+  api.create(
+    `/operations/work-orders/${workOrderId}/withdraw`,
+    {},
+  ) as unknown as Promise<RotaWorkOrder>;
+
 export type RotaPersonnelWorkOrderStatus =
   "en_route" | "on_site" | "paused" | "completed_pending_approval";
 
@@ -97,4 +108,5 @@ export {
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,
+  withdrawFromWorkOrder,
 };

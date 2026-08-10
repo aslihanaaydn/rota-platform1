@@ -204,6 +204,64 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('persists multi-person staffing until the required team is complete', async () => {
+    const admin = await authService.login({
+      email: 'persistence-admin@example.com',
+      password: 'Persistence-admin-123!',
+    });
+    const first = await personnelService.create({
+      fullName: 'Persistence Team One',
+      email: 'persistence-team-one@example.com',
+      initialPassword: 'Persistence-team-one-123!',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const second = await personnelService.create({
+      fullName: 'Persistence Team Two',
+      email: 'persistence-team-two@example.com',
+      initialPassword: 'Persistence-team-two-123!',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const workOrder = await workOrdersService.create(
+      {
+        code: 'PERSIST-WO-TEAM',
+        title: 'Two-person safety work',
+        description: 'The field workflow must wait for both personnel.',
+        operator: 'turkcell_mobile',
+        workType: 'site_inspection',
+        region: 'Marmara',
+        province: 'Istanbul',
+        siteId: 'PERSIST-SITE-001',
+        mapPinCode: 'PERSIST-PIN-TEAM',
+        address: 'Istanbul',
+        latitude: 41.0082,
+        longitude: 28.9784,
+        requiredPersonnelCount: 2,
+        createdBy: admin.user.id,
+      },
+      admin.user,
+    );
+
+    await expect(
+      workOrdersService.claim(workOrder.id, { personnelId: first.id }),
+    ).resolves.toMatchObject({
+      status: 'staffing',
+      assignedPersonnelCount: 1,
+      staffingComplete: false,
+    });
+    await expect(
+      workOrdersService.claim(workOrder.id, { personnelId: second.id }),
+    ).resolves.toMatchObject({
+      status: 'accepted',
+      assignedPersonnelCount: 2,
+      staffingComplete: true,
+      activePersonnelIds: expect.arrayContaining([first.id, second.id]),
+    });
+  });
+
   it('creates and updates a site in the shared geographic hierarchy', async () => {
     const admin = await authService.login({
       email: 'persistence-admin@example.com',

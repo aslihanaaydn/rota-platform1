@@ -97,6 +97,13 @@ export class WorkOrdersController {
     );
   }
 
+  @Post(':id/withdraw')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  withdraw(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.withdraw(id, user);
+  }
+
   @Post(':id/decline')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')

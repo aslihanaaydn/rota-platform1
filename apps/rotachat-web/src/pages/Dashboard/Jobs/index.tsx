@@ -23,6 +23,7 @@ import {
   RotaVehicle,
   RotaWorkOrder,
   updateWorkOrderStatus,
+  withdrawFromWorkOrder,
 } from "../../../api/operations";
 
 const STATUS_ACTIONS: Partial<
@@ -176,6 +177,7 @@ const Jobs = () => {
       }
       if (
         !selectedWorkOrder?.vehicleRequired ||
+        selectedWorkOrder.hasActiveVehicle ||
         !operationsContext?.personnelId
       ) {
         return null;
@@ -193,7 +195,11 @@ const Jobs = () => {
     if (!selectedWorkOrder || !canClaim) {
       return;
     }
-    if (selectedWorkOrder.vehicleRequired && !selectedVehicleId) {
+    if (
+      selectedWorkOrder.vehicleRequired &&
+      !selectedWorkOrder.hasActiveVehicle &&
+      !selectedVehicleId
+    ) {
       setError(t("jobs.vehicleRequiredError"));
       return;
     }
@@ -238,6 +244,22 @@ const Jobs = () => {
       await loadOperations({ silent: true });
     } catch (statusError) {
       setError(String(statusError || t("jobs.statusUpdateFailed")));
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const onWithdraw = async () => {
+    if (!currentWorkOrder || currentWorkOrder.status !== "staffing") return;
+    setUpdatingStatus(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await withdrawFromWorkOrder(currentWorkOrder.id);
+      setNotice(t("jobs.withdrawn"));
+      await loadOperations({ silent: true });
+    } catch (withdrawError) {
+      setError(String(withdrawError || t("jobs.withdrawFailed")));
     } finally {
       setUpdatingStatus(false);
     }
@@ -445,6 +467,16 @@ const Jobs = () => {
                   </span>
                 </div>
                 <div>
+                  <i className="bx bx-group" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.teamStaffing")}</dt>
+                    <dd>
+                      {currentWorkOrder.assignedPersonnelCount ?? 1}/
+                      {currentWorkOrder.requiredPersonnelCount ?? 1}
+                    </dd>
+                  </span>
+                </div>
+                <div>
                   <i className="bx bx-calendar" aria-hidden="true" />
                   <span>
                     <dt>{t("jobs.openedAt")}</dt>
@@ -459,7 +491,34 @@ const Jobs = () => {
             </div>
 
             <aside className="current-work-command">
-              {currentStatusActions.length > 0 ? (
+              {currentWorkOrder.status === "staffing" ? (
+                <div className="current-work-waiting">
+                  <span
+                    className="current-work-waiting-icon"
+                    aria-hidden="true"
+                  >
+                    <i className="bx bx-group" />
+                  </span>
+                  <div>
+                    <strong>{t("jobs.staffingWaitTitle")}</strong>
+                    <span>
+                      {t("jobs.staffingWaitDescription", {
+                        assigned: currentWorkOrder.assignedPersonnelCount ?? 1,
+                        required: currentWorkOrder.requiredPersonnelCount ?? 1,
+                      })}
+                    </span>
+                    <Button
+                      color="danger"
+                      outline
+                      onClick={() => void onWithdraw()}
+                      disabled={updatingStatus}
+                    >
+                      {updatingStatus ? <Spinner size="sm" /> : null}
+                      <span>{t("jobs.withdraw")}</span>
+                    </Button>
+                  </div>
+                </div>
+              ) : currentStatusActions.length > 0 ? (
                 <>
                   <div className="current-work-command-heading">
                     <i className="bx bx-navigation" aria-hidden="true" />
@@ -543,6 +602,14 @@ const Jobs = () => {
                         {workOrder.status === "paused" && (
                           <Badge color="info">{t("jobs.paused")}</Badge>
                         )}
+                        {workOrder.status === "staffing" && (
+                          <Badge color="warning">
+                            {t("jobs.teamCount", {
+                              assigned: workOrder.assignedPersonnelCount ?? 0,
+                              required: workOrder.requiredPersonnelCount ?? 1,
+                            })}
+                          </Badge>
+                        )}
                         {workOrder.vehicleRequired && (
                           <Badge color="warning">
                             {t("jobs.vehicleRequired")}
@@ -594,12 +661,20 @@ const Jobs = () => {
                 </p>
               </div>
               <Badge color="success" pill>
-                {matchingVehicles.length}
+                {selectedWorkOrder?.hasActiveVehicle
+                  ? 1
+                  : matchingVehicles.length}
               </Badge>
             </div>
 
             <div className="operations-list vehicle-list">
-              {matchingVehicles.length === 0 ? (
+              {selectedWorkOrder?.hasActiveVehicle ? (
+                <div className="operations-empty">
+                  <i className="bx bx-check-circle" aria-hidden="true" />
+                  <strong>{t("jobs.teamVehicleReady")}</strong>
+                  <span>{t("jobs.teamVehicleReadyHint")}</span>
+                </div>
+              ) : matchingVehicles.length === 0 ? (
                 <div className="operations-empty">
                   <i className="bx bx-car" aria-hidden="true" />
                   <strong>{t("jobs.noVehicles")}</strong>
@@ -650,9 +725,12 @@ const Jobs = () => {
                               vehicle => vehicle.id === selectedVehicleId,
                             )?.plate ?? "",
                         })
-                      : selectedWorkOrder.vehicleRequired
+                      : selectedWorkOrder.vehicleRequired &&
+                          !selectedWorkOrder.hasActiveVehicle
                         ? t("jobs.mustSelectVehicle")
-                        : t("jobs.vehicleOptional")}
+                        : selectedWorkOrder.hasActiveVehicle
+                          ? t("jobs.teamVehicleReady")
+                          : t("jobs.vehicleOptional")}
                   </span>
                 </div>
               )}
@@ -675,7 +753,9 @@ const Jobs = () => {
                     !selectedWorkOrder ||
                     !canClaim ||
                     claiming ||
-                    (selectedWorkOrder.vehicleRequired && !selectedVehicleId)
+                    (selectedWorkOrder.vehicleRequired &&
+                      !selectedWorkOrder.hasActiveVehicle &&
+                      !selectedVehicleId)
                   }
                 >
                   {claiming ? (
@@ -708,7 +788,11 @@ const Jobs = () => {
             <span>
               <small>{t("jobs.acceptedWork")}</small>
               <strong id="claim-success-title">
-                {t("jobs.claimSuccessTitle")}
+                {t(
+                  acceptedSummary?.workOrder.status === "staffing"
+                    ? "jobs.claimStaffingTitle"
+                    : "jobs.claimSuccessTitle",
+                )}
               </strong>
             </span>
           </span>
@@ -716,9 +800,14 @@ const Jobs = () => {
         {acceptedSummary && (
           <ModalBody>
             <p className="claim-success-description">
-              {t("jobs.claimSuccessDescription", {
+              {t(
+                acceptedSummary.workOrder.status === "staffing"
+                  ? "jobs.claimStaffingDescription"
+                  : "jobs.claimSuccessDescription",
+                {
                 code: acceptedSummary.workOrder.code,
-              })}
+                },
+              )}
             </p>
             <div className="claim-success-work">
               <span>{acceptedSummary.workOrder.code}</span>
@@ -732,14 +821,16 @@ const Jobs = () => {
             <dl className="claim-success-details">
               <div>
                 <dt>{t("jobs.currentStatus")}</dt>
-                <dd>{t("jobs.status.accepted")}</dd>
+                <dd>{t(`jobs.status.${acceptedSummary.workOrder.status}`)}</dd>
               </div>
               <div>
                 <dt>{t("jobs.assignedVehicleLabel")}</dt>
                 <dd>
                   {acceptedSummary.vehicle
                     ? `${acceptedSummary.vehicle.plate} · ${acceptedSummary.vehicle.model}`
-                    : t("jobs.noVehicleAssigned")}
+                    : acceptedSummary.workOrder.hasActiveVehicle
+                      ? t("jobs.teamVehicleReady")
+                      : t("jobs.noVehicleAssigned")}
                 </dd>
               </div>
             </dl>
@@ -747,7 +838,13 @@ const Jobs = () => {
               <i className="bx bx-navigation" aria-hidden="true" />
               <span>
                 <strong>{t("jobs.nextStep")}</strong>
-                <small>{t("jobs.nextStepDescription")}</small>
+                <small>
+                  {t(
+                    acceptedSummary.workOrder.status === "staffing"
+                      ? "jobs.staffingNextStepDescription"
+                      : "jobs.nextStepDescription",
+                  )}
+                </small>
               </span>
             </div>
           </ModalBody>

@@ -620,6 +620,11 @@ td:first-child > small {
   color: var(--amber);
 }
 
+.status-staffing {
+  background: #fff0e4;
+  color: #a84a0b;
+}
+
 .status-active {
   background: var(--green-soft);
   color: var(--green-dark);
@@ -1396,6 +1401,14 @@ td:first-child > small {
   color: #a35a16;
   border-color: #efc28c;
   background: #fff8ef;
+}
+
+.staffing-lock-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: right;
 }
 .active-count {
   background: #fff0e4;

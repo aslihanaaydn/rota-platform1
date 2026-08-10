@@ -61,6 +61,14 @@ export class OperationsController {
     return this.operationsService.claimWorkOrder(workOrderId, input, user);
   }
 
+  @Post("work-orders/:workOrderId/withdraw")
+  withdrawFromWorkOrder(
+    @Param("workOrderId") workOrderId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.withdrawFromWorkOrder(workOrderId, user);
+  }
+
   @Patch("work-orders/:workOrderId/status")
   updateWorkOrderStatus(
     @Param("workOrderId") workOrderId: string,

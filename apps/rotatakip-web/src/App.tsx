@@ -232,7 +232,13 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   );
 }
 
-type WorkStatus = "waiting" | "active" | "approval" | "completed" | "cancelled";
+type WorkStatus =
+  | "waiting"
+  | "staffing"
+  | "active"
+  | "approval"
+  | "completed"
+  | "cancelled";
 
 type WorkOrder = {
   id: string;
@@ -253,6 +259,10 @@ type WorkOrder = {
   latitude: number;
   longitude: number;
   requiredPersonnelCount: number;
+  activePersonnelIds: string[];
+  assignedPersonnelCount: number;
+  staffingComplete: boolean;
+  hasActiveVehicle: boolean;
   createdBy: string;
   createdByRole?: string;
   apiStatus?: string;
@@ -289,7 +299,15 @@ type ApiWorkOrder = {
   createdBy: string;
   createdByRole?: string;
   currentPersonnelId?: string;
-  assignments?: Array<{ personnelId: string; personnelName?: string }>;
+  activePersonnelIds?: string[];
+  assignedPersonnelCount?: number;
+  staffingComplete?: boolean;
+  hasActiveVehicle?: boolean;
+  assignments?: Array<{
+    personnelId: string;
+    personnelName?: string;
+    releasedAt?: string;
+  }>;
   vehicleRequired: boolean;
   requiresReapproval: boolean;
   auditTrail?: WorkOrderAuditEntry[];
@@ -304,6 +322,7 @@ type ChatEmbedResponse = {
 
 const apiStatusToUiStatus: Record<string, WorkStatus> = {
   pending: "waiting",
+  staffing: "staffing",
   accepted: "active",
   en_route: "active",
   on_site: "active",
@@ -315,6 +334,7 @@ const apiStatusToUiStatus: Record<string, WorkStatus> = {
 
 const workOrderStatusLabels: Record<string, readonly [string, string]> = {
   pending: ["Bekliyor", "Pending"],
+  staffing: ["Personel bekleniyor", "Waiting for personnel"],
   accepted: ["İş alındı", "Accepted"],
   en_route: ["Yolda", "En route"],
   on_site: ["Sahada", "On site"],
@@ -354,15 +374,15 @@ function toUiWorkOrder(
   text: UiText,
   formatDate: (value: string | number | Date) => string,
 ): WorkOrder {
-  const relevantAssignment = workOrder.currentPersonnelId
-    ? [...(workOrder.assignments ?? [])]
-        .reverse()
-        .find(
-          (assignment) =>
-            assignment.personnelId === workOrder.currentPersonnelId,
-        )
-    : workOrder.assignments?.at(-1);
-  const personnelName = relevantAssignment?.personnelName;
+  const activeAssignments = (workOrder.assignments ?? []).filter(
+    (assignment) => !assignment.releasedAt,
+  );
+  const activePersonnelIds =
+    workOrder.activePersonnelIds ??
+    activeAssignments.map((assignment) => assignment.personnelId);
+  const personnelNames = activeAssignments
+    .map((assignment) => assignment.personnelName)
+    .filter((name): name is string => Boolean(name));
   return {
     id: workOrder.id,
     code: workOrder.code,
@@ -373,7 +393,7 @@ function toUiWorkOrder(
     location: workOrder.address || workOrder.province,
     status: apiStatusToUiStatus[workOrder.status] ?? "waiting",
     personnel:
-      personnelName ??
+      (personnelNames.length ? personnelNames.join(", ") : undefined) ??
       (workOrder.status === "pending"
         ? text("Atama bekliyor", "Awaiting assignment")
         : text("Personel ataması yapılmadı", "No personnel assigned")),
@@ -388,6 +408,13 @@ function toUiWorkOrder(
     latitude: workOrder.latitude,
     longitude: workOrder.longitude,
     requiredPersonnelCount: workOrder.requiredPersonnelCount,
+    activePersonnelIds,
+    assignedPersonnelCount:
+      workOrder.assignedPersonnelCount ?? activePersonnelIds.length,
+    staffingComplete:
+      workOrder.staffingComplete ??
+      activePersonnelIds.length >= workOrder.requiredPersonnelCount,
+    hasActiveVehicle: workOrder.hasActiveVehicle ?? false,
     createdBy: workOrder.createdBy,
     createdByRole: workOrder.createdByRole,
     apiStatus: workOrder.status,
@@ -731,14 +758,13 @@ function WorkOrderDetailDialog({
                 </select>
               </label>
               <label className="field">
-                <span>{text("Gerekli personel (ilk sürüm)", "Required personnel (first release)")}</span>
+                <span>{text("Gerekli personel", "Required personnel")}</span>
                 <input
                   name="personnelCount"
                   type="number"
                   min="1"
-                  max="1"
-                  value="1"
-                  readOnly
+                  max="20"
+                  defaultValue={workOrder.requiredPersonnelCount}
                   required
                 />
               </label>
@@ -811,7 +837,9 @@ function WorkOrderDetailDialog({
               </div>
               <div>
                 <span>{text("Gerekli personel", "Required personnel")}</span>
-                <strong>{workOrder.requiredPersonnelCount}</strong>
+                <strong>
+                  {workOrder.assignedPersonnelCount}/{workOrder.requiredPersonnelCount}
+                </strong>
               </div>
               <div>
                 <span>{text("Araç", "Vehicle")}</span>
@@ -1038,7 +1066,10 @@ function PendingOrdersScreen({
 }) {
   const { text } = useUiPreferences();
   const waitingOrders = [...workOrders]
-    .filter((workOrder) => workOrder.status === "waiting")
+    .filter(
+      (workOrder) =>
+        workOrder.status === "waiting" || workOrder.status === "staffing",
+    )
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
@@ -1161,6 +1192,13 @@ function PendingOrdersScreen({
                   {order.updatedAt}
                 </small>
               )}
+              {order.apiStatus === "staffing" && (
+                <small className="assignment-paused">
+                  <Users size={14} />
+                  {text("Ekip doluluğu", "Team staffing")} ·{" "}
+                  {order.assignedPersonnelCount}/{order.requiredPersonnelCount}
+                </small>
+              )}
             </button>
           ))}
         </div>
@@ -1177,7 +1215,7 @@ function PendingOrdersScreen({
                 <>
                   <label className="field">
                     <span>
-                      {selectedOrder.vehicleRequired
+                      {selectedOrder.vehicleRequired && !selectedOrder.hasActiveVehicle
                         ? text("Araç seçimi (zorunlu)", "Vehicle selection (required)")
                         : text("Araç seçimi (isteğe bağlı)", "Vehicle selection (optional)")}
                     </span>
@@ -1188,7 +1226,7 @@ function PendingOrdersScreen({
                       }
                     >
                       <option value="">
-                        {selectedOrder.vehicleRequired
+                        {selectedOrder.vehicleRequired && !selectedOrder.hasActiveVehicle
                           ? text("Araç seçin", "Select a vehicle")
                           : text("Araç kullanmadan devam et", "Continue without a vehicle")}
                       </option>
@@ -1215,7 +1253,9 @@ function PendingOrdersScreen({
                     <button
                       className="primary-button assignment-claim"
                       disabled={
-                        selectedOrder.vehicleRequired && !selectedVehicleId
+                        selectedOrder.vehicleRequired &&
+                        !selectedOrder.hasActiveVehicle &&
+                        !selectedVehicleId
                           ? true
                           : isSubmitting
                       }
@@ -1234,7 +1274,9 @@ function PendingOrdersScreen({
                     </button>
                   </div>
                   <small className="assignment-note">
-                    {selectedOrder.vehicleRequired && !selectedVehicleId
+                    {selectedOrder.vehicleRequired &&
+                    !selectedOrder.hasActiveVehicle &&
+                    !selectedVehicleId
                       ? eligibleVehicles.length === 0
                         ? text(
                             "Bu iş için uygun araç bulunmadığından kabul işlemi yapılamıyor.",
@@ -1244,10 +1286,15 @@ function PendingOrdersScreen({
                             "Devam etmek için uygun bir araç seçmelisin.",
                             "Select an eligible vehicle to continue.",
                           )
-                      : text(
-                          "İş ve seçilen araç tek işlemde sana atanır.",
-                          "The work and selected vehicle are assigned to you together.",
-                        )}
+                      : selectedOrder.staffingComplete
+                        ? text(
+                            "Ekip tamamlandığında saha süreci açılır.",
+                            "Field progress opens when the team is complete.",
+                          )
+                        : text(
+                            "Katılımın kaydedilir; ekip tamamlanana kadar iş beklemede kalır.",
+                            "Your place is reserved; the work waits until the team is complete.",
+                          )}
                   </small>
                   {feedback && (
                     <div
@@ -1302,14 +1349,18 @@ function ActiveOrdersScreen({
   workOrders,
   canUpdate,
   canClose,
+  currentPersonnelId,
   onUpdate,
+  onWithdraw,
   onReapproval,
   onOpenChat,
 }: {
   workOrders: WorkOrder[];
   canUpdate: boolean;
   canClose: boolean;
+  currentPersonnelId?: string;
   onUpdate: (workOrderId: string, status: string) => Promise<string | null>;
+  onWithdraw: (workOrderId: string) => Promise<string | null>;
   onReapproval: (workOrderId: string, approved: boolean) => void;
   onOpenChat: (workOrder: WorkOrder) => void;
 }) {
@@ -1325,7 +1376,14 @@ function ActiveOrdersScreen({
   const activeOrders = [...workOrders]
     .filter(
       (workOrder) =>
-        workOrder.status === "active" || workOrder.status === "approval",
+        (workOrder.status === "staffing" &&
+          (!canUpdate ||
+            Boolean(
+              currentPersonnelId &&
+                workOrder.activePersonnelIds.includes(currentPersonnelId),
+            ))) ||
+        workOrder.status === "active" ||
+        workOrder.status === "approval",
     )
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 
@@ -1389,8 +1447,11 @@ function ActiveOrdersScreen({
                 </p>
               </div>
               <div className="active-order-personnel">
-                <span>{text("Personel", "Personnel")}</span>
-                <strong>{order.personnel}</strong>
+                <span>{text("Ekip", "Team")}</span>
+                <strong>
+                  {order.assignedPersonnelCount}/{order.requiredPersonnelCount}
+                  {order.personnel ? ` · ${order.personnel}` : ""}
+                </strong>
               </div>
               <div className="work-progress-actions">
                 <button
@@ -1420,6 +1481,38 @@ function ActiveOrdersScreen({
                 )}
                 {canUpdate && !order.requiresReapproval && (
                   <>
+                    {order.apiStatus === "staffing" && (
+                      <>
+                        <span className="staffing-lock-note">
+                          {text(
+                            "Gerekli ekip tamamlanmadan saha süreci başlatılamaz.",
+                            "Field progress is locked until the required team is complete.",
+                          )}
+                        </span>
+                        <button
+                          className="secondary-button reject-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={async () => {
+                            setUpdatingWorkOrderId(order.id);
+                            const error = await onWithdraw(order.id);
+                            setUpdatingWorkOrderId(null);
+                            setProgressFeedback({
+                              workOrderId: order.id,
+                              type: error ? "error" : "success",
+                              message:
+                                error ??
+                                text(
+                                  "İşten geri çekildin.",
+                                  "You withdrew from the work order.",
+                                ),
+                            });
+                          }}
+                        >
+                          {text("Katılımı geri çek", "Withdraw")}
+                        </button>
+                      </>
+                    )}
                     {order.apiStatus === "accepted" && (
                       <>
                         <button
@@ -3118,11 +3211,18 @@ function App() {
     });
   }, [activeFilter, search, workOrders]);
   const waitingCount = workOrders.filter(
-    (workOrder) => workOrder.status === "waiting",
+    (workOrder) =>
+      workOrder.status === "waiting" || workOrder.status === "staffing",
   ).length;
   const activeCount = workOrders.filter(
     (workOrder) =>
-      workOrder.status === "active" || workOrder.status === "approval",
+      workOrder.status === "active" ||
+      workOrder.status === "approval" ||
+      (workOrder.status === "staffing" &&
+        Boolean(
+          session?.user.personnelId &&
+            workOrder.activePersonnelIds.includes(session.user.personnelId),
+        )),
   ).length;
   const personnelJobsView = getPersonnelJobsView(activeCount);
   const availablePersonnelCount = personnel.filter(
@@ -3251,6 +3351,42 @@ function App() {
       return progressError instanceof Error
         ? progressError.message
         : text("İş süreci güncellenemedi.", "Work progress could not be updated.");
+    }
+  };
+
+  const withdrawFromWorkOrder = async (
+    workOrderId: string,
+  ): Promise<string | null> => {
+    try {
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrderId}/withdraw`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+        },
+      );
+      const result = (await response.json()) as
+        | ApiWorkOrder
+        | { message?: string };
+      if (!response.ok || !("id" in result)) {
+        throw new Error(
+          "message" in result
+            ? (result.message ?? text("Katılım geri çekilemedi.", "Could not withdraw."))
+            : text("Katılım geri çekilemedi.", "Could not withdraw."),
+        );
+      }
+      setWorkOrders((current) =>
+        current.map((workOrder) =>
+          workOrder.id === workOrderId
+            ? toUiWorkOrder(result, text, formatDate)
+            : workOrder,
+        ),
+      );
+      return null;
+    } catch (withdrawError) {
+      return withdrawError instanceof Error
+        ? withdrawError.message
+        : text("Katılım geri çekilemedi.", "Could not withdraw.");
     }
   };
 
@@ -3661,7 +3797,9 @@ function App() {
               workOrders={filteredWorkOrders}
               canUpdate
               canClose={false}
+              currentPersonnelId={session.user.personnelId}
               onUpdate={updateWorkOrderProgress}
+              onWithdraw={withdrawFromWorkOrder}
               onReapproval={(workOrderId, approved) => {
                 void respondToReapproval(workOrderId, approved);
               }}
@@ -3698,7 +3836,9 @@ function App() {
             workOrders={filteredWorkOrders}
             canUpdate={session.user.role === "personnel"}
             canClose={canCloseWorkOrder}
+            currentPersonnelId={session.user.personnelId}
             onUpdate={updateWorkOrderProgress}
+            onWithdraw={withdrawFromWorkOrder}
             onReapproval={(workOrderId, approved) => {
               void respondToReapproval(workOrderId, approved);
             }}
@@ -4150,14 +4290,13 @@ function App() {
                   </select>
                 </label>
                 <label className="field">
-                  <span>{text("Gerekli personel (ilk sürüm)", "Required personnel (first release)")}</span>
+                  <span>{text("Gerekli personel", "Required personnel")}</span>
                   <input
                     name="personnelCount"
                     type="number"
                     min="1"
-                    max="1"
-                    value="1"
-                    readOnly
+                    max="20"
+                    defaultValue="1"
                     required
                   />
                 </label>

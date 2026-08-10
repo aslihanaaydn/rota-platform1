@@ -38,10 +38,89 @@ describe('WorkOrdersService', () => {
     expect(workOrder.requiredPersonnelCount).toBe(1);
   });
 
-  it('rejects unsupported multi-person work orders', async () => {
+  it('creates multi-person work orders with an explicit staffing target', async () => {
     await expect(
       service.create({ ...createInput(), requiredPersonnelCount: 2 }),
-    ).rejects.toThrow(BadRequestException);
+    ).resolves.toMatchObject({
+      requiredPersonnelCount: 2,
+      assignedPersonnelCount: 0,
+      staffingComplete: false,
+    });
+  });
+
+  it('waits for the required personnel count before accepting the work', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      requiredPersonnelCount: 2,
+    });
+
+    const firstClaim = await service.claim(workOrder.id, {
+      personnelId: 'personnel_1',
+    });
+    expect(firstClaim).toMatchObject({
+      status: 'staffing',
+      assignedPersonnelCount: 1,
+      staffingComplete: false,
+      activePersonnelIds: ['personnel_1'],
+    });
+
+    const completedTeam = await service.claim(workOrder.id, {
+      personnelId: 'personnel_2',
+    });
+    expect(completedTeam).toMatchObject({
+      status: 'accepted',
+      assignedPersonnelCount: 2,
+      staffingComplete: true,
+      activePersonnelIds: ['personnel_1', 'personnel_2'],
+    });
+  });
+
+  it('lets personnel withdraw safely before the team is complete', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      requiredPersonnelCount: 2,
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+
+    const withdrawn = await service.withdraw(workOrder.id, {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel',
+      personnelId: 'personnel_1',
+      region: createInput().region,
+      province: createInput().province,
+    });
+
+    expect(withdrawn).toMatchObject({
+      status: 'pending',
+      assignedPersonnelCount: 0,
+      staffingComplete: false,
+      activePersonnelIds: [],
+    });
+    expect(withdrawn.assignments[0]).toMatchObject({
+      releaseReason: 'withdrawn',
+    });
+  });
+
+  it('does not let a partially staffed team start field progress', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      requiredPersonnelCount: 2,
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+
+    await expect(
+      service.updateStatus(
+        workOrder.id,
+        { status: 'en_route' },
+        {
+          id: 'user_1',
+          email: 'personnel@example.com',
+          role: 'personnel',
+          personnelId: 'personnel_1',
+        },
+      ),
+    ).rejects.toThrow(ConflictException);
   });
 
   it('allows a pending work order to be claimed', async () => {

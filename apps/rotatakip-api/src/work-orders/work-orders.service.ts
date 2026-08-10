@@ -28,6 +28,7 @@ import {
 } from './work-order.types';
 
 const ACTIVE_STATUSES: WorkOrderStatus[] = [
+  'staffing',
   'accepted',
   'en_route',
   'on_site',
@@ -44,6 +45,7 @@ const ALLOWED_TRANSITIONS: Readonly<
   Record<WorkOrderStatus, WorkOrderStatus[]>
 > = {
   pending: ['cancelled'],
+  staffing: ['cancelled'],
   accepted: ['en_route', 'paused', 'cancelled'],
   en_route: ['on_site', 'paused', 'cancelled'],
   on_site: ['completed_pending_approval', 'paused', 'cancelled'],
@@ -61,6 +63,10 @@ const WORK_ORDER_INCLUDE = {
   assignments: {
     orderBy: { claimedAt: 'asc' as const },
     include: { personnel: { select: { fullName: true } } },
+  },
+  vehicleAssignments: {
+    where: { releasedAt: null },
+    select: { personnelId: true },
   },
   declines: true,
   audits: { orderBy: { createdAt: 'asc' as const } },
@@ -108,7 +114,7 @@ export class WorkOrdersService {
   async findPending(actor?: AuthenticatedUser): Promise<WorkOrder[]> {
     const workOrders = await this.findAll(undefined, actor);
     return workOrders.filter((workOrder) =>
-      ['pending', 'paused'].includes(workOrder.status),
+      ['pending', 'staffing', 'paused'].includes(workOrder.status),
     );
   }
 
@@ -222,6 +228,10 @@ export class WorkOrdersService {
       status: 'pending',
       createdBy: input.createdBy.trim(),
       createdByRole: actor?.role ?? 'system',
+      activePersonnelIds: [],
+      assignedPersonnelCount: 0,
+      staffingComplete: false,
+      hasActiveVehicle: false,
       assignments: [],
       declinedPersonnelIds: [],
       requiresReapproval: false,
@@ -253,21 +263,33 @@ export class WorkOrdersService {
       await this.vehiclesService.findOne(input.vehicleId.trim(), actor);
     }
     if (
-      !['pending', 'paused'].includes(workOrder.status) ||
+      !['pending', 'staffing', 'paused'].includes(workOrder.status) ||
       workOrder.requiresReapproval
     ) {
       throw new ConflictException(
-        'Only available pending or paused work orders can be claimed.',
+        'Only available pending, staffing or paused work orders can be claimed.',
       );
     }
     if (this.prisma?.enabled) {
       return this.claimPersistedWorkOrder(id, input);
     }
 
-    const activeWorkOrder = [...this.workOrders.values()].find(
-      (candidate) =>
-        candidate.currentPersonnelId === input.personnelId &&
-        ACTIVE_STATUSES.includes(candidate.status),
+    const personnelId = input.personnelId.trim();
+    const activeAssignments = this.activeAssignments(workOrder);
+    if (
+      activeAssignments.some(
+        (assignment) => assignment.personnelId === personnelId,
+      )
+    ) {
+      throw new ConflictException('Personnel already joined this work order.');
+    }
+    if (activeAssignments.length >= workOrder.requiredPersonnelCount) {
+      throw new ConflictException('Work order personnel capacity is full.');
+    }
+    const activeWorkOrder = [...this.workOrders.values()].find((candidate) =>
+      this.activeAssignments(candidate).some(
+        (assignment) => assignment.personnelId === personnelId,
+      ),
     );
     if (activeWorkOrder)
       throw new ConflictException(
@@ -275,17 +297,29 @@ export class WorkOrdersService {
       );
 
     const heldVehicle = (await this.vehiclesService.findAll()).find(
-      (vehicle) => vehicle.currentPersonnelId === input.personnelId.trim(),
+      (vehicle) => vehicle.currentPersonnelId === personnelId,
+    );
+    const activePersonnelIds = new Set(
+      activeAssignments.map((assignment) => assignment.personnelId),
+    );
+    const existingWorkVehicle = (await this.vehiclesService.findAll()).find(
+      (vehicle) =>
+        vehicle.currentWorkOrderId === workOrder.id &&
+        Boolean(
+          vehicle.currentPersonnelId &&
+            activePersonnelIds.has(vehicle.currentPersonnelId),
+        ),
     );
     const vehicleId =
+      existingWorkVehicle?.id ||
       input.vehicleId?.trim() ||
       (workOrder.vehicleRequired ? heldVehicle?.id : undefined);
-    if (workOrder.vehicleRequired && !vehicleId) {
+    if (workOrder.vehicleRequired && !existingWorkVehicle && !vehicleId) {
       throw new BadRequestException(
         'This work order requires an available vehicle.',
       );
     }
-    if (vehicleId) {
+    if (vehicleId && !existingWorkVehicle) {
       if (heldVehicle && heldVehicle.id !== vehicleId) {
         throw new ConflictException(
           'Personelin halihazırda atanmış farklı bir aracı var.',
@@ -294,26 +328,115 @@ export class WorkOrdersService {
       if (!heldVehicle) {
         await this.vehiclesService.assertAssignable(
           vehicleId,
-          input.personnelId.trim(),
+          personnelId,
         );
       }
     }
 
     const now = new Date().toISOString();
-    workOrder.currentPersonnelId = input.personnelId.trim();
+    workOrder.currentPersonnelId ??= personnelId;
     workOrder.assignments.push({
-      personnelId: input.personnelId.trim(),
+      personnelId,
       claimedAt: now,
     });
-    workOrder.status = 'accepted';
+    this.refreshStaffingFields(workOrder);
+    workOrder.status = workOrder.staffingComplete ? 'accepted' : 'staffing';
     workOrder.updatedAt = now;
-    if (vehicleId) {
+    if (vehicleId && !existingWorkVehicle) {
       if (heldVehicle) await this.vehiclesService.release(heldVehicle.id);
       await this.vehiclesService.assign(vehicleId, {
-        personnelId: input.personnelId.trim(),
+        personnelId,
         workOrderId: workOrder.id,
       });
     }
+    workOrder.hasActiveVehicle = Boolean(existingWorkVehicle || vehicleId);
+    return workOrder;
+  }
+
+  async withdraw(id: string, actor: AuthenticatedUser): Promise<WorkOrder> {
+    if (actor.role !== 'personnel' || !actor.personnelId) {
+      throw new ForbiddenException(
+        'Only assigned personnel can withdraw from a work order.',
+      );
+    }
+    const workOrder = await this.findOne(id, actor);
+    if (workOrder.status !== 'staffing') {
+      throw new ConflictException(
+        'Personnel can only withdraw before the required team is complete.',
+      );
+    }
+    const personnelId = actor.personnelId;
+    if (!this.isActiveAssignee(workOrder, personnelId)) {
+      throw new ForbiddenException(
+        'Personnel can only withdraw from their own work order.',
+      );
+    }
+    const now = new Date();
+
+    if (this.prisma?.enabled) {
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.rotaWorkOrderAssignment.updateMany({
+          where: { workOrderId: id, personnelId, releasedAt: null },
+          data: { releasedAt: now, releaseReason: 'withdrawn' },
+        });
+        await transaction.rotaPersonnelProfile.update({
+          where: { id: personnelId },
+          data: { availabilityStatus: 'available' },
+        });
+        const remaining = await transaction.rotaWorkOrderAssignment.findMany({
+          where: { workOrderId: id, releasedAt: null },
+          orderBy: { claimedAt: 'asc' },
+          select: { personnelId: true },
+        });
+        await transaction.rotaWorkOrder.update({
+          where: { id },
+          data: {
+            status: remaining.length ? 'staffing' : 'pending',
+            currentPersonnelId: remaining[0]?.personnelId ?? null,
+            audits: {
+              create: {
+                action: 'withdrawn',
+                actorId: await this.resolveAuditActorId(actor.id),
+                actorRole: actor.role,
+              },
+            },
+            integrationEvents: {
+              create: {
+                type: 'work_order_assignment_withdrawn',
+                payload: {
+                  personnelId,
+                  assignedPersonnelCount: remaining.length,
+                  requiredPersonnelCount: workOrder.requiredPersonnelCount,
+                },
+              },
+            },
+          },
+        });
+      });
+      return this.findOne(id, actor);
+    }
+
+    const assignment = this.activeAssignments(workOrder).find(
+      (candidate) => candidate.personnelId === personnelId,
+    );
+    if (assignment) {
+      assignment.releasedAt = now.toISOString();
+      assignment.releaseReason = 'withdrawn';
+    }
+    this.refreshStaffingFields(workOrder);
+    const activePersonnelIds = new Set(workOrder.activePersonnelIds);
+    workOrder.hasActiveVehicle = (await this.vehiclesService.findAll()).some(
+      (vehicle) =>
+        vehicle.currentWorkOrderId === workOrder.id &&
+        Boolean(
+          vehicle.currentPersonnelId &&
+            activePersonnelIds.has(vehicle.currentPersonnelId),
+        ),
+    );
+    workOrder.currentPersonnelId = workOrder.activePersonnelIds[0];
+    workOrder.status = workOrder.assignedPersonnelCount ? 'staffing' : 'pending';
+    workOrder.updatedAt = now.toISOString();
+    this.appendAudit(workOrder, 'withdrawn', actor);
     return workOrder;
   }
 
@@ -324,7 +447,7 @@ export class WorkOrdersService {
       );
     }
     const workOrder = await this.findOne(id, actor);
-    if (!['pending', 'paused'].includes(workOrder.status)) {
+    if (!['pending', 'staffing', 'paused'].includes(workOrder.status)) {
       throw new ConflictException(
         'Only pending or paused work orders can be declined.',
       );
@@ -366,6 +489,15 @@ export class WorkOrdersService {
 
     const workOrder = await this.findOne(id, actor);
     this.assertCreatorOrHigherAuthority(workOrder, actor, 'edit');
+    if (
+      input.requiredPersonnelCount !== undefined &&
+      input.requiredPersonnelCount !== workOrder.requiredPersonnelCount &&
+      this.activeAssignments(workOrder).length
+    ) {
+      throw new ConflictException(
+        'Required personnel count cannot change after personnel have joined.',
+      );
+    }
     const changes: NonNullable<WorkOrderAuditEntry['changes']> = {};
     const editableFields: Array<keyof UpdateWorkOrderInput> = [
       'code',
@@ -396,7 +528,7 @@ export class WorkOrdersService {
     const now = new Date().toISOString();
     workOrder.updatedAt = now;
     if (
-      workOrder.currentPersonnelId &&
+      this.activeAssignments(workOrder).length > 0 &&
       ACTIVE_STATUSES.includes(workOrder.status)
     ) {
       workOrder.requiresReapproval = true;
@@ -466,7 +598,7 @@ export class WorkOrdersService {
       throw new ConflictException(
         'This work order does not require reapproval.',
       );
-    if (actor.personnelId !== workOrder.currentPersonnelId) {
+    if (!this.isActiveAssignee(workOrder, actor.personnelId)) {
       throw new ForbiddenException(
         'Personnel can only respond to reapproval for their own work order.',
       );
@@ -483,11 +615,15 @@ export class WorkOrdersService {
         ? 'reapproval_accepted'
         : 'reapproval_rejected';
       await this.prisma.$transaction(async (transaction) => {
-        if (!input.approved && workOrder.currentPersonnelId) {
+        if (!input.approved) {
+          const activeAssignments =
+            await transaction.rotaWorkOrderAssignment.findMany({
+              where: { workOrderId: id, releasedAt: null },
+              select: { personnelId: true },
+            });
           await transaction.rotaWorkOrderAssignment.updateMany({
             where: {
               workOrderId: id,
-              personnelId: workOrder.currentPersonnelId,
               releasedAt: null,
             },
             data: {
@@ -495,10 +631,14 @@ export class WorkOrdersService {
               releaseReason: 'reapproval_rejected',
             },
           });
-          await transaction.rotaPersonnelProfile.update({
-            where: { id: workOrder.currentPersonnelId },
-            data: { availabilityStatus: 'available' },
-          });
+          if (activeAssignments.length) {
+            await transaction.rotaPersonnelProfile.updateMany({
+              where: {
+                id: { in: activeAssignments.map(({ personnelId }) => personnelId) },
+              },
+              data: { availabilityStatus: 'available' },
+            });
+          }
         }
         await transaction.rotaWorkOrder.update({
           where: { id },
@@ -537,7 +677,7 @@ export class WorkOrdersService {
       return workOrder;
     }
 
-    this.releaseCurrentPersonnel(workOrder, 'reapproval_rejected', now);
+    this.releaseActivePersonnel(workOrder, 'reapproval_rejected', now);
     workOrder.status = 'pending';
     this.appendAudit(workOrder, 'reapproval_rejected', actor);
     return workOrder;
@@ -560,7 +700,8 @@ export class WorkOrdersService {
       );
     if (
       actor.role === 'personnel' &&
-      workOrder.currentPersonnelId !== actor.personnelId
+      (!actor.personnelId ||
+        !this.isActiveAssignee(workOrder, actor.personnelId))
     ) {
       throw new ForbiddenException(
         'Personnel can only update the status of their own work order.',
@@ -604,11 +745,15 @@ export class WorkOrdersService {
         input.status,
       );
       await this.prisma.$transaction(async (transaction) => {
-        if (shouldRelease && workOrder.currentPersonnelId) {
+        if (shouldRelease) {
+          const activeAssignments =
+            await transaction.rotaWorkOrderAssignment.findMany({
+              where: { workOrderId: id, releasedAt: null },
+              select: { personnelId: true },
+            });
           await transaction.rotaWorkOrderAssignment.updateMany({
             where: {
               workOrderId: id,
-              personnelId: workOrder.currentPersonnelId,
               releasedAt: null,
             },
             data: {
@@ -617,10 +762,14 @@ export class WorkOrdersService {
                 'paused' | 'completed' | 'cancelled',
             },
           });
-          await transaction.rotaPersonnelProfile.update({
-            where: { id: workOrder.currentPersonnelId },
-            data: { availabilityStatus: 'available' },
-          });
+          if (activeAssignments.length) {
+            await transaction.rotaPersonnelProfile.updateMany({
+              where: {
+                id: { in: activeAssignments.map(({ personnelId }) => personnelId) },
+              },
+              data: { availabilityStatus: 'available' },
+            });
+          }
         }
         await transaction.rotaWorkOrder.update({
           where: { id },
@@ -656,7 +805,7 @@ export class WorkOrdersService {
       input.status === 'completed' ||
       input.status === 'cancelled'
     ) {
-      this.releaseCurrentPersonnel(workOrder, input.status, now);
+      this.releaseActivePersonnel(workOrder, input.status, now);
     }
     workOrder.status = input.status;
     workOrder.updatedAt = now;
@@ -679,40 +828,74 @@ export class WorkOrdersService {
         async (transaction) => {
           const workOrder = await transaction.rotaWorkOrder.findUnique({
             where: { id },
+            include: {
+              assignments: {
+                where: { releasedAt: null },
+                orderBy: { claimedAt: 'asc' },
+              },
+              vehicleAssignments: {
+                where: { releasedAt: null },
+              },
+            },
           });
           if (
             !workOrder ||
-            !['pending', 'paused'].includes(workOrder.status) ||
-            workOrder.requiresReapproval ||
-            workOrder.currentPersonnelId
+            !['pending', 'staffing', 'paused'].includes(workOrder.status) ||
+            workOrder.requiresReapproval
           ) {
             throw new ConflictException(
-              'Only available pending or paused work orders can be claimed.',
+              'Only available pending, staffing or paused work orders can be claimed.',
             );
           }
+          if (
+            workOrder.assignments.some(
+              (assignment) => assignment.personnelId === personnelId,
+            )
+          ) {
+            throw new ConflictException(
+              'Personnel already joined this work order.',
+            );
+          }
+          if (
+            workOrder.assignments.length >= workOrder.requiredPersonnelCount
+          ) {
+            throw new ConflictException('Work order personnel capacity is full.');
+          }
 
-          const activeWorkOrder = await transaction.rotaWorkOrder.findFirst({
-            where: {
-              currentPersonnelId: personnelId,
-              status: { in: ACTIVE_STATUSES },
-            },
-          });
+          const activeWorkOrder =
+            await transaction.rotaWorkOrderAssignment.findFirst({
+              where: {
+                personnelId,
+                releasedAt: null,
+              },
+            });
           if (activeWorkOrder) {
             throw new ConflictException(
               'Personnel already has an active work order.',
             );
           }
 
+          const activePersonnelIds = new Set(
+            workOrder.assignments.map((assignment) => assignment.personnelId),
+          );
+          const existingWorkVehicle = workOrder.vehicleAssignments.find(
+            (assignment) => activePersonnelIds.has(assignment.personnelId),
+          );
           const personnelVehicle =
             await transaction.rotaVehicleAssignment.findFirst({
               where: { personnelId, releasedAt: null },
             });
-          claimedVehicleId =
-            claimedVehicleId ||
-            (workOrder.vehicleRequired
-              ? personnelVehicle?.vehicleId
-              : undefined);
-          if (workOrder.vehicleRequired && !claimedVehicleId) {
+          claimedVehicleId = existingWorkVehicle
+            ? undefined
+            : claimedVehicleId ||
+              (workOrder.vehicleRequired
+                ? personnelVehicle?.vehicleId
+                : undefined);
+          if (
+            workOrder.vehicleRequired &&
+            !existingWorkVehicle &&
+            !claimedVehicleId
+          ) {
             throw new BadRequestException(
               'This work order requires an available vehicle.',
             );
@@ -765,16 +948,22 @@ export class WorkOrdersService {
           await transaction.rotaWorkOrderAssignment.create({
             data: { workOrderId: id, personnelId },
           });
+          const assignedPersonnelCount = workOrder.assignments.length + 1;
+          const staffingComplete =
+            assignedPersonnelCount >= workOrder.requiredPersonnelCount;
           await transaction.rotaWorkOrder.update({
             where: { id },
             data: {
-              status: 'accepted',
-              currentPersonnelId: personnelId,
+              status: staffingComplete ? 'accepted' : 'staffing',
+              currentPersonnelId: workOrder.currentPersonnelId ?? personnelId,
               integrationEvents: {
                 create: {
                   type: 'work_order_claimed',
                   payload: {
                     personnelId,
+                    assignedPersonnelCount,
+                    requiredPersonnelCount: workOrder.requiredPersonnelCount,
+                    staffingComplete,
                     ...(claimedVehicleId
                       ? { vehicleId: claimedVehicleId }
                       : {}),
@@ -922,6 +1111,9 @@ export class WorkOrdersService {
   }
 
   private toWorkOrder(record: PersistedWorkOrder): WorkOrder {
+    const activePersonnelIds = record.assignments
+      .filter((assignment) => !assignment.releasedAt)
+      .map((assignment) => assignment.personnelId);
     return {
       id: record.id,
       code: record.code,
@@ -946,6 +1138,13 @@ export class WorkOrdersService {
           : record.createdBy.role,
       rotaChatGroupId: record.rotaChatGroupId ?? undefined,
       currentPersonnelId: record.currentPersonnelId ?? undefined,
+      activePersonnelIds,
+      assignedPersonnelCount: activePersonnelIds.length,
+      staffingComplete:
+        activePersonnelIds.length >= record.requiredPersonnelCount,
+      hasActiveVehicle: record.vehicleAssignments.some((assignment) =>
+        activePersonnelIds.includes(assignment.personnelId),
+      ),
       declinedPersonnelIds: record.declines.map(
         (decline) => decline.personnelId,
       ),
@@ -1037,7 +1236,7 @@ export class WorkOrdersService {
   private canRead(workOrder: WorkOrder, actor: AuthenticatedUser): boolean {
     if (actor.role === 'personnel') {
       return (
-        (['pending', 'paused'].includes(workOrder.status) &&
+        (['pending', 'staffing', 'paused'].includes(workOrder.status) &&
           !workOrder.declinedPersonnelIds.includes(actor.personnelId ?? '') &&
           canAccessGeographicScope(
             actor,
@@ -1045,7 +1244,6 @@ export class WorkOrdersService {
             workOrder.province,
             workOrder.siteId,
           )) ||
-        workOrder.currentPersonnelId === actor.personnelId ||
         workOrder.assignments.some(
           (assignment) => assignment.personnelId === actor.personnelId,
         )
@@ -1059,24 +1257,36 @@ export class WorkOrdersService {
     );
   }
 
-  private releaseCurrentPersonnel(
+  private activeAssignments(workOrder: WorkOrder) {
+    return workOrder.assignments.filter((assignment) => !assignment.releasedAt);
+  }
+
+  private isActiveAssignee(workOrder: WorkOrder, personnelId: string): boolean {
+    return this.activeAssignments(workOrder).some(
+      (assignment) => assignment.personnelId === personnelId,
+    );
+  }
+
+  private refreshStaffingFields(workOrder: WorkOrder): void {
+    workOrder.activePersonnelIds = this.activeAssignments(workOrder).map(
+      (assignment) => assignment.personnelId,
+    );
+    workOrder.assignedPersonnelCount = workOrder.activePersonnelIds.length;
+    workOrder.staffingComplete =
+      workOrder.assignedPersonnelCount >= workOrder.requiredPersonnelCount;
+  }
+
+  private releaseActivePersonnel(
     workOrder: WorkOrder,
     reason: 'paused' | 'cancelled' | 'completed' | 'reapproval_rejected',
     releasedAt: string,
   ): void {
-    if (!workOrder.currentPersonnelId) return;
-    const assignment = [...workOrder.assignments]
-      .reverse()
-      .find(
-        (candidate) =>
-          candidate.personnelId === workOrder.currentPersonnelId &&
-          !candidate.releasedAt,
-      );
-    if (assignment) {
+    for (const assignment of this.activeAssignments(workOrder)) {
       assignment.releasedAt = releasedAt;
       assignment.releaseReason = reason;
     }
     workOrder.currentPersonnelId = undefined;
+    this.refreshStaffingFields(workOrder);
   }
 
   private validateCreateInput(input: CreateWorkOrderInput): void {
@@ -1098,9 +1308,9 @@ export class WorkOrdersService {
     if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude))
       throw new BadRequestException('Coordinates must be valid numbers.');
     const count = input.requiredPersonnelCount ?? 1;
-    if (!Number.isInteger(count) || count !== 1)
+    if (!Number.isInteger(count) || count < 1 || count > 20)
       throw new BadRequestException(
-        'The current release supports exactly one required personnel.',
+        'requiredPersonnelCount must be an integer between 1 and 20.',
       );
   }
 
@@ -1128,9 +1338,9 @@ export class WorkOrdersService {
       return value;
     }
     if (field === 'requiredPersonnelCount') {
-      if (!Number.isInteger(value) || value !== 1)
+      if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 20)
         throw new BadRequestException(
-          'The current release supports exactly one required personnel.',
+          'requiredPersonnelCount must be an integer between 1 and 20.',
         );
       return value;
     }

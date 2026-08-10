@@ -347,17 +347,25 @@ export const en = {
     claimSuccessTitle: "Work accepted",
     claimSuccessDescription:
       "You are now assigned to {{code}}. The work chat and field controls are ready.",
+    claimStaffingTitle: "Joined the work team",
+    claimStaffingDescription:
+      "Your place on {{code}} is reserved. Field controls will open when the required team is complete.",
     acceptedWork: "Accepted work",
     assignedVehicleLabel: "Assigned vehicle",
     noVehicleAssigned: "No vehicle assigned",
+    teamVehicleReady: "The team vehicle is ready",
     nextStep: "Next step",
     nextStepDescription:
       "When you depart, update the status to En route from this screen or RotaTakip.",
+    staffingNextStepDescription:
+      "Wait for the remaining personnel. You can withdraw before the team is complete.",
     viewCurrentWork: "View current work",
     noPending: "No jobs are waiting",
     noPendingHint: "New jobs in your area will appear here.",
     noVehicles: "No matching vehicle is available",
     noVehiclesHint: "You can still accept jobs that do not require a vehicle.",
+    teamVehicleReadyHint:
+      "Another team member has already supplied the vehicle required for this work.",
     vehicleRequired: "Vehicle required",
     vehicleRequiredError: "Select an available vehicle for this job.",
     available: "Available",
@@ -392,6 +400,14 @@ export const en = {
     pausedAt: "Paused: {{date}}",
     statusUpdateFailed: "Work status could not be updated",
     statusUpdated: "Work status updated: {{status}}.",
+    teamStaffing: "Team staffing",
+    teamCount: "Team {{assigned}}/{{required}}",
+    staffingWaitTitle: "Waiting for the required team",
+    staffingWaitDescription:
+      "{{assigned}}/{{required}} personnel have joined. Field progress stays locked until the team is complete.",
+    withdraw: "Withdraw from work",
+    withdrawn: "You withdrew before the team was complete.",
+    withdrawFailed: "Could not withdraw from the work order",
     actions: {
       en_route: "Start journey",
       on_site: "Arrived on site",
@@ -399,6 +415,7 @@ export const en = {
       completed_pending_approval: "Request completion",
     },
     status: {
+      staffing: "Waiting for personnel",
       accepted: "Accepted",
       en_route: "En route",
       on_site: "On site",
@@ -989,6 +1006,12 @@ export const en = {
     workClaimed: "{{personnel}} accepted the work.",
     workClaimedWithVehicle:
       "{{personnel}} accepted the work. Vehicle: {{vehicle}}.",
+    workJoinedTeam:
+      "{{personnel}} joined the work team ({{assigned}}/{{required}}).",
+    workJoinedTeamWithVehicle:
+      "{{personnel}} joined the work team ({{assigned}}/{{required}}). Vehicle: {{vehicle}}.",
+    workAssignmentWithdrawn:
+      "{{personnel}} withdrew before the required team was complete.",
     workUpdated: "Work order updated. {{details}}",
     workUpdatedForReapproval:
       "Work order details were updated and are awaiting reapproval.",
@@ -1007,6 +1030,7 @@ export const en = {
     },
     workStatus: {
       pending: "pending",
+      staffing: "waiting for personnel",
       accepted: "accepted",
       en_route: "en route",
       on_site: "on site",
@@ -1393,17 +1417,25 @@ export const tr = {
     claimSuccessTitle: "İş kabul edildi",
     claimSuccessDescription:
       "Artık {{code}} işine atandın. İş sohbeti ve saha kontrolleri hazır.",
+    claimStaffingTitle: "İş ekibine katıldın",
+    claimStaffingDescription:
+      "{{code}} işindeki yerin ayrıldı. Gerekli ekip tamamlandığında saha kontrolleri açılacak.",
     acceptedWork: "Kabul edilen iş",
     assignedVehicleLabel: "Atanan araç",
     noVehicleAssigned: "Araç atanmadı",
+    teamVehicleReady: "Ekip aracı hazır",
     nextStep: "Sıradaki adım",
     nextStepDescription:
       "Yola çıktığında durumu bu ekrandan veya RotaTakip'ten Yolda olarak güncelle.",
+    staffingNextStepDescription:
+      "Kalan personeli bekle. Ekip tamamlanmadan önce işten geri çekilebilirsin.",
     viewCurrentWork: "Şu anki işi görüntüle",
     noPending: "Kabul bekleyen iş yok",
     noPendingHint: "Bölgenizde açılan yeni işler burada görünecek.",
     noVehicles: "Uygun araç bulunamadı",
     noVehiclesHint: "Araç gerektirmeyen işleri yine de kabul edebilirsiniz.",
+    teamVehicleReadyHint:
+      "Bu iş için gerekli araç başka bir ekip üyesi tarafından sağlandı.",
     vehicleRequired: "Araç gerekli",
     vehicleRequiredError: "Bu iş için müsait bir araç seçin.",
     available: "Müsait",
@@ -1438,6 +1470,14 @@ export const tr = {
     pausedAt: "Ara verildi: {{date}}",
     statusUpdateFailed: "İş durumu güncellenemedi",
     statusUpdated: "İş durumu güncellendi: {{status}}.",
+    teamStaffing: "Ekip doluluğu",
+    teamCount: "Ekip {{assigned}}/{{required}}",
+    staffingWaitTitle: "Gerekli ekip bekleniyor",
+    staffingWaitDescription:
+      "{{assigned}}/{{required}} personel katıldı. Ekip tamamlanana kadar saha süreci kilitli kalır.",
+    withdraw: "İşten geri çekil",
+    withdrawn: "Ekip tamamlanmadan işten geri çekildin.",
+    withdrawFailed: "İşten geri çekilme işlemi tamamlanamadı",
     actions: {
       en_route: "Yola çık",
       on_site: "Sahaya ulaştım",
@@ -1445,6 +1485,7 @@ export const tr = {
       completed_pending_approval: "Bitirme onayı iste",
     },
     status: {
+      staffing: "Personel bekleniyor",
       accepted: "Kabul edildi",
       en_route: "Yolda",
       on_site: "Sahada",
@@ -2035,6 +2076,12 @@ export const tr = {
     removedGroup: "{{username}} gruptan çıkarıldı.",
     workClaimed: "{{personnel}} işi kabul etti.",
     workClaimedWithVehicle: "{{personnel}} işi kabul etti. Araç: {{vehicle}}.",
+    workJoinedTeam:
+      "{{personnel}} iş ekibine katıldı ({{assigned}}/{{required}}).",
+    workJoinedTeamWithVehicle:
+      "{{personnel}} iş ekibine katıldı ({{assigned}}/{{required}}). Araç: {{vehicle}}.",
+    workAssignmentWithdrawn:
+      "{{personnel}} gerekli ekip tamamlanmadan işten geri çekildi.",
     workUpdated: "İş emri güncellendi. {{details}}",
     workUpdatedForReapproval:
       "İş emri ayrıntıları güncellendi ve yeniden onay bekleniyor.",
@@ -2053,6 +2100,7 @@ export const tr = {
     },
     workStatus: {
       pending: "bekliyor",
+      staffing: "personel bekleniyor",
       accepted: "iş alındı",
       en_route: "yolda",
       on_site: "sahada",
