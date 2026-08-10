@@ -61,10 +61,16 @@ Script su islemleri otomatik yapar:
    environment dosyasi kontrol edilir.
 2. Tam platformu build edip baslatir ve local readiness kontrollerini yapar.
 3. Docker icindeki resmi `cloudflare/cloudflared` image'ini kullanir.
-4. RotaChat icin bir Quick Tunnel acar ve frontend/API/Socket.IO'yu test eder.
+4. RotaChat icin bir Quick Tunnel acar; public DNS, frontend, API ve Socket.IO'yu
+   bilgisayarin normal internet baglantisi uzerinden test eder.
 5. RotaTakip iframe URL'lerini public RotaChat adresine baglar.
-6. RotaTakip icin ikinci Quick Tunnel acar ve frontend/API'yi test eder.
+6. RotaTakip icin ikinci Quick Tunnel acar; public DNS, frontend ve API'yi test
+   eder.
 7. Terminale iki public `https://...trycloudflare.com` adresini yazdirir.
+
+Cloudflare bazen yeni bir Quick Tunnel alan adini gec yayabilir. Script tarayicida
+acilmayacak bir adresi basarili saymaz; DNS veya HTTP kontrolu gecmezse tunnel'i
+silip en fazla uc yeni adres dener.
 
 Image'lar guncelse build adimini atlamak icin:
 
@@ -74,6 +80,16 @@ npm.cmd run platform:publish:fast
 
 Terminal kapatilsa bile tunnel container'lari calismaya devam eder. Public
 adresler her yeniden yayinlamada degisebilir.
+
+Adresleri ekibe gondermeden once calisir durumda olduklarini tekrar kontrol etmek
+icin:
+
+```powershell
+npm.cmd run platform:publish:status
+```
+
+Iki satirda da `PASS` gorulmelidir. `FAIL` gorulurse eski linkleri paylasma;
+`npm.cmd run platform:publish:fast` ile yeni adresler olustur.
 
 ## Yayini Kapatma
 
@@ -118,3 +134,6 @@ Local adresler:
 - Bu akis demo ve gecici test icindir. Kalici ortam icin adlandirilmis Cloudflare
   Tunnel, alan adi, gercek secret yonetimi, yedekleme ve sesli gorusme icin TURN
   servisi planlanmalidir.
+- Quick Tunnel servisinde calisma suresi garantisi yoktur ve URL her yeniden
+  baslatmada degisir. Script acilis anini guvenilir hale getirir; uzun sureli veya
+  sabit adresli yayin icin Cloudflare hesabi ve named tunnel gerekir.

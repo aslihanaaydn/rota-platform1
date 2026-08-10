@@ -12,6 +12,9 @@ Son güncelleme: 10 Ağustos 2026
 - Local web/API/Socket.IO kontrolleri ile iki public Cloudflare tüneli gerçek
   komut üzerinden doğrulandı. `platform:unpublish` tünelleri kaldırıp local
   platformu sağlıklı bıraktı.
+- Public kontrol, tarayıcının kullanmadığı `curl --resolve` kestirmesinden
+  arındırıldı. Normal sistem DNS'inde görünmeyen Quick Tunnel otomatik yenilenir;
+  `npm.cmd run platform:publish:status` iki paylaşım adresini sonradan da denetler.
 - Yeni özellik geliştirmeleri `emir/v0.2` dalında devam eder.
 
 ## Sabit Sürüm: v0.1.0

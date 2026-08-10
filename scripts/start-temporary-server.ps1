@@ -4,7 +4,9 @@ param(
     [switch]$SkipBuild,
     [string]$EnvFile = $env:ROTAPLATFORM_ENV_FILE,
     [ValidateRange(30, 300)]
-    [int]$WaitSeconds = 150
+    [int]$WaitSeconds = 150,
+    [ValidateRange(1, 5)]
+    [int]$TunnelAttempts = 3
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,18 +63,24 @@ function Invoke-Docker {
     }
 }
 
+function Remove-TunnelContainer {
+    param([Parameter(Mandatory)][string]$Name)
+
+    $existing = docker ps `
+        --all `
+        --filter "name=^/$Name$" `
+        --format "{{.Names}}"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Docker tunnel containers could not be inspected."
+    }
+    if ($existing -contains $Name) {
+        Invoke-Docker -Arguments @("rm", "--force", $Name) | Out-Null
+    }
+}
+
 function Remove-TunnelContainers {
     foreach ($name in $tunnelNames) {
-        $existing = docker ps `
-            --all `
-            --filter "name=^/$name$" `
-            --format "{{.Names}}"
-        if ($LASTEXITCODE -ne 0) {
-            throw "Docker tunnel containers could not be inspected."
-        }
-        if ($existing -contains $name) {
-            Invoke-Docker -Arguments @("rm", "--force", $name)
-        }
+        Remove-TunnelContainer -Name $name
     }
 }
 
@@ -94,7 +102,7 @@ function Start-QuickTunnel {
         "--no-autoupdate",
         "--url",
         $OriginUrl
-    )
+    ) | Out-Null
 }
 
 function Wait-ForTunnelUrl {
@@ -155,28 +163,10 @@ function Test-PublicPath {
             "--show-error",
             "--fail",
             "--max-time",
-            "12"
+            "12",
+            "--noproxy",
+            "*"
         )
-
-        if (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) {
-            try {
-                $record = Resolve-DnsName `
-                    -Name ([Uri]$PublicUrl).DnsSafeHost `
-                    -Server "1.1.1.1" `
-                    -Type A `
-                    -ErrorAction Stop |
-                    Where-Object { $_.IPAddress } |
-                    Select-Object -First 1
-                if ($record.IPAddress) {
-                    $curlArguments += @(
-                        "--resolve",
-                        "$(([Uri]$PublicUrl).DnsSafeHost):443:$($record.IPAddress)"
-                    )
-                }
-            } catch {
-                # Fall back to curl's normal system DNS resolution.
-            }
-        }
 
         $previousErrorActionPreference = $ErrorActionPreference
         try {
@@ -206,6 +196,51 @@ function Test-PublicPath {
         return $response.StatusCode -eq 200
     } catch {
         return $false
+    }
+}
+
+function Wait-ForTunnelDns {
+    param(
+        [Parameter(Mandatory)][string]$PublicUrl,
+        [int]$TimeoutSeconds = 30
+    )
+
+    $hostName = ([Uri]$PublicUrl).DnsSafeHost
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+
+    # Poll a public resolver first so Windows does not cache a premature NXDOMAIN.
+    if (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) {
+        $registered = $false
+        while ((Get-Date) -lt $deadline) {
+            try {
+                $record = Resolve-DnsName `
+                    -Name $hostName `
+                    -Server "1.1.1.1" `
+                    -Type A `
+                    -ErrorAction Stop |
+                    Where-Object { $_.IPAddress } |
+                    Select-Object -First 1
+                if ($record) {
+                    $registered = $true
+                    break
+                }
+            } catch {
+                Start-Sleep -Seconds 2
+            }
+        }
+        if (-not $registered) {
+            throw "Cloudflare DNS did not publish $hostName in time."
+        }
+    }
+
+    Start-Sleep -Seconds 5
+    try {
+        $addresses = [System.Net.Dns]::GetHostAddresses($hostName)
+        if (@($addresses).Count -eq 0) {
+            throw "No address was returned."
+        }
+    } catch {
+        throw "The public hostname $hostName is not usable through this computer's normal DNS yet."
     }
 }
 
@@ -246,6 +281,45 @@ function Wait-ForPublicApplication {
     }
 
     throw "Cloudflare created $PublicUrl, but $Name did not become ready."
+}
+
+function Start-VerifiedQuickTunnel {
+    param(
+        [Parameter(Mandatory)][string]$ContainerName,
+        [Parameter(Mandatory)][string]$OriginUrl,
+        [Parameter(Mandatory)][string]$ApplicationName,
+        [switch]$IncludeSocket,
+        [int]$TimeoutSeconds,
+        [int]$MaxAttempts
+    )
+
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        Write-Host "Starting $ApplicationName Cloudflare tunnel (attempt $attempt/$MaxAttempts)..."
+        Remove-TunnelContainer -Name $ContainerName
+        Start-QuickTunnel -Name $ContainerName -OriginUrl $OriginUrl
+
+        try {
+            $publicUrl = Wait-ForTunnelUrl `
+                -ContainerName $ContainerName `
+                -TimeoutSeconds ([Math]::Min($TimeoutSeconds, 60))
+            Write-Host "Cloudflare assigned $publicUrl"
+            Wait-ForTunnelDns -PublicUrl $publicUrl -TimeoutSeconds 30
+            Wait-ForPublicApplication `
+                -Name $ApplicationName `
+                -PublicUrl $publicUrl `
+                -IncludeSocket:$IncludeSocket `
+                -TimeoutSeconds $TimeoutSeconds
+            return $publicUrl
+        } catch {
+            $failureMessage = $_.Exception.Message
+            Remove-TunnelContainer -Name $ContainerName
+            if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$ApplicationName tunnel was not usable: $failureMessage Retrying with a new URL."
+            } else {
+                throw "$ApplicationName could not be published after $MaxAttempts attempts. Last error: $failureMessage"
+            }
+        }
+    }
 }
 
 function Set-RotaTakipRotaChatUrl {
@@ -300,34 +374,24 @@ try {
 
     Remove-TunnelContainers
 
-    Write-Host "Starting the RotaChat Cloudflare tunnel..."
-    Start-QuickTunnel `
-        -Name $chatTunnelName `
-        -OriginUrl "http://rotachat-web:8080"
-    $chatUrl = Wait-ForTunnelUrl `
+    $chatUrl = Start-VerifiedQuickTunnel `
         -ContainerName $chatTunnelName `
-        -TimeoutSeconds $WaitSeconds
-    Wait-ForPublicApplication `
-        -Name "RotaChat" `
-        -PublicUrl $chatUrl `
+        -OriginUrl "http://rotachat-web:8080" `
+        -ApplicationName "RotaChat" `
         -IncludeSocket `
-        -TimeoutSeconds $WaitSeconds
+        -TimeoutSeconds $WaitSeconds `
+        -MaxAttempts $TunnelAttempts
 
     Write-Host "Connecting RotaTakip iframe links to public RotaChat..."
     $trackingApiUsesPublicChat = $true
     Set-RotaTakipRotaChatUrl -Url $chatUrl
 
-    Write-Host "Starting the RotaTakip Cloudflare tunnel..."
-    Start-QuickTunnel `
-        -Name $trackingTunnelName `
-        -OriginUrl "http://rotatakip-web:8080"
-    $trackingUrl = Wait-ForTunnelUrl `
+    $trackingUrl = Start-VerifiedQuickTunnel `
         -ContainerName $trackingTunnelName `
-        -TimeoutSeconds $WaitSeconds
-    Wait-ForPublicApplication `
-        -Name "RotaTakip" `
-        -PublicUrl $trackingUrl `
-        -TimeoutSeconds $WaitSeconds
+        -OriginUrl "http://rotatakip-web:8080" `
+        -ApplicationName "RotaTakip" `
+        -TimeoutSeconds $WaitSeconds `
+        -MaxAttempts $TunnelAttempts
 
     New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
     @{

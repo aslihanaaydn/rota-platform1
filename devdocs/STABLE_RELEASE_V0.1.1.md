@@ -19,8 +19,12 @@ npm.cmd run platform:publish
   kökte kalmış kişisel `.env` dosyası sonucu sessizce değiştirmez.
 - Özel environment dosyası gerektiğinde `ROTAPLATFORM_ENV_FILE` ile açıkça
   seçilebilir.
-- Cloudflare Quick Tunnel adresinin DNS kaydı yayılana kadar public kontroller
-  yeniden denenir; geçici `curl` DNS hatası yayını ilk denemede sonlandırmaz.
+- Cloudflare Quick Tunnel adresi hem public resolver hem de host makinenin normal
+  DNS yolu üzerinden doğrulanır. Tarayıcının çözemeyeceği bir URL yalnızca
+  `curl --resolve` ile geçerli sayılmaz; başarısız tunnel kaldırılıp en fazla üç
+  yeni URL denenir.
+- `npm.cmd run platform:publish:status`, kaydedilen iki public adresi normal DNS
+  ve gerçek `/api/health` çağrılarıyla yeniden kontrol eder.
 - Compose başlangıcı veya host readiness kontrolü geçici olarak başarısız olursa
   stale containerlar volume silinmeden kaldırılır ve başlangıç bir kez daha
   denenir.
@@ -35,6 +39,8 @@ npm.cmd run platform:publish
   geçti.
 - İki ayrı Cloudflare Quick Tunnel açıldı; public RotaChat ve public RotaTakip
   kontrolleri geçti.
+- Public RotaTakip adresi gerçek tarayıcıda açılarak giriş ekranı ve sayfa başlığı
+  doğrulandı; bilerek geçersiz verilen DNS fixture'ı status komutunda reddedildi.
 - `npm.cmd run platform:unpublish` iki tüneli kaldırdı, iframe adresini locale
   döndürdü ve local servislerin sağlıklı kaldığını doğruladı.
 

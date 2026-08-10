@@ -15,8 +15,10 @@ npm.cmd run platform:publish
 
 Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
 `.env.docker.dev` ayarlarıyla stack'i kurar, local kontrolleri çalıştırır ve
-RotaChat/RotaTakip için doğrulanmış iki geçici Cloudflare adresi üretir. Kapatma
-komutu `npm.cmd run platform:unpublish` şeklindedir. Yama doğrulama kaydı
+RotaChat/RotaTakip için doğrulanmış iki geçici Cloudflare adresi üretir. Normal
+Windows DNS'inde çözülemeyen bir Quick Tunnel otomatik silinip yeniden oluşturulur.
+Linkleri paylaşmadan önce `npm.cmd run platform:publish:status`, kapatmak için
+`npm.cmd run platform:unpublish` kullanılır. Yama doğrulama kaydı
 [`../STABLE_RELEASE_V0.1.1.md`](../STABLE_RELEASE_V0.1.1.md) içindedir. Yeni özellik
 çalışmaları `emir/v0.2` dalında devam eder.
 
