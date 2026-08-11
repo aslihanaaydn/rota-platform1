@@ -33,6 +33,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { FieldOperationsPanel } from "./field-operations-panel";
 import "./App.css";
 import type { UiText } from "./ui-preferences";
 import { useUiPreferences } from "./use-ui-preferences";
@@ -65,6 +66,7 @@ type AuthSession = {
   };
 };
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3100/api";
+const OFFLINE_WORK_QUEUE_KEY = "rotatakip:offline-work-queue";
 
 type RotaChatWorkDraft = {
   sourceMessageId: string;
@@ -329,6 +331,22 @@ type WorkOrder = {
   requiresReapproval: boolean;
   auditTrail: WorkOrderAuditEntry[];
   checklistItems: WorkOrderChecklistItem[];
+  qualificationRequirements: WorkOrderQualification[];
+  materials: WorkOrderMaterial[];
+  artifacts: WorkOrderArtifact[];
+  handovers: WorkOrderHandover[];
+  dependencyIds: string[];
+  blockedByDependency: boolean;
+  safetyApprovedAt?: string;
+  customerApprovalName?: string;
+  customerApprovalAt?: string;
+  customerApprovalRequired?: boolean;
+  delayCategory?: string;
+  delayReason?: string;
+  postponedUntil?: string;
+  escalationLevel?: string;
+  escalationReason?: string;
+  escalatedAt?: string;
   plannedStartAt?: string;
   targetCompletionAt?: string;
   slaStatus: SlaStatus;
@@ -342,6 +360,7 @@ type WorkOrderChecklistItem = {
   position: number;
   required: boolean;
   evidenceRequired: boolean;
+  stage?: "operational" | "pre_start_safety" | "completion";
   evidenceNote?: string;
   evidenceFileName?: string;
   evidenceMimeType?: string;
@@ -352,12 +371,48 @@ type WorkOrderChecklistItem = {
   completedByName?: string;
 };
 
+type WorkOrderQualification = { code: string; title: string };
+type WorkOrderMaterial = {
+  id: string;
+  name: string;
+  unit: string;
+  plannedAmount: number;
+  usedAmount: number;
+  shortageNote?: string;
+};
+type WorkOrderArtifact = {
+  id: string;
+  kind:
+    | "document"
+    | "damage_photo"
+    | "customer_signature"
+    | "customer_approval_photo";
+  title: string;
+  note?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  createdAt: string;
+};
+type WorkOrderHandover = {
+  id: string;
+  fromPersonnelId: string;
+  fromPersonnelName: string;
+  toPersonnelId: string;
+  toPersonnelName: string;
+  reason: string;
+  status: "pending" | "accepted" | "rejected" | "cancelled";
+  createdAt: string;
+  resolvedAt?: string;
+};
+
 type DraftChecklistItem = {
   id: string;
   title: string;
   description: string;
   required: boolean;
   evidenceRequired: boolean;
+  stage: "operational" | "pre_start_safety" | "completion";
 };
 
 type WorkOrderAuditEntry = {
@@ -415,6 +470,22 @@ type ApiWorkOrder = {
   requiresReapproval: boolean;
   auditTrail?: WorkOrderAuditEntry[];
   checklistItems?: WorkOrderChecklistItem[];
+  qualificationRequirements?: WorkOrderQualification[];
+  materials?: WorkOrderMaterial[];
+  artifacts?: WorkOrderArtifact[];
+  handovers?: WorkOrderHandover[];
+  dependencyIds?: string[];
+  blockedByDependency?: boolean;
+  safetyApprovedAt?: string;
+  customerApprovalName?: string;
+  customerApprovalAt?: string;
+  customerApprovalRequired?: boolean;
+  delayCategory?: string;
+  delayReason?: string;
+  postponedUntil?: string;
+  escalationLevel?: string;
+  escalationReason?: string;
+  escalatedAt?: string;
   plannedStartAt?: string;
   targetCompletionAt?: string;
   slaStatus: SlaStatus;
@@ -426,6 +497,13 @@ type ApiWorkOrder = {
 type ChatEmbedResponse = {
   url: string;
   expiresAt: string;
+};
+
+type WorkOrderTemplate = {
+  id: string;
+  name: string;
+  description?: string;
+  config: Record<string, unknown>;
 };
 
 const apiStatusToUiStatus: Record<string, WorkStatus> = {
@@ -563,6 +641,22 @@ function toUiWorkOrder(
     requiresReapproval: workOrder.requiresReapproval,
     auditTrail: workOrder.auditTrail ?? [],
     checklistItems: workOrder.checklistItems ?? [],
+    qualificationRequirements: workOrder.qualificationRequirements ?? [],
+    materials: workOrder.materials ?? [],
+    artifacts: workOrder.artifacts ?? [],
+    handovers: workOrder.handovers ?? [],
+    dependencyIds: workOrder.dependencyIds ?? [],
+    blockedByDependency: workOrder.blockedByDependency ?? false,
+    safetyApprovedAt: workOrder.safetyApprovedAt,
+    customerApprovalName: workOrder.customerApprovalName,
+    customerApprovalAt: workOrder.customerApprovalAt,
+    customerApprovalRequired: workOrder.customerApprovalRequired ?? false,
+    delayCategory: workOrder.delayCategory,
+    delayReason: workOrder.delayReason,
+    postponedUntil: workOrder.postponedUntil,
+    escalationLevel: workOrder.escalationLevel,
+    escalationReason: workOrder.escalationReason,
+    escalatedAt: workOrder.escalatedAt,
     plannedStartAt: workOrder.plannedStartAt,
     targetCompletionAt: workOrder.targetCompletionAt,
     slaStatus: workOrder.slaStatus,
@@ -767,6 +861,10 @@ function WorkOrderChatDialog({
 }
 
 const auditActionLabels: Record<string, readonly [string, string]> = {
+  operations_updated: ["Operasyon planı güncellendi", "Operations plan updated"],
+  handover_requested: ["İş devri istendi", "Handover requested"],
+  handover_resolved: ["İş devri sonuçlandı", "Handover resolved"],
+  escalated: ["İş yönetime yükseltildi", "Work escalated"],
   created: ["İş emri oluşturuldu", "Work order created"],
   updated: ["İş emri güncellendi", "Work order updated"],
   declined: ["Personel işi reddetti", "Personnel declined the work"],
@@ -778,7 +876,9 @@ const auditActionLabels: Record<string, readonly [string, string]> = {
 function WorkOrderDetailDialog({
   workOrder,
   sites,
+  personnel,
   accessToken,
+  actorPersonnelId,
   canEdit,
   canUpdateChecklist,
   onClose,
@@ -787,7 +887,9 @@ function WorkOrderDetailDialog({
 }: {
   workOrder: WorkOrder;
   sites: SiteRecord[];
+  personnel: PersonnelRecord[];
   accessToken: string;
+  actorPersonnelId?: string;
   canEdit: boolean;
   canUpdateChecklist: boolean;
   onClose: () => void;
@@ -1368,6 +1470,17 @@ function WorkOrderDetailDialog({
                 )}
               </div>
             )}
+            <FieldOperationsPanel
+              workOrder={workOrder}
+              personnel={personnel}
+              apiUrl={API_URL}
+              accessToken={accessToken}
+              actorPersonnelId={actorPersonnelId}
+              canManage={canEdit}
+              canAct={canUpdateChecklist}
+              onError={setError}
+              onSaved={(updated) => onSaved(updated as ApiWorkOrder)}
+            />
             <section className="audit-section">
               <div className="audit-heading">
                 <h3>{text("Değişiklik geçmişi", "Change history")}</h3>
@@ -1414,6 +1527,14 @@ function WorkOrderDetailDialog({
               )}
             </section>
             <div className="modal-actions work-detail-actions">
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => window.print()}
+              >
+                <i className="bx bx-printer" aria-hidden="true" />
+                PDF / Yazdır
+              </button>
               <button
                 className="secondary-button"
                 type="button"
@@ -1469,6 +1590,13 @@ type ApiPersonnel = {
   siteId?: string;
   globalScope?: boolean;
   availabilityStatus: string;
+};
+type PersonnelQualification = {
+  id: string;
+  code: string;
+  title: string;
+  expiresAt?: string;
+  verifiedAt?: string;
 };
 type VehicleRecord = {
   id: string;
@@ -1904,7 +2032,11 @@ function ActiveOrdersScreen({
   canUpdate: boolean;
   canClose: boolean;
   currentPersonnelId?: string;
-  onUpdate: (workOrderId: string, status: string) => Promise<string | null>;
+  onUpdate: (
+    workOrderId: string,
+    status: string,
+    details?: { category?: string; reason?: string },
+  ) => Promise<string | null>;
   onWithdraw: (workOrderId: string) => Promise<string | null>;
   onReapproval: (workOrderId: string, approved: boolean) => void;
   onOpenChat: (workOrder: WorkOrder) => void;
@@ -1919,6 +2051,7 @@ function ActiveOrdersScreen({
   const [updatingWorkOrderId, setUpdatingWorkOrderId] = useState<string | null>(
     null,
   );
+  const [cancellingOrder, setCancellingOrder] = useState<WorkOrder | null>(null);
   const activeOrders = [...workOrders]
     .filter(
       (workOrder) =>
@@ -1933,19 +2066,25 @@ function ActiveOrdersScreen({
     )
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 
-  const submitProgress = async (workOrderId: string, status: string) => {
+  const submitProgress = async (
+    workOrderId: string,
+    status: string,
+    details?: { category?: string; reason?: string },
+  ) => {
     setUpdatingWorkOrderId(workOrderId);
     setProgressFeedback(null);
-    const error = await onUpdate(workOrderId, status);
+    const error = await onUpdate(workOrderId, status, details);
     setUpdatingWorkOrderId(null);
     setProgressFeedback({
       workOrderId,
       type: error ? "error" : "success",
       message: error ?? text("İş durumu güncellendi.", "Work status updated."),
     });
+    return error;
   };
 
   return (
+    <>
     <section className="assignment-page">
       <div className="page-heading">
         <div>
@@ -2214,17 +2353,7 @@ function ActiveOrdersScreen({
                     <button
                       className="secondary-button reject-button"
                       type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            text(
-                              "Bu iş emrini iptal etmek istediğinize emin misiniz?",
-                              "Are you sure you want to cancel this work order?",
-                            ),
-                          )
-                        )
-                          void submitProgress(order.id, "cancelled");
-                      }}
+                      onClick={() => setCancellingOrder(order)}
                     >
                       {text("İşi iptal et", "Cancel work")}
                     </button>
@@ -2236,6 +2365,58 @@ function ActiveOrdersScreen({
         </div>
       )}
     </section>
+    {cancellingOrder && (
+      <div className="modal-backdrop" role="presentation">
+        <section className="modal compact-modal" role="dialog" aria-modal="true">
+          <div className="modal-header">
+            <div>
+              <span>{text("İŞ EMRİ", "WORK ORDER")}</span>
+              <h2>{text("İptal gerekçesi", "Cancellation reason")}</h2>
+            </div>
+            <button className="icon-button" type="button" onClick={() => setCancellingOrder(null)}>
+              <X size={20} />
+            </button>
+          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              void submitProgress(cancellingOrder.id, "cancelled", {
+                category: String(form.get("category")),
+                reason: String(form.get("reason")),
+              }).then((error) => {
+                if (!error) setCancellingOrder(null);
+              });
+            }}
+          >
+            <label className="field full-field">
+              <span>{text("Kategori", "Category")}</span>
+              <select name="category" required defaultValue="customer">
+                <option value="customer">{text("Müşteri talebi", "Customer request")}</option>
+                <option value="access">{text("Saha erişimi", "Site access")}</option>
+                <option value="material">{text("Malzeme", "Material")}</option>
+                <option value="safety">{text("İş güvenliği", "Safety")}</option>
+                <option value="duplicate">{text("Mükerrer iş", "Duplicate work")}</option>
+                <option value="other">{text("Diğer", "Other")}</option>
+              </select>
+            </label>
+            <label className="field full-field">
+              <span>{text("Açıklama", "Explanation")}</span>
+              <textarea name="reason" required maxLength={1000} rows={4} />
+            </label>
+            <div className="modal-actions">
+              <button className="secondary-button" type="button" onClick={() => setCancellingOrder(null)}>
+                {text("Vazgeç", "Back")}
+              </button>
+              <button className="primary-button reject-button" type="submit">
+                {text("İşi iptal et", "Cancel work")}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    )}
+    </>
   );
 }
 
@@ -2963,6 +3144,11 @@ function ManagementResourceDialog({
   const { text } = useUiPreferences();
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [qualifications, setQualifications] = useState<
+    PersonnelQualification[]
+  >([]);
+  const [qualificationError, setQualificationError] = useState("");
+  const [isQualificationSaving, setIsQualificationSaving] = useState(false);
   const isEditing = Boolean(record);
   const labels = {
     personnel: {
@@ -2992,6 +3178,102 @@ function ManagementResourceDialog({
     resource === "vehicle" ? (record as VehicleRecord | undefined) : undefined;
   const siteRecord =
     resource === "site" ? (record as SiteRecord | undefined) : undefined;
+
+  useEffect(() => {
+    if (resource !== "personnel" || !record?.id) return;
+    let cancelled = false;
+    void fetch(`${API_URL}/personnel/${record.id}/qualifications`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+      .then(async (response) => {
+        const result = (await response.json()) as
+          | PersonnelQualification[]
+          | { message?: string };
+        if (!response.ok || !Array.isArray(result))
+          throw new Error(
+            !Array.isArray(result)
+              ? result.message
+              : text(
+                  "Yeterlilikler yüklenemedi.",
+                  "Qualifications could not be loaded.",
+                ),
+          );
+        if (!cancelled) setQualifications(result);
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled)
+          setQualificationError(
+            loadError instanceof Error
+              ? loadError.message
+              : text(
+                  "Yeterlilikler yüklenemedi.",
+                  "Qualifications could not be loaded.",
+                ),
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, record?.id, resource, text]);
+
+  const saveQualification = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!record?.id) return;
+    const form = new FormData(event.currentTarget);
+    setQualificationError("");
+    setIsQualificationSaving(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/personnel/${record.id}/qualifications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            code: String(form.get("qualificationCode")),
+            title: String(form.get("qualificationTitle")),
+            expiresAt:
+              String(form.get("qualificationExpiresAt") ?? "") || undefined,
+            verified: true,
+          }),
+        },
+      );
+      const result = (await response.json()) as
+        | PersonnelQualification
+        | { message?: string | string[] };
+      if (!response.ok || !("id" in result)) {
+        const message = "message" in result ? result.message : undefined;
+        throw new Error(
+          Array.isArray(message)
+            ? message.join(" ")
+            : message ||
+                text(
+                  "Yeterlilik kaydedilemedi.",
+                  "Qualification could not be saved.",
+                ),
+        );
+      }
+      setQualifications((current) =>
+        [...current.filter((item) => item.code !== result.code), result].sort(
+          (left, right) => left.code.localeCompare(right.code),
+        ),
+      );
+      event.currentTarget.reset();
+    } catch (saveError) {
+      setQualificationError(
+        saveError instanceof Error
+          ? saveError.message
+          : text(
+              "Yeterlilik kaydedilemedi.",
+              "Qualification could not be saved.",
+            ),
+      );
+    } finally {
+      setIsQualificationSaving(false);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -3341,6 +3623,57 @@ function ManagementResourceDialog({
             </button>
           </div>
         </form>
+        {resource === "personnel" && isEditing && (
+          <section className="qualification-manager">
+            <div>
+              <strong>{text("Yetkinlik ve sertifikalar", "Qualifications")}</strong>
+              <small>
+                {text(
+                  "Doğrulanmış ve süresi geçmemiş kayıtlar iş uygunluğunda kullanılır.",
+                  "Verified, non-expired records are used for work eligibility.",
+                )}
+              </small>
+            </div>
+            {qualifications.length > 0 && (
+              <div className="operations-chip-list">
+                {qualifications.map((qualification) => (
+                  <span key={qualification.id}>
+                    {qualification.code} · {qualification.title}
+                    {qualification.expiresAt
+                      ? ` · ${new Date(qualification.expiresAt).toLocaleDateString()}`
+                      : ""}
+                  </span>
+                ))}
+              </div>
+            )}
+            <form className="qualification-form" onSubmit={saveQualification}>
+              <input
+                name="qualificationCode"
+                required
+                maxLength={40}
+                placeholder={text("Kod (örn. İSG-A)", "Code (e.g. HSE-A)")}
+              />
+              <input
+                name="qualificationTitle"
+                required
+                maxLength={160}
+                placeholder={text("Yeterlilik adı", "Qualification title")}
+              />
+              <input name="qualificationExpiresAt" type="date" />
+              <button
+                className="secondary-button"
+                disabled={isQualificationSaving}
+              >
+                {text("Doğrula ve kaydet", "Verify and save")}
+              </button>
+            </form>
+            {qualificationError && (
+              <p className="login-error management-error" role="alert">
+                {qualificationError}
+              </p>
+            )}
+          </section>
+        )}
       </section>
     </div>
   );
@@ -4016,6 +4349,9 @@ function App() {
   const [personnel, setPersonnel] = useState<PersonnelRecord[]>([]);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
   const [sites, setSites] = useState<SiteRecord[]>([]);
+  const [workOrderTemplates, setWorkOrderTemplates] = useState<
+    WorkOrderTemplate[]
+  >([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | WorkStatus>("all");
   const [slaFilter, setSlaFilter] = useState<SlaFilter>("all");
@@ -4027,6 +4363,14 @@ function App() {
     readRotaChatWorkDraft,
   );
   const [isModalOpen, setIsModalOpen] = useState(Boolean(rotaChatDraft));
+  const [offlineQueueCount, setOfflineQueueCount] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(OFFLINE_WORK_QUEUE_KEY) ?? "[]")
+        .length as number;
+    } catch {
+      return 0;
+    }
+  });
   const [chatWorkOrder, setChatWorkOrder] = useState<WorkOrder | null>(null);
   const [detailWorkOrderId, setDetailWorkOrderId] = useState<string | null>(
     null,
@@ -4084,6 +4428,60 @@ function App() {
     }, 5000);
     return () => window.clearInterval(refreshTimer);
   }, [formatDate, session, text]);
+
+  useEffect(() => {
+    if (!session || !navigator.onLine) return;
+    const synchronizeOfflineQueue = async () => {
+      let queue: Array<Record<string, unknown>> = [];
+      try {
+        queue = JSON.parse(
+          localStorage.getItem(OFFLINE_WORK_QUEUE_KEY) ?? "[]",
+        ) as Array<Record<string, unknown>>;
+      } catch {
+        localStorage.removeItem(OFFLINE_WORK_QUEUE_KEY);
+      }
+      if (!queue.length) return;
+      const pending: Array<Record<string, unknown>> = [];
+      for (const payload of queue) {
+        try {
+          const response = await fetch(`${API_URL}/work-orders`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.accessToken}`,
+            },
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) pending.push(payload);
+        } catch {
+          pending.push(payload);
+        }
+      }
+      localStorage.setItem(OFFLINE_WORK_QUEUE_KEY, JSON.stringify(pending));
+      setOfflineQueueCount(pending.length);
+    };
+    void synchronizeOfflineQueue();
+    window.addEventListener("online", synchronizeOfflineQueue);
+    return () => window.removeEventListener("online", synchronizeOfflineQueue);
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || !getRolePermissions(session.user.role).canCreateWorkOrder)
+      return;
+    void (async () => {
+      try {
+        const response = await fetch(`${API_URL}/work-order-templates`, {
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+        });
+        if (response.ok)
+          setWorkOrderTemplates(
+            (await response.json()) as WorkOrderTemplate[],
+          );
+      } catch {
+        // Şablonlar alınamazsa normal iş oluşturma akışı kullanılabilir.
+      }
+    })();
+  }, [session]);
 
   useEffect(() => {
     if (!session) return;
@@ -4326,6 +4724,7 @@ function App() {
   const updateWorkOrderProgress = async (
     workOrderId: string,
     status: string,
+    details?: { category?: string; reason?: string },
   ): Promise<string | null> => {
     try {
       const response = await fetch(
@@ -4336,7 +4735,7 @@ function App() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${session.accessToken}`,
           },
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, ...details }),
         },
       );
       const result = (await response.json()) as
@@ -4582,6 +4981,38 @@ function App() {
       return;
     }
 
+    const payload = {
+      code: `${site.code}-${Date.now().toString().slice(-6)}`,
+      title: String(form.get("title")),
+      description: String(form.get("description")),
+      operator: String(form.get("operator")),
+      workType: String(form.get("jobType")),
+      region: site.region,
+      province: site.province,
+      siteId: site.id,
+      mapPinCode: site.mapPinCode,
+      address: site.address,
+      latitude: site.latitude,
+      longitude: site.longitude,
+      requiredPersonnelCount,
+      vehicleRequired,
+      customerApprovalRequired:
+        form.get("customerApprovalRequired") === "on",
+      candidatePersonnelIds,
+      eligibleVehicleIds,
+      plannedStartAt: plannedStartAt.toISOString(),
+      targetCompletionAt: targetCompletionAt.toISOString(),
+      priority: String(form.get("priority") || "medium"),
+      templateId: String(form.get("templateId") || "") || undefined,
+      checklistItems: draftChecklist.map((item) => ({
+        title: item.title.trim(),
+        description: item.description.trim() || undefined,
+        required: item.required,
+        evidenceRequired: item.evidenceRequired,
+        stage: item.stage,
+      })),
+      createdBy: session.user.id,
+    };
     try {
       const response = await fetch(`${API_URL}/work-orders`, {
         method: "POST",
@@ -4589,34 +5020,7 @@ function App() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.accessToken}`,
         },
-        body: JSON.stringify({
-          code: `${site.code}-${Date.now().toString().slice(-6)}`,
-          title: String(form.get("title")),
-          description: String(form.get("description")),
-          operator: String(form.get("operator")),
-          workType: String(form.get("jobType")),
-          region: site.region,
-          province: site.province,
-          siteId: site.id,
-          mapPinCode: site.mapPinCode,
-          address: site.address,
-          latitude: site.latitude,
-          longitude: site.longitude,
-          requiredPersonnelCount,
-          vehicleRequired,
-          candidatePersonnelIds,
-          eligibleVehicleIds,
-          plannedStartAt: plannedStartAt.toISOString(),
-          targetCompletionAt: targetCompletionAt.toISOString(),
-          priority: String(form.get("priority") || "medium"),
-          checklistItems: draftChecklist.map((item) => ({
-            title: item.title.trim(),
-            description: item.description.trim() || undefined,
-            required: item.required,
-            evidenceRequired: item.evidenceRequired,
-          })),
-          createdBy: session.user.id,
-        }),
+        body: JSON.stringify(payload),
       });
       const result = (await response.json()) as
         ApiWorkOrder | { message?: string };
@@ -4637,15 +5041,85 @@ function App() {
         toUiWorkOrder(result, text, formatDate),
         ...current,
       ]);
+      const templateName = String(form.get("templateName") ?? "").trim();
+      if (form.get("saveAsTemplate") === "on" && templateName) {
+        const templateResponse = await fetch(`${API_URL}/work-order-templates`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({
+            name: templateName,
+            description: `İş emri oluşturma ekranından kaydedildi: ${payload.title}`,
+            config: {
+              title: payload.title,
+              description: payload.description,
+              operator: payload.operator,
+              workType: payload.workType,
+              priority: payload.priority,
+              requiredPersonnelCount: payload.requiredPersonnelCount,
+              vehicleRequired: payload.vehicleRequired,
+              customerApprovalRequired: payload.customerApprovalRequired,
+              checklistItems: payload.checklistItems,
+            },
+          }),
+        });
+        if (templateResponse.ok) {
+          const template = (await templateResponse.json()) as WorkOrderTemplate;
+          setWorkOrderTemplates((current) => [template, ...current]);
+        }
+      }
       setIsModalOpen(false);
       clearRotaChatWorkDraftUrl();
       setSelectedSiteId("");
       setDraftChecklist([]);
     } catch (createError) {
+      if (!navigator.onLine || createError instanceof TypeError) {
+        let queue: Array<Record<string, unknown>> = [];
+        try {
+          queue = JSON.parse(
+            localStorage.getItem(OFFLINE_WORK_QUEUE_KEY) ?? "[]",
+          ) as Array<Record<string, unknown>>;
+        } catch {
+          queue = [];
+        }
+        queue.push(payload);
+        localStorage.setItem(OFFLINE_WORK_QUEUE_KEY, JSON.stringify(queue));
+        setOfflineQueueCount(queue.length);
+        setIsModalOpen(false);
+        window.alert(
+          text(
+            "BaÄŸlantÄ± yok. Ä°ÅŸ emri taslak kuyruÄŸuna alÄ±ndÄ± ve internet gelince gÃ¶nderilecek.",
+            "You are offline. The work order was queued and will be sent when the connection returns.",
+          ),
+        );
+        return;
+      }
       window.alert(
         createError instanceof Error
           ? createError.message
           : text("İş emri oluşturulamadı.", "Work order could not be created."),
+      );
+    }
+  };
+
+  const exportWorkOrders = async () => {
+    try {
+      const response = await fetch(
+        `${API_URL}/work-order-exports/work-orders.csv`, {
+        headers: { Authorization: `Bearer ${session.accessToken}` },
+      });
+      if (!response.ok) throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "rota-work-orders.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.alert(
+        text("Ä°ÅŸ listesi dÄ±ÅŸa aktarÄ±lamadÄ±.", "Work list export failed."),
       );
     }
   };
@@ -5073,6 +5547,19 @@ function App() {
               <h1>{text("Operasyon özeti", "Operations overview")}</h1>
               <p>{formatDate(new Date(), { dateStyle: "full" })}</p>
             </div>
+            {offlineQueueCount > 0 && (
+              <span className="offline-queue-badge">
+                Bekleyen taslak: {offlineQueueCount}
+              </span>
+            )}
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => void exportWorkOrders()}
+            >
+              <i className="bx bx-download" aria-hidden="true" />
+              Dışa aktar
+            </button>
             {canCreateWorkOrder && (
               <button
                 className="primary-button"
@@ -5459,7 +5946,9 @@ function App() {
         <WorkOrderDetailDialog
           workOrder={detailWorkOrder}
           sites={sites}
+          personnel={personnel}
           accessToken={session.accessToken}
+          actorPersonnelId={session.user.personnelId}
           canEdit={canEditDetailWorkOrder}
           canUpdateChecklist={Boolean(
             session.user.role === "personnel" &&
@@ -5528,6 +6017,76 @@ function App() {
               </button>
             </div>
             <form onSubmit={handleCreateWorkOrder}>
+              {workOrderTemplates.length > 0 && (
+                <label className="field full-field template-selector">
+                  <span>İş emri şablonu</span>
+                  <select
+                    name="templateId"
+                    defaultValue=""
+                    onChange={(event) => {
+                      const template = workOrderTemplates.find(
+                        (item) => item.id === event.target.value,
+                      );
+                      const form = event.currentTarget.form;
+                      if (!template || !form) return;
+                      const setValue = (name: string, value: unknown) => {
+                        const field = form.elements.namedItem(name) as
+                          | HTMLInputElement
+                          | HTMLTextAreaElement
+                          | HTMLSelectElement
+                          | null;
+                        if (field && value !== undefined)
+                          field.value = String(value);
+                      };
+                      setValue("title", template.config.title);
+                      setValue("description", template.config.description);
+                      setValue("operator", template.config.operator);
+                      setValue("jobType", template.config.workType);
+                      setValue("priority", template.config.priority);
+                      setValue(
+                        "personnelCount",
+                        template.config.requiredPersonnelCount,
+                      );
+                      const vehicleRequired = form.elements.namedItem(
+                        "vehicleRequired",
+                      ) as HTMLInputElement | null;
+                      if (vehicleRequired)
+                        vehicleRequired.checked = Boolean(
+                          template.config.vehicleRequired,
+                        );
+                      if (Array.isArray(template.config.checklistItems)) {
+                        setDraftChecklist(
+                          template.config.checklistItems.map(
+                            (item, index) => {
+                              const value = item as Record<string, unknown>;
+                              return {
+                                id: `template-${template.id}-${index}`,
+                                title: String(value.title ?? ""),
+                                description: String(value.description ?? ""),
+                                required: value.required !== false,
+                                evidenceRequired:
+                                  value.evidenceRequired === true,
+                                stage:
+                                  value.stage === "pre_start_safety" ||
+                                  value.stage === "completion"
+                                    ? value.stage
+                                    : "operational",
+                              };
+                            },
+                          ),
+                        );
+                      }
+                    }}
+                  >
+                    <option value="">Şablon kullanma</option>
+                    {workOrderTemplates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {rotaChatDraft && (
                 <div className="work-draft-source" role="status">
                   <MessageSquareText size={18} />
@@ -5787,6 +6346,7 @@ function App() {
                           description: "",
                           required: true,
                           evidenceRequired: false,
+                          stage: "operational",
                         },
                       ])
                     }
@@ -5858,6 +6418,29 @@ function App() {
                               )
                             }
                           />
+                          <select
+                            value={item.stage}
+                            aria-label="Kontrol aşaması"
+                            onChange={(event) =>
+                              setDraftChecklist((current) =>
+                                current.map((candidate) =>
+                                  candidate.id === item.id
+                                    ? {
+                                        ...candidate,
+                                        stage: event.target.value as
+                                          | "operational"
+                                          | "pre_start_safety"
+                                          | "completion",
+                                      }
+                                    : candidate,
+                                ),
+                              )
+                            }
+                          >
+                            <option value="operational">Operasyon kontrolü</option>
+                            <option value="pre_start_safety">İş güvenliği kontrolü</option>
+                            <option value="completion">Tamamlama kontrolü</option>
+                          </select>
                           <div className="checklist-editor-options">
                             <label>
                               <input
@@ -5933,6 +6516,27 @@ function App() {
                   )}
                 </span>
               </label>
+              <label className="field vehicle-required-field">
+                <span>{text("Müşteri onayı", "Customer approval")}</span>
+                <span className="checkbox-line">
+                  <input name="customerApprovalRequired" type="checkbox" />{" "}
+                  {text(
+                    "İş kapatılmadan önce müşteri imzası veya teslim fotoğrafı zorunlu",
+                    "Require a customer signature or delivery photo before closing",
+                  )}
+                </span>
+              </label>
+              <div className="template-save-row">
+                <label className="checkbox-line">
+                  <input name="saveAsTemplate" type="checkbox" />
+                  Bu ayarları tekrar kullanılabilir şablon olarak kaydet
+                </label>
+                <input
+                  name="templateName"
+                  placeholder="Şablon adı"
+                  maxLength={120}
+                />
+              </div>
               <div className="modal-actions">
                 <button
                   className="secondary-button"

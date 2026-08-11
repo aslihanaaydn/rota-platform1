@@ -2,6 +2,20 @@
 
 ## Aktif v0.2 durumu - 11 Ağustos 2026
 
+Saha operasyon paketi `emir/v0.2` dalında tamamlandı, doğrulandı ve origin'e
+gönderilmek üzere kaydedildi.
+Paket; yeterlilik/sertifika kontrolü, güvenlik checklist aşaması, malzeme kullanımı,
+iş dosyaları/hasar/müşteri onayı, iş devri, bağımlılık, erteleme-gecikme, escalation,
+iş şablonları, çevrimdışı yeni iş kuyruğu, CSV ve yazdır/PDF çıktısını içerir.
+İptaller artık kategori ve açıklama ister. Müşteri onayı zorunlu iş, imza veya teslim
+fotoğrafı yüklenmeden kapatılamaz.
+
+`20260811234500_field_operations_pack` Docker PostgreSQL'e uygulandı. RotaTakip API
+`76/76`, web `29/29`, API/web production buildleri, 31 migration ve `55 indeks / 27 FK`
+audit temizdir. Docker servisleri sağlıklıdır; superadmin ile export, şablon ve
+yeterlilik endpointleri smoke test edildi. RotaTakip `http://localhost:5174` adresinde
+çalışmaktadır.
+
 Opsiyonel AI, bildirim/escalation ve harici takvim entegrasyonları dışındaki kararlaştırılmış
 v0.2 işleri çalışma ağacında tamamlandı: bitirme bildirimi sonrası sohbet üyeliği korunuyor,
 mesaj menüsünden kaynak bağlantılı iş taslağı açılıyor, RotaTakip operasyon ajandası hazır,
@@ -11,20 +25,19 @@ iş önceliği kalıcı ve checklist maddeleri korumalı gerçek dosya kanıtı 
 RotaTakip API `76/76`, web `29/29`, kalıcılık `6/6`, RotaChat API `89/89` ve web
 `70/70` testleri geçti. Dört production build, Docker image buildleri,
 `55 indeks / 27 FK` veritabanı denetimi ve platform readiness temizdir. Ajanda
-1280 px ve 390 px görünümde taşmasız doğrulandı. Bu çalışma henüz commitlenmedi
-veya pushlanmadı.
+1280 px ve 390 px görünümde taşmasız doğrulandı ve `emir/v0.2` geçmişine kaydedildi.
 
 RotaChat slash komut katmanı çalışma ağacında geliştirilmektedir. Rol duyarlı komut
 kataloğu, RotaTakip operasyon yürütücüsü, sohbet/arama/özet/bilgi komutları ve özel
 sonuç paneli tamamlandı. Komutlar sohbet mesajı üretmez; RotaTakip son yetki kararını
 mevcut rol ve coğrafi kapsam guard'larıyla verir. RotaChat API `89/89`, web `70/70`,
 iki production build, Docker image/readiness, rol bazlı gerçek API smoke testi ve
-masaüstü/390 px tarayıcı kontrolü temizdir. Bu dilim henüz commitlenmedi veya pushlanmadı.
+masaüstü/390 px tarayıcı kontrolü temizdir ve bu dilim dal geçmişine kaydedildi.
 
 Komut önerisine tıklama veya `Tab`, balondaki tam kullanım örneğini doldurur. Yeni
 komut katmanının kullanıcı metinleri Türkçeleştirildi. RotaChat İşler ekranında kişisel
 ve ekip ilerleme tekrarları kaldırıldı; ortak durum çubuğu ile son güncelleyen kişi ve
-zamanı korunuyor. Bu son düzenlemeler de çalışma ağacındadır ve henüz commitlenmedi.
+zamanı korunuyor. Bu düzenlemeler de `emir/v0.2` dalında kayıtlıdır.
 
 `emir/v0.2` üzerindeki checklist dilimi `7e59411` commit'iyle kaydedildi. Sonraki
 commit deadline/SLA sistemini uçtan uca; demo seed'i ise admin dışındaki her rolün
@@ -36,13 +49,11 @@ gerçek PostgreSQL migration, 27/27 demo hesap testi ve tam platform readiness.
 
 Sıradaki işler:
 
-1. Yönetici ve personel hesaplarıyla kaynak mesajdan taslak, checklist dosya yükleme,
-   ajanda olayı ve `completed_pending_approval -> completed` akışını kısa manuel kabul
-   turundan geçir.
-2. Kullanıcı onayladığında mevcut v0.2 çalışma ağacını tek veya anlamlı birkaç commit
-   halinde kaydet ve `emir/v0.2` dalına pushla.
-3. AI, bildirim/escalation ve harici takvim entegrasyonları opsiyonel backlog olarak
-   kalsın; ayrı ürün kararı olmadan uygulanmasın.
+1. Personel ve yöneticiyle yeterlilik engeli, iş güvenliği kapısı, malzeme kullanımı,
+   devir onayı ve müşteri kanıtlı kapanışı kısa manuel kabul turundan geçir.
+2. Kullanıcı onayladığında saha operasyon paketini anlamlı tek commit halinde kaydet ve
+   `emir/v0.2` dalına pushla; doğrudan `main`e merge etme.
+3. Harici takvim ve AI ayrı ürün kararı olmadan eklenmesin.
 
 Son güncelleme: 11 Ağustos 2026
 
@@ -59,7 +70,7 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 - `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
 - v0.2 temel operasyon modeli `5ab3956` commit'iyle pushlandı. Kontrol listesi
   `7e59411` commit'iyle; SLA ve global demo rollerinin devam dilimi ise son yerel
-  commit'le kaydedildi. İki commit de henüz pushlanmadı.
+  commit'le kaydedildi. Güncel v0.2 commit zinciri origin'e gönderilmiştir.
 - Beş yeni migration Docker PostgreSQL'e uygulandı. Demo seed 27 Rota hesabı,
   84 global adaylık, 3 saha kapsamlı yerel adaylık ve 56 uygun araç bağlantısı
   üretiyor. Admin zaten globaldir; diğer roller `normal` ve `Süper` çiftidir.

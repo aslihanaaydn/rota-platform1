@@ -96,6 +96,7 @@ const WORK_ORDER_INCLUDE = {
       position: true,
       required: true,
       evidenceRequired: true,
+      stage: true,
       evidenceNote: true,
       evidenceFileName: true,
       evidenceMimeType: true,
@@ -107,6 +108,39 @@ const WORK_ORDER_INCLUDE = {
       createdAt: true,
       updatedAt: true,
       completedBy: { select: { username: true } },
+    },
+  },
+  qualificationRequirements: {
+    orderBy: { code: 'asc' as const },
+  },
+  materials: {
+    orderBy: { createdAt: 'asc' as const },
+  },
+  artifacts: {
+    orderBy: { createdAt: 'asc' as const },
+    select: {
+      id: true,
+      kind: true,
+      title: true,
+      note: true,
+      fileName: true,
+      mimeType: true,
+      fileSize: true,
+      uploadedById: true,
+      createdAt: true,
+    },
+  },
+  handovers: {
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      fromPersonnel: { select: { fullName: true } },
+      toPersonnel: { select: { fullName: true } },
+    },
+  },
+  dependencies: {
+    select: {
+      dependsOnWorkOrderId: true,
+      dependsOnWorkOrder: { select: { status: true } },
     },
   },
   declines: true,
@@ -264,6 +298,8 @@ export class WorkOrdersService {
           targetCompletionAt: input.targetCompletionAt
             ? new Date(input.targetCompletionAt)
             : null,
+          templateId: input.templateId || null,
+          customerApprovalRequired: input.customerApprovalRequired ?? false,
           createdById,
           candidates: candidatePersonnelIds.length
             ? {
@@ -289,7 +325,32 @@ export class WorkOrdersService {
                   position,
                   required: item.required ?? true,
                   evidenceRequired: item.evidenceRequired ?? false,
+                  stage: item.stage ?? 'operational',
                 })),
+              }
+            : undefined,
+          qualificationRequirements: input.qualificationRequirements?.length
+            ? {
+                create: input.qualificationRequirements.map((item) => ({
+                  code: item.code.trim().toUpperCase(),
+                  title: item.title.trim(),
+                })),
+              }
+            : undefined,
+          materials: input.materials?.length
+            ? {
+                create: input.materials.map((item) => ({
+                  name: item.name.trim(),
+                  unit: item.unit.trim(),
+                  plannedAmount: item.plannedAmount,
+                })),
+              }
+            : undefined,
+          dependencies: input.dependencyIds?.length
+            ? {
+                create: this.uniqueIds(input.dependencyIds).map(
+                  (dependsOnWorkOrderId) => ({ dependsOnWorkOrderId }),
+                ),
               }
             : undefined,
           audits: {
@@ -357,7 +418,20 @@ export class WorkOrdersService {
         position,
         required: item.required ?? true,
         evidenceRequired: item.evidenceRequired ?? false,
+        stage: item.stage ?? 'operational',
       })),
+      qualificationRequirements: input.qualificationRequirements ?? [],
+      materials: (input.materials ?? []).map((item, index) => ({
+        id: `material_${this.sequence}_${index}`,
+        ...item,
+        usedAmount: 0,
+      })),
+      artifacts: [],
+      handovers: [],
+      dependencyIds: this.uniqueIds(input.dependencyIds),
+      blockedByDependency: false,
+      templateId: input.templateId,
+      customerApprovalRequired: input.customerApprovalRequired ?? false,
       declinedPersonnelIds: [],
       requiresReapproval: false,
       auditTrail: [],
@@ -395,6 +469,15 @@ export class WorkOrdersService {
         'Only available pending, staffing or paused work orders can be claimed.',
       );
     }
+    if (workOrder.blockedByDependency) {
+      throw new ConflictException(
+        'This work order is blocked by an incomplete dependency.',
+      );
+    }
+    await this.assertPersonnelQualifications(
+      input.personnelId.trim(),
+      (workOrder.qualificationRequirements ?? []).map(({ code }) => code),
+    );
     if (this.prisma?.enabled) {
       return this.claimPersistedWorkOrder(id, input);
     }
@@ -711,6 +794,7 @@ export class WorkOrdersService {
       'plannedStartAt',
       'targetCompletionAt',
       'priority',
+      'customerApprovalRequired',
     ];
 
     for (const field of editableFields) {
@@ -815,6 +899,8 @@ export class WorkOrdersService {
             ? new Date(workOrder.targetCompletionAt)
             : null,
           priority: workOrder.priority,
+          customerApprovalRequired:
+            workOrder.customerApprovalRequired ?? false,
           requiresReapproval: workOrder.requiresReapproval,
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
@@ -846,6 +932,7 @@ export class WorkOrdersService {
                   position,
                   required: item.required ?? true,
                   evidenceRequired: item.evidenceRequired ?? false,
+                  stage: item.stage ?? 'operational',
                 })),
               }
             : undefined,
@@ -887,6 +974,7 @@ export class WorkOrdersService {
         position,
         required: item.required ?? true,
         evidenceRequired: item.evidenceRequired ?? false,
+        stage: item.stage ?? 'operational',
       }));
     }
     this.refreshSla(workOrder);
@@ -1058,8 +1146,20 @@ export class WorkOrdersService {
 
     if (input.status === 'cancelled') {
       this.assertCreatorOrHigherAuthority(workOrder, actor, 'cancel');
+      if ((input.reason?.trim().length ?? 0) > 1000)
+        throw new BadRequestException(
+          'Cancellation reason cannot exceed 1000 characters.',
+        );
     }
     if (input.status === 'completed') {
+      if (
+        workOrder.customerApprovalRequired &&
+        !workOrder.customerApprovalAt
+      ) {
+        throw new ConflictException(
+          'Customer approval evidence is required before closing this work order.',
+        );
+      }
       await this.assertActiveRotaChatParticipant(workOrder, actor);
     }
 
@@ -1128,6 +1228,12 @@ export class WorkOrdersService {
           where: { id },
           data: {
             status: input.status,
+            ...(input.status === 'cancelled'
+              ? {
+                  delayCategory: input.category?.trim() || 'cancelled',
+                  delayReason: input.reason?.trim() || null,
+                }
+              : {}),
             currentPersonnelId: shouldRelease
               ? null
               : workOrder.currentPersonnelId,
@@ -1171,6 +1277,10 @@ export class WorkOrdersService {
       workOrder.hasActiveVehicle = false;
     }
     workOrder.status = input.status;
+    if (input.status === 'cancelled') {
+      workOrder.delayCategory = input.category?.trim() || 'cancelled';
+      workOrder.delayReason = input.reason?.trim() || undefined;
+    }
     workOrder.updatedAt = now;
     this.appendAudit(workOrder, 'status_changed', actor, {
       status: { previous: previousStatus, next: input.status },
@@ -1422,6 +1532,19 @@ export class WorkOrdersService {
         'All required checklist items must be completed before reporting completion.',
       );
     }
+    if (
+      nextStatus === 'on_site' &&
+      workOrder.checklistItems.some(
+        (item) =>
+          item.stage === 'pre_start_safety' &&
+          item.required &&
+          !item.completedAt,
+      )
+    ) {
+      throw new ConflictException(
+        'All required pre-start safety checks must be completed before entering the site.',
+      );
+    }
 
     const previousWorkStatus = workOrder.status;
     const now = new Date();
@@ -1449,6 +1572,12 @@ export class WorkOrdersService {
           data: {
             status: nextStatus,
             ...progressTiming,
+            ...(nextStatus === 'on_site'
+              ? {
+                  safetyApprovedAt: now,
+                  safetyApprovedById: await this.resolveAuditActorId(actor.id),
+                }
+              : {}),
           },
         });
         if (updated.count !== 1)
@@ -1513,6 +1642,10 @@ export class WorkOrdersService {
     workOrder.status = nextStatus;
     if (nextStatus === 'en_route') workOrder.enRouteAt = now.toISOString();
     if (nextStatus === 'on_site') workOrder.onSiteAt = now.toISOString();
+    if (nextStatus === 'on_site') {
+      workOrder.safetyApprovedAt = now.toISOString();
+      workOrder.safetyApprovedById = actor.id;
+    }
     for (const assignment of this.activeAssignments(workOrder)) {
       assignment.progressStatus = nextStatus as
         'accepted' | 'en_route' | 'on_site' | 'completed_pending_approval';
@@ -1935,6 +2068,7 @@ export class WorkOrdersService {
         position: item.position,
         required: item.required,
         evidenceRequired: item.evidenceRequired,
+        stage: item.stage,
         evidenceNote: item.evidenceNote ?? undefined,
         evidenceFileName: item.evidenceFileName ?? undefined,
         evidenceMimeType: item.evidenceMimeType ?? undefined,
@@ -1945,6 +2079,51 @@ export class WorkOrdersService {
         completedById: item.completedById ?? undefined,
         completedByName: item.completedBy?.username,
       })),
+      qualificationRequirements: record.qualificationRequirements.map(
+        ({ code, title }) => ({ code, title }),
+      ),
+      materials: record.materials.map((material) => ({
+        id: material.id,
+        name: material.name,
+        unit: material.unit,
+        plannedAmount: material.plannedAmount.toNumber(),
+        usedAmount: material.usedAmount.toNumber(),
+        shortageNote: material.shortageNote ?? undefined,
+      })),
+      artifacts: record.artifacts.map((artifact) => ({
+        ...artifact,
+        note: artifact.note ?? undefined,
+        createdAt: artifact.createdAt.toISOString(),
+      })),
+      handovers: record.handovers.map((handover) => ({
+        id: handover.id,
+        fromPersonnelId: handover.fromPersonnelId,
+        fromPersonnelName: handover.fromPersonnel.fullName,
+        toPersonnelId: handover.toPersonnelId,
+        toPersonnelName: handover.toPersonnel.fullName,
+        reason: handover.reason,
+        status: handover.status,
+        createdAt: handover.createdAt.toISOString(),
+        resolvedAt: handover.resolvedAt?.toISOString(),
+      })),
+      dependencyIds: record.dependencies.map(
+        (dependency) => dependency.dependsOnWorkOrderId,
+      ),
+      blockedByDependency: record.dependencies.some(
+        (dependency) => dependency.dependsOnWorkOrder.status !== 'completed',
+      ),
+      templateId: record.templateId ?? undefined,
+      safetyApprovedAt: record.safetyApprovedAt?.toISOString(),
+      safetyApprovedById: record.safetyApprovedById ?? undefined,
+      customerApprovalName: record.customerApprovalName ?? undefined,
+      customerApprovalAt: record.customerApprovalAt?.toISOString(),
+      customerApprovalRequired: record.customerApprovalRequired,
+      delayCategory: record.delayCategory ?? undefined,
+      delayReason: record.delayReason ?? undefined,
+      postponedUntil: record.postponedUntil?.toISOString(),
+      escalationLevel: record.escalationLevel ?? undefined,
+      escalationReason: record.escalationReason ?? undefined,
+      escalatedAt: record.escalatedAt?.toISOString(),
       requiresReapproval: record.requiresReapproval,
       reapprovalRequestedAt: record.reapprovalRequestedAt?.toISOString(),
       auditTrail: record.audits.map((audit) => ({
@@ -2174,6 +2353,31 @@ export class WorkOrdersService {
     }
   }
 
+  private async assertPersonnelQualifications(
+    personnelId: string,
+    requiredCodes: string[],
+  ): Promise<void> {
+    if (!this.prisma?.enabled || !requiredCodes.length) return;
+    const now = new Date();
+    const qualifications =
+      await this.prisma.rotaPersonnelQualification.findMany({
+        where: {
+          personnelId,
+          code: { in: requiredCodes },
+          verifiedAt: { not: null },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { code: true },
+      });
+    const availableCodes = new Set(qualifications.map(({ code }) => code));
+    const missing = requiredCodes.filter((code) => !availableCodes.has(code));
+    if (missing.length) {
+      throw new ForbiddenException(
+        `Personnel is missing required qualifications: ${missing.join(', ')}.`,
+      );
+    }
+  }
+
   private validateCreateInput(input: CreateWorkOrderInput): void {
     [
       input.code,
@@ -2203,7 +2407,51 @@ export class WorkOrdersService {
         'requiredPersonnelCount must be an integer between 1 and 20.',
       );
     this.validateChecklistItems(input.checklistItems ?? []);
+    this.validateOperationsInput(
+      input.qualificationRequirements ?? [],
+      input.materials ?? [],
+    );
     this.validateSchedule(input.plannedStartAt, input.targetCompletionAt);
+  }
+
+  private validateOperationsInput(
+    qualifications: NonNullable<CreateWorkOrderInput['qualificationRequirements']>,
+    materials: NonNullable<CreateWorkOrderInput['materials']>,
+  ): void {
+    if (qualifications.length > 20)
+      throw new BadRequestException(
+        'A work order can require at most 20 qualifications.',
+      );
+    const qualificationCodes = new Set<string>();
+    qualifications.forEach((item, index) => {
+      const code = this.assertNonEmpty(
+        item.code,
+        `qualificationRequirements[${index}].code`,
+      ).toUpperCase();
+      this.assertNonEmpty(
+        item.title,
+        `qualificationRequirements[${index}].title`,
+      );
+      if (!/^[A-Z0-9_-]{2,40}$/.test(code))
+        throw new BadRequestException(
+          `qualificationRequirements[${index}].code has an invalid format.`,
+        );
+      if (qualificationCodes.has(code))
+        throw new BadRequestException('Qualification codes must be unique.');
+      qualificationCodes.add(code);
+    });
+    if (materials.length > 50)
+      throw new BadRequestException(
+        'A work order can contain at most 50 material lines.',
+      );
+    materials.forEach((item, index) => {
+      this.assertNonEmpty(item.name, `materials[${index}].name`);
+      this.assertNonEmpty(item.unit, `materials[${index}].unit`);
+      if (!Number.isFinite(item.plannedAmount) || item.plannedAmount <= 0)
+        throw new BadRequestException(
+          `materials[${index}].plannedAmount must be greater than zero.`,
+        );
+    });
   }
 
   private validateChecklistItems(
@@ -2240,6 +2488,14 @@ export class WorkOrdersService {
       ) {
         throw new BadRequestException(
           `checklistItems[${index}].evidenceRequired must be a boolean.`,
+        );
+      }
+      if (
+        item.stage !== undefined &&
+        !['operational', 'pre_start_safety', 'completion'].includes(item.stage)
+      ) {
+        throw new BadRequestException(
+          `checklistItems[${index}].stage is invalid.`,
         );
       }
     });

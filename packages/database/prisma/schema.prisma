@@ -96,6 +96,30 @@ enum RotaWorkOrderAuditAction {
   reapproval_rejected
   status_changed
   checklist_updated
+  operations_updated
+  handover_requested
+  handover_resolved
+  escalated
+}
+
+enum RotaWorkOrderArtifactKind {
+  document
+  damage_photo
+  customer_signature
+  customer_approval_photo
+}
+
+enum RotaWorkOrderHandoverStatus {
+  pending
+  accepted
+  rejected
+  cancelled
+}
+
+enum RotaWorkOrderChecklistStage {
+  operational
+  pre_start_safety
+  completion
 }
 
 enum RotaIntegrationEventType {
@@ -244,6 +268,11 @@ model User {
   rotaEligibleVehicleAdds      RotaWorkOrderEligibleVehicle[] @relation("RotaWorkOrderEligibleVehicleAdder")
   rotaChecklistCompletions     RotaWorkOrderChecklistItem[]   @relation("RotaWorkOrderChecklistCompleter")
   rotaChecklistEvidenceUploads RotaWorkOrderChecklistItem[]   @relation("RotaWorkOrderChecklistEvidenceUploader")
+  rotaQualificationsVerified   RotaPersonnelQualification[]   @relation("RotaPersonnelQualificationVerifier")
+  rotaArtifactsUploaded        RotaWorkOrderArtifact[]        @relation("RotaWorkOrderArtifactUploader")
+  rotaHandoversRequested       RotaWorkOrderHandover[]        @relation("RotaWorkOrderHandoverRequester")
+  rotaHandoversResolved        RotaWorkOrderHandover[]        @relation("RotaWorkOrderHandoverResolver")
+  rotaTemplatesCreated         RotaWorkOrderTemplate[]        @relation("RotaWorkOrderTemplateCreator")
 
   @@index([role])
   @@map("users")
@@ -326,6 +355,9 @@ model RotaPersonnelProfile {
   workCandidates     RotaWorkOrderCandidate[]
   workDeclines       RotaWorkOrderDecline[]
   vehicleClaims      RotaVehicleAssignment[]
+  qualifications     RotaPersonnelQualification[]
+  handoversFrom      RotaWorkOrderHandover[]         @relation("RotaWorkOrderHandoverFrom")
+  handoversTo        RotaWorkOrderHandover[]         @relation("RotaWorkOrderHandoverTo")
 
   @@index([regionId, provinceId, availabilityStatus])
   @@map("rota_personnel_profiles")
@@ -355,80 +387,215 @@ model RotaVehicle {
 }
 
 model RotaWorkOrder {
-  id                     String                         @id @default(uuid()) @db.Uuid
-  code                   String                         @unique
-  title                  String
-  description            String                         @db.Text
-  operator               RotaWorkOrderOperator
-  workType               RotaWorkOrderType
-  regionId               String                         @db.Uuid
-  provinceId             String                         @db.Uuid
-  siteId                 String                         @db.Uuid
-  mapPinCode             String
-  address                String
-  latitude               Decimal                        @db.Decimal(10, 7)
-  longitude              Decimal                        @db.Decimal(10, 7)
-  requiredPersonnelCount Int                            @default(1)
-  vehicleRequired        Boolean                        @default(false)
-  status                 RotaWorkOrderStatus            @default(pending)
-  priority               RotaWorkOrderPriority          @default(medium)
-  plannedStartAt         DateTime?
-  targetCompletionAt     DateTime?
-  enRouteAt              DateTime?
-  onSiteAt               DateTime?
-  completionReportedAt   DateTime?
-  billableSeconds        Int?
-  createdById            String                         @db.Uuid
-  currentPersonnelId     String?                        @db.Uuid
-  requiresReapproval     Boolean                        @default(false)
-  reapprovalRequestedAt  DateTime?
-  rotaChatGroupId        String?                        @unique @db.Uuid
-  createdAt              DateTime                       @default(now())
-  updatedAt              DateTime                       @updatedAt
-  region                 RotaRegion                     @relation(fields: [regionId], references: [id], onDelete: Restrict)
-  province               RotaProvince                   @relation(fields: [provinceId], references: [id], onDelete: Restrict)
-  site                   RotaSite                       @relation(fields: [siteId], references: [id], onDelete: Restrict)
-  createdBy              User                           @relation("RotaWorkOrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  currentPersonnel       RotaPersonnelProfile?          @relation("RotaWorkOrderCurrentPersonnel", fields: [currentPersonnelId], references: [id], onDelete: SetNull)
-  assignments            RotaWorkOrderAssignment[]
-  candidates             RotaWorkOrderCandidate[]
-  eligibleVehicles       RotaWorkOrderEligibleVehicle[]
-  declines               RotaWorkOrderDecline[]
-  audits                 RotaWorkOrderAudit[]
-  vehicleAssignments     RotaVehicleAssignment[]
-  integrationEvents      RotaIntegrationEvent[]
-  checklistItems         RotaWorkOrderChecklistItem[]
+  id                        String                                  @id @default(uuid()) @db.Uuid
+  code                      String                                  @unique
+  title                     String
+  description               String                                  @db.Text
+  operator                  RotaWorkOrderOperator
+  workType                  RotaWorkOrderType
+  regionId                  String                                  @db.Uuid
+  provinceId                String                                  @db.Uuid
+  siteId                    String                                  @db.Uuid
+  mapPinCode                String
+  address                   String
+  latitude                  Decimal                                 @db.Decimal(10, 7)
+  longitude                 Decimal                                 @db.Decimal(10, 7)
+  requiredPersonnelCount    Int                                     @default(1)
+  vehicleRequired           Boolean                                 @default(false)
+  status                    RotaWorkOrderStatus                     @default(pending)
+  priority                  RotaWorkOrderPriority                   @default(medium)
+  plannedStartAt            DateTime?
+  targetCompletionAt        DateTime?
+  enRouteAt                 DateTime?
+  onSiteAt                  DateTime?
+  completionReportedAt      DateTime?
+  billableSeconds           Int?
+  createdById               String                                  @db.Uuid
+  currentPersonnelId        String?                                 @db.Uuid
+  requiresReapproval        Boolean                                 @default(false)
+  reapprovalRequestedAt     DateTime?
+  rotaChatGroupId           String?                                 @unique @db.Uuid
+  createdAt                 DateTime                                @default(now())
+  updatedAt                 DateTime                                @updatedAt
+  region                    RotaRegion                              @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  province                  RotaProvince                            @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  site                      RotaSite                                @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  createdBy                 User                                    @relation("RotaWorkOrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  currentPersonnel          RotaPersonnelProfile?                   @relation("RotaWorkOrderCurrentPersonnel", fields: [currentPersonnelId], references: [id], onDelete: SetNull)
+  assignments               RotaWorkOrderAssignment[]
+  candidates                RotaWorkOrderCandidate[]
+  eligibleVehicles          RotaWorkOrderEligibleVehicle[]
+  declines                  RotaWorkOrderDecline[]
+  audits                    RotaWorkOrderAudit[]
+  vehicleAssignments        RotaVehicleAssignment[]
+  integrationEvents         RotaIntegrationEvent[]
+  checklistItems            RotaWorkOrderChecklistItem[]
+  qualificationRequirements RotaWorkOrderQualificationRequirement[]
+  materials                 RotaWorkOrderMaterial[]
+  artifacts                 RotaWorkOrderArtifact[]
+  handovers                 RotaWorkOrderHandover[]
+  dependencies              RotaWorkOrderDependency[]               @relation("RotaWorkOrderDependencyOwner")
+  requiredBy                RotaWorkOrderDependency[]               @relation("RotaWorkOrderDependencyTarget")
+  templateId                String?                                 @db.Uuid
+  template                  RotaWorkOrderTemplate?                  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  safetyApprovedAt          DateTime?
+  safetyApprovedById        String?                                 @db.Uuid
+  customerApprovalName      String?
+  customerApprovalAt        DateTime?
+  customerApprovalRequired  Boolean                                 @default(false)
+  delayCategory             String?
+  delayReason               String?                                 @db.Text
+  postponedUntil            DateTime?
+  escalationLevel           String?
+  escalationReason          String?                                 @db.Text
+  escalatedAt               DateTime?
 
   @@index([regionId, provinceId, status, createdAt])
   @@index([status, plannedStartAt])
   @@index([status, targetCompletionAt])
   @@index([currentPersonnelId, status])
   @@index([createdById])
+  @@index([templateId])
   @@map("rota_work_orders")
 }
 
-model RotaWorkOrderChecklistItem {
-  id                   String        @id @default(uuid()) @db.Uuid
+model RotaPersonnelQualification {
+  id           String               @id @default(uuid()) @db.Uuid
+  personnelId  String               @db.Uuid
+  code         String
+  title        String
+  expiresAt    DateTime?
+  verifiedAt   DateTime?
+  verifiedById String?              @db.Uuid
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  personnel    RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+  verifiedBy   User?                @relation("RotaPersonnelQualificationVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@unique([personnelId, code])
+  @@index([code, expiresAt])
+  @@map("rota_personnel_qualifications")
+}
+
+model RotaWorkOrderQualificationRequirement {
+  workOrderId String        @db.Uuid
+  code        String
+  title       String
+  workOrder   RotaWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@id([workOrderId, code])
+  @@index([code])
+  @@map("rota_work_order_qualification_requirements")
+}
+
+model RotaWorkOrderMaterial {
+  id            String        @id @default(uuid()) @db.Uuid
+  workOrderId   String        @db.Uuid
+  name          String
+  unit          String
+  plannedAmount Decimal       @db.Decimal(12, 3)
+  usedAmount    Decimal       @default(0) @db.Decimal(12, 3)
+  shortageNote  String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  workOrder     RotaWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([workOrderId])
+  @@map("rota_work_order_materials")
+}
+
+model RotaWorkOrderArtifact {
+  id           String                    @id @default(uuid()) @db.Uuid
+  workOrderId  String                    @db.Uuid
+  kind         RotaWorkOrderArtifactKind
+  title        String
+  note         String?                   @db.Text
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  data         Bytes
+  uploadedById String                    @db.Uuid
+  createdAt    DateTime                  @default(now())
+  workOrder    RotaWorkOrder             @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  uploadedBy   User                      @relation("RotaWorkOrderArtifactUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([workOrderId, kind, createdAt])
+  @@map("rota_work_order_artifacts")
+}
+
+model RotaWorkOrderHandover {
+  id              String                      @id @default(uuid()) @db.Uuid
+  workOrderId     String                      @db.Uuid
+  fromPersonnelId String                      @db.Uuid
+  toPersonnelId   String                      @db.Uuid
+  reason          String                      @db.Text
+  status          RotaWorkOrderHandoverStatus @default(pending)
+  requestedById   String                      @db.Uuid
+  resolvedById    String?                     @db.Uuid
+  resolvedAt      DateTime?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  workOrder       RotaWorkOrder               @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  fromPersonnel   RotaPersonnelProfile        @relation("RotaWorkOrderHandoverFrom", fields: [fromPersonnelId], references: [id], onDelete: Restrict)
+  toPersonnel     RotaPersonnelProfile        @relation("RotaWorkOrderHandoverTo", fields: [toPersonnelId], references: [id], onDelete: Restrict)
+  requestedBy     User                        @relation("RotaWorkOrderHandoverRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  resolvedBy      User?                       @relation("RotaWorkOrderHandoverResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([workOrderId, status, createdAt])
+  @@index([toPersonnelId, status])
+  @@map("rota_work_order_handovers")
+}
+
+model RotaWorkOrderDependency {
   workOrderId          String        @db.Uuid
+  dependsOnWorkOrderId String        @db.Uuid
+  createdAt            DateTime      @default(now())
+  workOrder            RotaWorkOrder @relation("RotaWorkOrderDependencyOwner", fields: [workOrderId], references: [id], onDelete: Cascade)
+  dependsOnWorkOrder   RotaWorkOrder @relation("RotaWorkOrderDependencyTarget", fields: [dependsOnWorkOrderId], references: [id], onDelete: Restrict)
+
+  @@id([workOrderId, dependsOnWorkOrderId])
+  @@index([dependsOnWorkOrderId])
+  @@map("rota_work_order_dependencies")
+}
+
+model RotaWorkOrderTemplate {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String          @unique
+  description String?         @db.Text
+  config      Json
+  createdById String          @db.Uuid
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  createdBy   User            @relation("RotaWorkOrderTemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  workOrders  RotaWorkOrder[]
+
+  @@index([createdById, updatedAt])
+  @@map("rota_work_order_templates")
+}
+
+model RotaWorkOrderChecklistItem {
+  id                   String                      @id @default(uuid()) @db.Uuid
+  workOrderId          String                      @db.Uuid
   title                String
-  description          String?       @db.Text
+  description          String?                     @db.Text
   position             Int
-  required             Boolean       @default(true)
-  evidenceRequired     Boolean       @default(false)
-  evidenceNote         String?       @db.Text
+  required             Boolean                     @default(true)
+  evidenceRequired     Boolean                     @default(false)
+  stage                RotaWorkOrderChecklistStage @default(operational)
+  evidenceNote         String?                     @db.Text
   evidenceFileName     String?
   evidenceMimeType     String?
   evidenceFileSize     Int?
   evidenceData         Bytes?
   evidenceUploadedAt   DateTime?
-  evidenceUploadedById String?       @db.Uuid
+  evidenceUploadedById String?                     @db.Uuid
   completedAt          DateTime?
-  completedById        String?       @db.Uuid
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
-  workOrder            RotaWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  completedBy          User?         @relation("RotaWorkOrderChecklistCompleter", fields: [completedById], references: [id], onDelete: SetNull)
-  evidenceUploadedBy   User?         @relation("RotaWorkOrderChecklistEvidenceUploader", fields: [evidenceUploadedById], references: [id], onDelete: SetNull)
+  completedById        String?                     @db.Uuid
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+  workOrder            RotaWorkOrder               @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  completedBy          User?                       @relation("RotaWorkOrderChecklistCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  evidenceUploadedBy   User?                       @relation("RotaWorkOrderChecklistEvidenceUploader", fields: [evidenceUploadedById], references: [id], onDelete: SetNull)
 
   @@unique([workOrderId, position])
   @@index([workOrderId, completedAt])

@@ -88,7 +88,11 @@ export interface WorkOrderAuditEntry {
     | 'reapproval_accepted'
     | 'reapproval_rejected'
     | 'status_changed'
-    | 'checklist_updated';
+    | 'checklist_updated'
+    | 'operations_updated'
+    | 'handover_requested'
+    | 'handover_resolved'
+    | 'escalated';
   actorId: string;
   actorName?: string;
   actorRole: string;
@@ -103,6 +107,7 @@ export interface WorkOrderChecklistItem {
   position: number;
   required: boolean;
   evidenceRequired: boolean;
+  stage?: 'operational' | 'pre_start_safety' | 'completion';
   evidenceNote?: string;
   evidenceFileName?: string;
   evidenceMimeType?: string;
@@ -119,6 +124,49 @@ export interface CreateWorkOrderChecklistItemInput {
   description?: string;
   required?: boolean;
   evidenceRequired?: boolean;
+  stage?: 'operational' | 'pre_start_safety' | 'completion';
+}
+
+export interface WorkOrderQualification {
+  code: string;
+  title: string;
+}
+
+export interface WorkOrderMaterial {
+  id: string;
+  name: string;
+  unit: string;
+  plannedAmount: number;
+  usedAmount: number;
+  shortageNote?: string;
+}
+
+export interface WorkOrderArtifact {
+  id: string;
+  kind:
+    | 'document'
+    | 'damage_photo'
+    | 'customer_signature'
+    | 'customer_approval_photo';
+  title: string;
+  note?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedById: string;
+  createdAt: string;
+}
+
+export interface WorkOrderHandover {
+  id: string;
+  fromPersonnelId: string;
+  fromPersonnelName: string;
+  toPersonnelId: string;
+  toPersonnelName: string;
+  reason: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
+  createdAt: string;
+  resolvedAt?: string;
 }
 
 export interface UpdateWorkOrderChecklistItemInput {
@@ -183,6 +231,24 @@ export interface WorkOrder {
   reapprovalRequestedAt?: string;
   auditTrail: WorkOrderAuditEntry[];
   checklistItems: WorkOrderChecklistItem[];
+  qualificationRequirements?: WorkOrderQualification[];
+  materials?: WorkOrderMaterial[];
+  artifacts?: WorkOrderArtifact[];
+  handovers?: WorkOrderHandover[];
+  dependencyIds?: string[];
+  blockedByDependency?: boolean;
+  templateId?: string;
+  safetyApprovedAt?: string;
+  safetyApprovedById?: string;
+  customerApprovalName?: string;
+  customerApprovalAt?: string;
+  customerApprovalRequired?: boolean;
+  delayCategory?: string;
+  delayReason?: string;
+  postponedUntil?: string;
+  escalationLevel?: string;
+  escalationReason?: string;
+  escalatedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -205,6 +271,11 @@ export interface CreateWorkOrderInput {
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
   checklistItems?: CreateWorkOrderChecklistItemInput[];
+  qualificationRequirements?: WorkOrderQualification[];
+  materials?: Array<{ name: string; unit: string; plannedAmount: number }>;
+  dependencyIds?: string[];
+  templateId?: string;
+  customerApprovalRequired?: boolean;
   plannedStartAt?: string;
   targetCompletionAt?: string;
   priority?: WorkOrderPriority;
@@ -218,6 +289,8 @@ export interface ClaimWorkOrderInput {
 
 export interface UpdateWorkOrderStatusInput {
   status: WorkOrderStatus;
+  reason?: string;
+  category?: string;
 }
 
 export interface UpdateWorkOrderInput {
@@ -239,6 +312,14 @@ export interface UpdateWorkOrderInput {
   plannedStartAt?: string;
   targetCompletionAt?: string;
   priority?: WorkOrderPriority;
+  qualificationRequirements?: WorkOrderQualification[];
+  materials?: Array<{ name: string; unit: string; plannedAmount: number }>;
+  dependencyIds?: string[];
+  templateId?: string;
+  customerApprovalRequired?: boolean;
+  delayCategory?: string;
+  delayReason?: string;
+  postponedUntil?: string;
 }
 
 export interface RespondToReapprovalInput {

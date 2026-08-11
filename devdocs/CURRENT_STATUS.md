@@ -2,6 +2,20 @@
 
 ## v0.2 uygulama güncellemesi - 11 Ağustos 2026
 
+- V0.2 saha operasyon paketi tamamlandı. Personel sertifikaları iş kabulünde doğrulanır;
+  zorunlu iş güvenliği maddeleri sahaya geçişi, zorunlu genel maddeler bitirme bildirimini
+  engeller.
+- İş emrinde malzeme planı/kullanımı, eksik malzeme notu, teknik dosya, hasar fotoğrafı,
+  müşteri imzası ve teslim fotoğrafı tutulur. Müşteri onayı zorunlu seçilen iş kanıt
+  yüklenmeden yönetim tarafından kapatılamaz.
+- İş devri yönetici onaylıdır; atama geçmişi korunur. İş bağımlılıkları kabulü bloke eder;
+  gecikme, erteleme ve escalation bilgileri kalıcı ve denetlenebilirdir.
+- İş emri şablonları, çevrimdışı oluşturma kuyruğu, CSV export, yazdır/PDF ve açıklamalı
+  iptal akışı eklendi. Personel sertifikaları yönetim ekranından doğrulanabilir.
+- `20260811234500_field_operations_pack` gerçek Docker PostgreSQL'e uygulandı. API
+  `76/76`, web `29/29`, iki production build, 31 migration ve veritabanı audit'i geçti;
+  yeni rotalar gerçek superadmin tokenıyla smoke test edildi.
+
 - Opsiyonel AI, bildirim/escalation ve harici takvim entegrasyonları dışındaki v0.2
   backlog tamamlandı. RotaTakip ana menüsüne planlanan başlangıç ve hedef bitişleri
   öncelik/SLA bilgisiyle gösteren responsive operasyon ajandası eklendi.
