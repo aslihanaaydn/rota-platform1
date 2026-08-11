@@ -2,6 +2,12 @@
 
 ## v0.2 uygulama güncellemesi - 11 Ağustos 2026
 
+- İş emrine planlanan başlangıç ve hedef bitiş zamanı eklendi. Başlangıç gecikmesi,
+  yaklaşan hedef, SLA ihlali ve zamanında tamamlanma API tarafından canlı hesaplanır.
+- Yönetim genel bakışında SLA dikkat sayacı, durum rozeti ve bölge/il/saha/iş tipi
+  filtreleri; iş detayında plan ve hedef zamanları bulunur.
+- Yeni migration: `20260811223000_work_order_sla`. API testi `75/75`, production
+  build, gerçek PostgreSQL migration ve platform readiness temizdir.
 - İş emrine sıralı kontrol listesi eklendi. Maddeler zorunlu/isteğe bağlı ve kanıt
   notu gerekli olacak şekilde tanımlanabilir; tamamlayan kullanıcı ile zaman damgası
   PostgreSQL'de saklanır.
@@ -20,9 +26,11 @@
   desteklenir; araç gereken işte uygun araç zorunludur ve iş başına en fazla bir
   aktif araç veritabanı indeksiyle korunur.
 - Coğrafi erişim demo e-postalarından çıkarılıp kalıcı kapsam verisine taşındı.
-  Normal personel sabit kapsamlıdır; `isGlobalScope` personel tüm haritayı görebilir.
-- Demo seed üç `*.superpersonel@rota.demo` hesabı ve demo işlerin aday/araç
-  listelerini üretir.
+  Normal roller bölge/il/saha kapsamıyla sınırlıdır; `isGlobalScope` taşıyan yönetici
+  veya personel hesabı rol yetkilerini koruyarak tüm haritayı görebilir.
+- Demo seed 27 Rota hesabı üretir: üç admin ve her admin dışı rol için normal/global
+  çiftler. Admin doğrudan globaldir; `superbolge`, `superil`, `supersaha` ve
+  `superpersonel` hesapları tüm demo coğrafyasını görür.
 - Eski global `*.personel@rota.demo` UUID'leri ve ilişkileri `superpersonel`
   kimliğine taşınır. Yeni normal personeller yalnız kendi sahalarındaki işlere
   adaydır; yöneticiler bölge, il veya saha yetki alanları dışındaki veriyi göremez.
@@ -31,7 +39,7 @@
   `20260811200000_global_personnel_scope`.
 - Prisma şeması, RotaTakip API unit testleri `68/68`, web testleri `29/29`,
   production build ve gerçek PostgreSQL kalıcılık testleri `6/6` temizdir.
-- Docker PostgreSQL üzerinde 28 migration uygulandı; veritabanı denetimi 55 indeks
+- Docker PostgreSQL üzerinde 29 migration uygulandı; veritabanı denetimi 55 indeks
   ve 27 foreign key ile geçti. RotaChat/RotaTakip readiness kontrollerinin tamamı
   başarılıdır.
 

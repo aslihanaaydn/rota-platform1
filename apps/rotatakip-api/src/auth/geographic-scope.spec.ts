@@ -22,16 +22,24 @@ describe('canAccessGeographicScope', () => {
     ).toBe(true);
   });
 
-  it('allows personnel with explicit global scope to access every region', () => {
-    expect(
-      canAccessGeographicScope(
-        { ...user('personnel'), globalScope: true },
-        'Eastern Anatolia',
-        'Erzurum',
-        'site-99',
-      ),
-    ).toBe(true);
-  });
+  it.each([
+    'region_manager',
+    'province_manager',
+    'field_manager',
+    'personnel',
+  ] as const)(
+    'allows %s with explicit global scope to access every region',
+    (role) => {
+      expect(
+        canAccessGeographicScope(
+          { ...user(role), globalScope: true },
+          'Eastern Anatolia',
+          'Erzurum',
+          'site-99',
+        ),
+      ).toBe(true);
+    },
+  );
 
   it('does not infer global scope from a demo email address', () => {
     expect(

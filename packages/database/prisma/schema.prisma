@@ -363,6 +363,8 @@ model RotaWorkOrder {
   requiredPersonnelCount Int                            @default(1)
   vehicleRequired        Boolean                        @default(false)
   status                 RotaWorkOrderStatus            @default(pending)
+  plannedStartAt         DateTime?
+  targetCompletionAt     DateTime?
   enRouteAt              DateTime?
   onSiteAt               DateTime?
   completionReportedAt   DateTime?
@@ -389,6 +391,8 @@ model RotaWorkOrder {
   checklistItems         RotaWorkOrderChecklistItem[]
 
   @@index([regionId, provinceId, status, createdAt])
+  @@index([status, plannedStartAt])
+  @@index([status, targetCompletionAt])
   @@index([currentPersonnelId, status])
   @@index([createdById])
   @@map("rota_work_orders")

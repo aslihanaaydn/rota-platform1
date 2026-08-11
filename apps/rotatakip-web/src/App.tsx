@@ -244,6 +244,17 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 type WorkStatus =
   "waiting" | "staffing" | "active" | "approval" | "completed" | "cancelled";
 
+type SlaStatus =
+  | "unscheduled"
+  | "on_track"
+  | "approaching"
+  | "overdue"
+  | "breached"
+  | "met"
+  | "cancelled";
+
+type SlaFilter = "all" | "attention" | "approaching" | "overdue" | "breached";
+
 type WorkOrder = {
   id: string;
   code: string;
@@ -292,6 +303,10 @@ type WorkOrder = {
   requiresReapproval: boolean;
   auditTrail: WorkOrderAuditEntry[];
   checklistItems: WorkOrderChecklistItem[];
+  plannedStartAt?: string;
+  targetCompletionAt?: string;
+  slaStatus: SlaStatus;
+  minutesUntilDeadline?: number;
 };
 
 type WorkOrderChecklistItem = {
@@ -369,6 +384,10 @@ type ApiWorkOrder = {
   requiresReapproval: boolean;
   auditTrail?: WorkOrderAuditEntry[];
   checklistItems?: WorkOrderChecklistItem[];
+  plannedStartAt?: string;
+  targetCompletionAt?: string;
+  slaStatus: SlaStatus;
+  minutesUntilDeadline?: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -427,6 +446,23 @@ const workTypeLabels: Record<string, readonly [string, string]> = {
   fuel_supply: ["Yakıt takviyesi", "Fuel supply"],
   periodic_maintenance: ["Periyodik bakım", "Periodic maintenance"],
   site_inspection: ["Saha kontrolü", "Site inspection"],
+};
+
+const slaStatusLabels: Record<SlaStatus, readonly [string, string]> = {
+  unscheduled: ["Planlanmadı", "Unscheduled"],
+  on_track: ["Plan dahilinde", "On track"],
+  approaching: ["Hedef yaklaşıyor", "Deadline approaching"],
+  overdue: ["Başlangıç gecikti", "Start overdue"],
+  breached: ["SLA ihlali", "SLA breached"],
+  met: ["SLA karşılandı", "SLA met"],
+  cancelled: ["İptal edildi", "Cancelled"],
+};
+
+const toDateTimeLocalValue = (value?: string) => {
+  if (!value) return "";
+  const date = new Date(value);
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 };
 
 function toUiWorkOrder(
@@ -489,6 +525,10 @@ function toUiWorkOrder(
     requiresReapproval: workOrder.requiresReapproval,
     auditTrail: workOrder.auditTrail ?? [],
     checklistItems: workOrder.checklistItems ?? [],
+    plannedStartAt: workOrder.plannedStartAt,
+    targetCompletionAt: workOrder.targetCompletionAt,
+    slaStatus: workOrder.slaStatus,
+    minutesUntilDeadline: workOrder.minutesUntilDeadline,
   };
 }
 
@@ -801,6 +841,29 @@ function WorkOrderDetailDialog({
     }
     const requiredPersonnelCount = Number(form.get("personnelCount"));
     const vehicleRequired = form.get("vehicleRequired") === "on";
+    const plannedStartValue = String(form.get("plannedStartAt") ?? "");
+    const targetCompletionValue = String(form.get("targetCompletionAt") ?? "");
+    if (Boolean(plannedStartValue) !== Boolean(targetCompletionValue)) {
+      setError(
+        text(
+          "Planlanan başlangıç ve hedef bitiş birlikte girilmelidir.",
+          "Planned start and target completion must be entered together.",
+        ),
+      );
+      return;
+    }
+    if (
+      plannedStartValue &&
+      new Date(targetCompletionValue) <= new Date(plannedStartValue)
+    ) {
+      setError(
+        text(
+          "Hedef bitiş planlanan başlangıçtan sonra olmalıdır.",
+          "Target completion must be later than planned start.",
+        ),
+      );
+      return;
+    }
 
     setError("");
     setIsSaving(true);
@@ -823,6 +886,14 @@ function WorkOrderDetailDialog({
           longitude: site.longitude,
           requiredPersonnelCount,
           vehicleRequired,
+          ...(plannedStartValue
+            ? {
+                plannedStartAt: new Date(plannedStartValue).toISOString(),
+                targetCompletionAt: new Date(
+                  targetCompletionValue,
+                ).toISOString(),
+              }
+            : {}),
         }),
       });
       const result = (await response.json()) as
@@ -904,7 +975,6 @@ function WorkOrderDetailDialog({
                   name="siteId"
                   value={siteId}
                   onChange={(event) => setSiteId(event.target.value)}
-                  required
                 >
                   {sites.map((site) => (
                     <option key={site.id} value={site.id}>
@@ -921,6 +991,27 @@ function WorkOrderDetailDialog({
                   min="1"
                   max="20"
                   defaultValue={workOrder.requiredPersonnelCount}
+                />
+              </label>
+            </div>
+            <div className="form-grid schedule-fields">
+              <label className="field">
+                <span>{text("Planlanan başlangıç", "Planned start")}</span>
+                <input
+                  name="plannedStartAt"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(workOrder.plannedStartAt)}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{text("Hedef bitiş", "Target completion")}</span>
+                <input
+                  name="targetCompletionAt"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(
+                    workOrder.targetCompletionAt,
+                  )}
                   required
                 />
               </label>
@@ -1009,6 +1100,30 @@ function WorkOrderDetailDialog({
                   {workOrder.vehicleRequired
                     ? text("Zorunlu", "Required")
                     : text("İsteğe bağlı", "Optional")}
+                </strong>
+              </div>
+              <div>
+                <span>{text("Planlanan başlangıç", "Planned start")}</span>
+                <strong>
+                  {workOrder.plannedStartAt
+                    ? formatDate(workOrder.plannedStartAt)
+                    : text("Planlanmadı", "Unscheduled")}
+                </strong>
+              </div>
+              <div>
+                <span>{text("Hedef bitiş", "Target completion")}</span>
+                <strong>
+                  {workOrder.targetCompletionAt
+                    ? formatDate(workOrder.targetCompletionAt)
+                    : text("Planlanmadı", "Unscheduled")}
+                </strong>
+              </div>
+              <div>
+                <span>{text("SLA durumu", "SLA status")}</span>
+                <strong>
+                  <span className={`sla-badge sla-${workOrder.slaStatus}`}>
+                    {localizedLabel(slaStatusLabels, workOrder.slaStatus, text)}
+                  </span>
                 </strong>
               </div>
             </div>
@@ -3614,6 +3729,11 @@ function App() {
   const [sites, setSites] = useState<SiteRecord[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | WorkStatus>("all");
+  const [slaFilter, setSlaFilter] = useState<SlaFilter>("all");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [provinceFilter, setProvinceFilter] = useState("");
+  const [siteFilter, setSiteFilter] = useState("");
+  const [workTypeFilter, setWorkTypeFilter] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [chatWorkOrder, setChatWorkOrder] = useState<WorkOrder | null>(null);
   const [detailWorkOrderId, setDetailWorkOrderId] = useState<string | null>(
@@ -3740,9 +3860,31 @@ function App() {
     return workOrders.filter((workOrder) => {
       const matchesFilter =
         activeFilter === "all" || workOrder.status === activeFilter;
-      return matchesFilter && matchesWorkOrderSearch(workOrder, search);
+      const matchesSla =
+        slaFilter === "all" ||
+        (slaFilter === "attention"
+          ? ["approaching", "overdue", "breached"].includes(workOrder.slaStatus)
+          : workOrder.slaStatus === slaFilter);
+      return (
+        matchesFilter &&
+        matchesSla &&
+        (!regionFilter || workOrder.region === regionFilter) &&
+        (!provinceFilter || workOrder.province === provinceFilter) &&
+        (!siteFilter || workOrder.siteId === siteFilter) &&
+        (!workTypeFilter || workOrder.workType === workTypeFilter) &&
+        matchesWorkOrderSearch(workOrder, search)
+      );
     });
-  }, [activeFilter, search, workOrders]);
+  }, [
+    activeFilter,
+    provinceFilter,
+    regionFilter,
+    search,
+    siteFilter,
+    slaFilter,
+    workOrders,
+    workTypeFilter,
+  ]);
   const waitingCount = workOrders.filter(
     (workOrder) =>
       workOrder.status === "waiting" || workOrder.status === "staffing",
@@ -3764,6 +3906,27 @@ function App() {
   const availableVehicleCount = vehicles.filter(
     (vehicle) => vehicle.status === "available",
   ).length;
+  const slaAttentionCount = workOrders.filter((workOrder) =>
+    ["approaching", "overdue", "breached"].includes(workOrder.slaStatus),
+  ).length;
+  const slaScopeOptions = useMemo(
+    () => ({
+      regions: [
+        ...new Set(
+          workOrders
+            .map((workOrder) => workOrder.region)
+            .filter((value): value is TurkeyRegion => Boolean(value)),
+        ),
+      ].sort(),
+      provinces: [
+        ...new Set(workOrders.map((workOrder) => workOrder.province)),
+      ].sort(),
+      workTypes: [
+        ...new Set(workOrders.map((workOrder) => workOrder.workType)),
+      ].sort(),
+    }),
+    [workOrders],
+  );
 
   if (!session) return <LoginScreen onLogin={setSession} />;
 
@@ -4085,6 +4248,17 @@ function App() {
       .map(String);
     const eligibleVehicleIds = form.getAll("eligibleVehicleIds").map(String);
     const vehicleRequired = form.get("vehicleRequired") === "on";
+    const plannedStartAt = new Date(String(form.get("plannedStartAt")));
+    const targetCompletionAt = new Date(String(form.get("targetCompletionAt")));
+    if (targetCompletionAt <= plannedStartAt) {
+      window.alert(
+        text(
+          "Hedef bitiş planlanan başlangıçtan sonra olmalıdır.",
+          "Target completion must be later than planned start.",
+        ),
+      );
+      return;
+    }
     if (candidatePersonnelIds.length < requiredPersonnelCount) {
       window.alert(
         text(
@@ -4128,6 +4302,8 @@ function App() {
           vehicleRequired,
           candidatePersonnelIds,
           eligibleVehicleIds,
+          plannedStartAt: plannedStartAt.toISOString(),
+          targetCompletionAt: targetCompletionAt.toISOString(),
           checklistItems: draftChecklist.map((item) => ({
             title: item.title.trim(),
             description: item.description.trim() || undefined,
@@ -4665,6 +4841,28 @@ function App() {
                 </small>
               </div>
             </button>
+            <button
+              className="metric-card metric-card-action sla-metric"
+              type="button"
+              onClick={() => {
+                setActiveFilter("all");
+                setSlaFilter("attention");
+              }}
+            >
+              <span className="metric-icon sla-icon">
+                <Clock3 size={20} />
+              </span>
+              <div>
+                <span>{text("SLA dikkati", "SLA attention")}</span>
+                <strong>{slaAttentionCount}</strong>
+                <small>
+                  {text(
+                    "Yaklaşan veya geciken hedefler",
+                    "Approaching or delayed targets",
+                  )}
+                </small>
+              </div>
+            </button>
           </section>
 
           <section className="workspace-grid">
@@ -4710,6 +4908,125 @@ function App() {
                 ))}
               </div>
 
+              <div
+                className="sla-filter-panel"
+                aria-label={text("SLA filtreleri", "SLA filters")}
+              >
+                <label>
+                  <span>{text("SLA", "SLA")}</span>
+                  <select
+                    value={slaFilter}
+                    onChange={(event) =>
+                      setSlaFilter(event.target.value as SlaFilter)
+                    }
+                  >
+                    <option value="all">{text("Tümü", "All")}</option>
+                    <option value="attention">
+                      {text("Dikkat gereken", "Needs attention")}
+                    </option>
+                    <option value="approaching">
+                      {text("Yaklaşıyor", "Approaching")}
+                    </option>
+                    <option value="overdue">
+                      {text("Başlangıç gecikti", "Start overdue")}
+                    </option>
+                    <option value="breached">
+                      {text("İhlal", "Breached")}
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  <span>{text("Bölge", "Region")}</span>
+                  <select
+                    value={regionFilter}
+                    onChange={(event) => {
+                      setRegionFilter(event.target.value);
+                      setProvinceFilter("");
+                      setSiteFilter("");
+                    }}
+                  >
+                    <option value="">{text("Tümü", "All")}</option>
+                    {slaScopeOptions.regions.map((region) => (
+                      <option key={region} value={region}>
+                        {region}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>{text("İl", "Province")}</span>
+                  <select
+                    value={provinceFilter}
+                    onChange={(event) => {
+                      setProvinceFilter(event.target.value);
+                      setSiteFilter("");
+                    }}
+                  >
+                    <option value="">{text("Tümü", "All")}</option>
+                    {slaScopeOptions.provinces.map((province) => (
+                      <option key={province} value={province}>
+                        {province}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>{text("Saha", "Site")}</span>
+                  <select
+                    value={siteFilter}
+                    onChange={(event) => setSiteFilter(event.target.value)}
+                  >
+                    <option value="">{text("Tümü", "All")}</option>
+                    {sites
+                      .filter(
+                        (site) =>
+                          (!regionFilter || site.region === regionFilter) &&
+                          (!provinceFilter || site.province === provinceFilter),
+                      )
+                      .map((site) => (
+                        <option key={site.id} value={site.id}>
+                          {site.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  <span>{text("İş tipi", "Work type")}</span>
+                  <select
+                    value={workTypeFilter}
+                    onChange={(event) => setWorkTypeFilter(event.target.value)}
+                  >
+                    <option value="">{text("Tümü", "All")}</option>
+                    {slaScopeOptions.workTypes.map((workType) => (
+                      <option key={workType} value={workType}>
+                        {workType}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(slaFilter !== "all" ||
+                  regionFilter ||
+                  provinceFilter ||
+                  siteFilter ||
+                  workTypeFilter) && (
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title={text("Filtreleri temizle", "Clear filters")}
+                    aria-label={text("Filtreleri temizle", "Clear filters")}
+                    onClick={() => {
+                      setSlaFilter("all");
+                      setRegionFilter("");
+                      setProvinceFilter("");
+                      setSiteFilter("");
+                      setWorkTypeFilter("");
+                    }}
+                  >
+                    <RotateCcw size={17} />
+                  </button>
+                )}
+              </div>
+
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -4717,6 +5034,7 @@ function App() {
                       <th>{text("İş emri", "Work order")}</th>
                       <th>{text("Konum", "Location")}</th>
                       <th>{text("Durum", "Status")}</th>
+                      <th>SLA</th>
                       <th>{text("Personel", "Personnel")}</th>
                       <th>{text("Oluşturma", "Created")}</th>
                       <th>
@@ -4748,6 +5066,17 @@ function App() {
                           >
                             {getLocalizedWorkOrderStatus(
                               workOrder.apiStatus,
+                              text,
+                            )}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`sla-badge sla-${workOrder.slaStatus}`}
+                          >
+                            {localizedLabel(
+                              slaStatusLabels,
+                              workOrder.slaStatus,
                               text,
                             )}
                           </span>
@@ -4956,6 +5285,20 @@ function App() {
                     min="1"
                     max="20"
                     defaultValue="1"
+                    required
+                  />
+                </label>
+              </div>
+              <div className="form-grid schedule-fields">
+                <label className="field">
+                  <span>{text("Planlanan başlangıç", "Planned start")}</span>
+                  <input name="plannedStartAt" type="datetime-local" required />
+                </label>
+                <label className="field">
+                  <span>{text("Hedef bitiş", "Target completion")}</span>
+                  <input
+                    name="targetCompletionAt"
+                    type="datetime-local"
                     required
                   />
                 </label>

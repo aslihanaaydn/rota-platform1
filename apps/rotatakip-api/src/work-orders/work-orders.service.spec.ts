@@ -38,6 +38,63 @@ describe('WorkOrdersService', () => {
     expect(workOrder.requiredPersonnelCount).toBe(1);
   });
 
+  it('classifies work orders approaching their SLA deadline', async () => {
+    const plannedStartAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const targetCompletionAt = new Date(
+      Date.now() + 3 * 60 * 60 * 1000,
+    ).toISOString();
+
+    const workOrder = await service.create({
+      ...createInput(),
+      plannedStartAt,
+      targetCompletionAt,
+    });
+
+    expect(workOrder).toMatchObject({
+      plannedStartAt,
+      targetCompletionAt,
+      slaStatus: 'approaching',
+    });
+    expect(workOrder.minutesUntilDeadline).toBeGreaterThan(0);
+  });
+
+  it('marks an unstarted work order overdue after its planned start', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      plannedStartAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      targetCompletionAt: new Date(
+        Date.now() + 2 * 60 * 60 * 1000,
+      ).toISOString(),
+    });
+
+    expect(workOrder.slaStatus).toBe('overdue');
+  });
+
+  it('marks a work order breached after its target completion time', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      plannedStartAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+      targetCompletionAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    });
+
+    expect(workOrder.slaStatus).toBe('breached');
+    expect(workOrder.minutesUntilDeadline).toBeLessThan(0);
+  });
+
+  it('rejects an SLA target that is not later than its planned start', async () => {
+    const plannedStartAt = new Date(
+      Date.now() + 2 * 60 * 60 * 1000,
+    ).toISOString();
+
+    await expect(
+      service.create({
+        ...createInput(),
+        plannedStartAt,
+        targetCompletionAt: plannedStartAt,
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('creates multi-person work orders with an explicit staffing target', async () => {
     await expect(
       service.create({ ...createInput(), requiredPersonnelCount: 2 }),

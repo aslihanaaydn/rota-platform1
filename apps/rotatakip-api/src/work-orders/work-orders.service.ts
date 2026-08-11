@@ -117,6 +117,7 @@ export class WorkOrdersService {
     }
 
     return [...this.workOrders.values()]
+      .map((workOrder) => this.refreshSla(workOrder))
       .filter((workOrder) => !status || workOrder.status === status)
       .filter((workOrder) => !actor || this.canRead(workOrder, actor))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -150,7 +151,7 @@ export class WorkOrdersService {
       throw new ForbiddenException(
         'Work order is outside your geographic scope.',
       );
-    return workOrder;
+    return this.refreshSla(workOrder);
   }
 
   async findAuditTrail(
@@ -219,6 +220,12 @@ export class WorkOrdersService {
           longitude: input.longitude,
           requiredPersonnelCount: input.requiredPersonnelCount ?? 1,
           vehicleRequired: input.vehicleRequired ?? false,
+          plannedStartAt: input.plannedStartAt
+            ? new Date(input.plannedStartAt)
+            : null,
+          targetCompletionAt: input.targetCompletionAt
+            ? new Date(input.targetCompletionAt)
+            : null,
           createdById,
           candidates: candidatePersonnelIds.length
             ? {
@@ -281,6 +288,13 @@ export class WorkOrdersService {
       requiredPersonnelCount: input.requiredPersonnelCount ?? 1,
       vehicleRequired: input.vehicleRequired ?? false,
       status: 'pending',
+      plannedStartAt: input.plannedStartAt,
+      targetCompletionAt: input.targetCompletionAt,
+      ...this.calculateSla(
+        input.plannedStartAt,
+        input.targetCompletionAt,
+        'pending',
+      ),
       createdBy: input.createdBy.trim(),
       createdByRole: actor?.role ?? 'system',
       activePersonnelIds: [],
@@ -617,6 +631,10 @@ export class WorkOrdersService {
 
     const workOrder = await this.findOne(id, actor);
     this.assertCreatorOrHigherAuthority(workOrder, actor, 'edit');
+    this.validateSchedule(
+      input.plannedStartAt ?? workOrder.plannedStartAt,
+      input.targetCompletionAt ?? workOrder.targetCompletionAt,
+    );
     if (
       input.requiredPersonnelCount !== undefined &&
       input.requiredPersonnelCount !== workOrder.requiredPersonnelCount &&
@@ -651,6 +669,8 @@ export class WorkOrdersService {
       'longitude',
       'requiredPersonnelCount',
       'vehicleRequired',
+      'plannedStartAt',
+      'targetCompletionAt',
     ];
 
     for (const field of editableFields) {
@@ -748,6 +768,12 @@ export class WorkOrdersService {
           longitude: workOrder.longitude,
           requiredPersonnelCount: workOrder.requiredPersonnelCount,
           vehicleRequired: workOrder.vehicleRequired,
+          plannedStartAt: workOrder.plannedStartAt
+            ? new Date(workOrder.plannedStartAt)
+            : null,
+          targetCompletionAt: workOrder.targetCompletionAt
+            ? new Date(workOrder.targetCompletionAt)
+            : null,
           requiresReapproval: workOrder.requiresReapproval,
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
@@ -822,8 +848,9 @@ export class WorkOrdersService {
         evidenceRequired: item.evidenceRequired ?? false,
       }));
     }
+    this.refreshSla(workOrder);
     this.appendAudit(workOrder, 'updated', actor, changes);
-    return workOrder;
+    return this.refreshSla(workOrder);
   }
 
   async respondToReapproval(
@@ -1107,7 +1134,7 @@ export class WorkOrdersService {
     this.appendAudit(workOrder, 'status_changed', actor, {
       status: { previous: previousStatus, next: input.status },
     });
-    return workOrder;
+    return this.refreshSla(workOrder);
   }
 
   async updateChecklistItem(
@@ -1335,7 +1362,7 @@ export class WorkOrdersService {
     this.appendAudit(workOrder, 'status_changed', actor, {
       status: { previous: previousWorkStatus, next: nextStatus },
     });
-    return workOrder;
+    return this.refreshSla(workOrder);
   }
 
   private async claimPersistedWorkOrder(
@@ -1671,6 +1698,14 @@ export class WorkOrdersService {
       requiredPersonnelCount: record.requiredPersonnelCount,
       vehicleRequired: record.vehicleRequired,
       status: record.status,
+      plannedStartAt: record.plannedStartAt?.toISOString(),
+      targetCompletionAt: record.targetCompletionAt?.toISOString(),
+      ...this.calculateSla(
+        record.plannedStartAt?.toISOString(),
+        record.targetCompletionAt?.toISOString(),
+        record.status,
+        record.completionReportedAt?.toISOString(),
+      ),
       enRouteAt: record.enRouteAt?.toISOString(),
       onSiteAt: record.onSiteAt?.toISOString(),
       completionReportedAt: record.completionReportedAt?.toISOString(),
@@ -1981,6 +2016,7 @@ export class WorkOrdersService {
         'requiredPersonnelCount must be an integer between 1 and 20.',
       );
     this.validateChecklistItems(input.checklistItems ?? []);
+    this.validateSchedule(input.plannedStartAt, input.targetCompletionAt);
   }
 
   private validateChecklistItems(
@@ -2057,7 +2093,87 @@ export class WorkOrdersService {
         throw new BadRequestException('vehicleRequired must be a boolean.');
       return value;
     }
+    if (field === 'plannedStartAt' || field === 'targetCompletionAt') {
+      if (value === null || value === '') return undefined;
+      return this.parseDateTime(String(value), field).toISOString();
+    }
     return value;
+  }
+
+  private validateSchedule(
+    plannedStartAt?: string,
+    targetCompletionAt?: string,
+  ): void {
+    if (Boolean(plannedStartAt) !== Boolean(targetCompletionAt)) {
+      throw new BadRequestException(
+        'plannedStartAt and targetCompletionAt must be provided together.',
+      );
+    }
+    if (!plannedStartAt || !targetCompletionAt) return;
+    const planned = this.parseDateTime(plannedStartAt, 'plannedStartAt');
+    const target = this.parseDateTime(targetCompletionAt, 'targetCompletionAt');
+    if (target <= planned) {
+      throw new BadRequestException(
+        'targetCompletionAt must be later than plannedStartAt.',
+      );
+    }
+  }
+
+  private parseDateTime(value: string, field: string): Date {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(`${field} must be a valid date-time.`);
+    }
+    return date;
+  }
+
+  private calculateSla(
+    plannedStartAt: string | undefined,
+    targetCompletionAt: string | undefined,
+    status: WorkOrderStatus,
+    completionReportedAt?: string,
+  ): Pick<WorkOrder, 'slaStatus' | 'minutesUntilDeadline'> {
+    if (!plannedStartAt || !targetCompletionAt) {
+      return { slaStatus: 'unscheduled' };
+    }
+    if (status === 'cancelled') return { slaStatus: 'cancelled' };
+
+    const now = Date.now();
+    const planned = new Date(plannedStartAt).getTime();
+    const target = new Date(targetCompletionAt).getTime();
+    const completion = completionReportedAt
+      ? new Date(completionReportedAt).getTime()
+      : undefined;
+    const minutesUntilDeadline = Math.ceil((target - now) / 60_000);
+
+    if (completion !== undefined || status === 'completed') {
+      return {
+        slaStatus:
+          completion !== undefined && completion <= target ? 'met' : 'breached',
+        minutesUntilDeadline,
+      };
+    }
+    if (now > target) return { slaStatus: 'breached', minutesUntilDeadline };
+    if (now > planned && (status === 'pending' || status === 'staffing')) {
+      return { slaStatus: 'overdue', minutesUntilDeadline };
+    }
+    if (target - now <= 4 * 60 * 60 * 1000) {
+      return { slaStatus: 'approaching', minutesUntilDeadline };
+    }
+    return { slaStatus: 'on_track', minutesUntilDeadline };
+  }
+
+  private refreshSla(workOrder: WorkOrder): WorkOrder {
+    Object.assign(
+      workOrder,
+      this.calculateSla(
+        workOrder.plannedStartAt,
+        workOrder.targetCompletionAt,
+        workOrder.status,
+        workOrder.completionReportedAt,
+      ),
+    );
+    return workOrder;
   }
 
   private assertNonEmpty(value: string, fieldName: string): string {

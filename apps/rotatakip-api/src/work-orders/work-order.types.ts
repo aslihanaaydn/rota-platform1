@@ -30,6 +30,15 @@ export const WORK_ORDER_STATUSES = [
 
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
 
+export type WorkOrderSlaStatus =
+  | 'unscheduled'
+  | 'on_track'
+  | 'approaching'
+  | 'overdue'
+  | 'breached'
+  | 'met'
+  | 'cancelled';
+
 export const WORK_ORDER_ASSIGNMENT_PROGRESS_STATUSES = [
   'accepted',
   'en_route',
@@ -127,6 +136,10 @@ export interface WorkOrder {
   requiredPersonnelCount: number;
   vehicleRequired: boolean;
   status: WorkOrderStatus;
+  plannedStartAt?: string;
+  targetCompletionAt?: string;
+  slaStatus: WorkOrderSlaStatus;
+  minutesUntilDeadline?: number;
   enRouteAt?: string;
   onSiteAt?: string;
   completionReportedAt?: string;
@@ -171,6 +184,8 @@ export interface CreateWorkOrderInput {
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
   checklistItems?: CreateWorkOrderChecklistItemInput[];
+  plannedStartAt?: string;
+  targetCompletionAt?: string;
   createdBy: string;
 }
 
@@ -199,6 +214,8 @@ export interface UpdateWorkOrderInput {
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
   checklistItems?: CreateWorkOrderChecklistItemInput[];
+  plannedStartAt?: string;
+  targetCompletionAt?: string;
 }
 
 export interface RespondToReapprovalInput {

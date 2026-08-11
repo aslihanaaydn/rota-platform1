@@ -210,8 +210,29 @@ async function upsertUsers(primaryLocation, passwordHash) {
   const roleTemplates = [
     { role: "superadmin", slug: "admin", label: "Superadmin" },
     { role: "region_manager", slug: "bolge", label: "Bolge Sorumlusu" },
+    {
+      role: "region_manager",
+      key: "global_region_manager",
+      slug: "superbolge",
+      label: "Super Bolge Sorumlusu",
+      isGlobalScope: true,
+    },
     { role: "province_manager", slug: "il", label: "Il Sorumlusu" },
+    {
+      role: "province_manager",
+      key: "global_province_manager",
+      slug: "superil",
+      label: "Super Il Sorumlusu",
+      isGlobalScope: true,
+    },
     { role: "field_manager", slug: "saha", label: "Saha Sorumlusu" },
+    {
+      role: "field_manager",
+      key: "global_field_manager",
+      slug: "supersaha",
+      label: "Super Saha Sorumlusu",
+      isGlobalScope: true,
+    },
     {
       role: "user",
       key: "global_personnel",
@@ -424,7 +445,7 @@ async function main() {
     seededUsers.emir_superadmin,
   );
   console.log(
-    "Rota Platform demo seed completed: 18 accounts, 7 regions, 14 provinces, 28 sites, 56 vehicles, 28 work orders.",
+    "Rota Platform demo seed completed: 27 accounts, 7 regions, 14 provinces, 28 sites, 56 vehicles, 28 work orders.",
   );
 }
 

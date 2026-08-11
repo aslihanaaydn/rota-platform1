@@ -7,7 +7,7 @@ export function canAccessGeographicScope(
   siteId?: string,
 ): boolean {
   if (user.role === 'superadmin') return true;
-  if (user.role === 'personnel' && user.globalScope) return true;
+  if (user.globalScope) return true;
   if (!user.region || user.region !== region) return false;
   if (user.role === 'region_manager') return true;
   if (user.role === 'personnel') {

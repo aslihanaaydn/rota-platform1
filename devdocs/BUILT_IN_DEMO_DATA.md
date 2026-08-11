@@ -33,22 +33,23 @@ kayıtta görürse sessizce üzerine yazmak yerine çakışma hatası verir.
 
 ## RotaTakip Rol Hesapları
 
-Emir, Gulsima ve Asli için beş rolün tamamı ve birer global süperpersonel oluşturulur.
-Bu 18 hesabın ortak
+Emir, Gulsima ve Asli için birer superadmin; bölge, il, saha ve personel rollerinin
+hem normal hem de global `Süper` karşılıkları oluşturulur. Bu 27 hesabın ortak
 parolası `.env` içindeki `ROTAPLATFORM_DEMO_PASSWORD` değeridir; paylaşılan
 geliştirme ayarında `rota1234` kullanılır.
 
-| Kişi | Superadmin | Bölge sorumlusu | İl sorumlusu | Saha sorumlusu | Personel | Global süperpersonel |
-| --- | --- | --- | --- | --- | --- | --- |
-| Emir | `emir.admin@rota.demo` | `emir.bolge@rota.demo` | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` | `emir.superpersonel@rota.demo` |
-| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo` | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` | `sima.superpersonel@rota.demo` |
-| Asli | `asli.admin@rota.demo` | `asli.bolge@rota.demo` | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` | `asli.superpersonel@rota.demo` |
+| Kişi | Superadmin | Bölge / Süper bölge | İl / Süper il | Saha / Süper saha | Personel / Süper personel |
+| --- | --- | --- | --- | --- | --- |
+| Emir | `emir.admin@rota.demo` | `emir.bolge@rota.demo` / `emir.superbolge@rota.demo` | `emir.il@rota.demo` / `emir.superil@rota.demo` | `emir.saha@rota.demo` / `emir.supersaha@rota.demo` | `emir.personel@rota.demo` / `emir.superpersonel@rota.demo` |
+| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo` / `sima.superbolge@rota.demo` | `sima.il@rota.demo` / `sima.superil@rota.demo` | `sima.saha@rota.demo` / `sima.supersaha@rota.demo` | `sima.personel@rota.demo` / `sima.superpersonel@rota.demo` |
+| Asli | `asli.admin@rota.demo` | `asli.bolge@rota.demo` / `asli.superbolge@rota.demo` | `asli.il@rota.demo` / `asli.superil@rota.demo` | `asli.saha@rota.demo` / `asli.supersaha@rota.demo` | `asli.personel@rota.demo` / `asli.superpersonel@rota.demo` |
 
 Roller sırasıyla `superadmin`, `region_manager`, `province_manager`,
-`field_manager` ve `user` olarak kaydedilir. Superadmin dışındaki 15 hesap için
-personel profili oluşur. Normal `*.personel@rota.demo` hesapları sabit coğrafi
-kapsamda kalır. Yalnız üç `*.superpersonel@rota.demo` hesabında `isGlobalScope`
-açıktır ve bütün demo bölgelerindeki iş, saha ve uygun araçlar görülebilir.
+`field_manager` ve `user` olarak kaydedilir. Superadmin dışındaki 24 hesap için
+personel profili oluşur. Normal hesaplar rolüne göre bölge, il veya saha kapsamıyla
+sınırlıdır. `superbolge`, `superil`, `supersaha` ve `superpersonel` hesaplarında
+`isGlobalScope` açıktır; rol yetkileri değişmeden bütün demo coğrafyası görülebilir.
+Superadmin zaten global erişime sahip olduğundan ayrı bir süper kopyası yoktur.
 
 Önceki sürümde bütün haritayı gören `*.personel@rota.demo` kimlikleri mevcutsa seed
 bu eski UUID'leri ve ilişkilerini `*.superpersonel@rota.demo` adına taşır. Yerel
@@ -122,7 +123,8 @@ npm.cmd run test:demo-accounts
 npm.cmd run platform:check
 ```
 
-İlk komut 15 Rota rol hesabının iki API'de de giriş yapabildiğini doğrular.
+İlk komut 27 Rota rol hesabının iki API'de de giriş yapabildiğini ve normal/global
+kapsam bayraklarının doğru döndüğünü doğrular.
 İkinci komut iki frontend, iki API ve RotaChat Socket.IO yolunu kontrol eder.
 
 Production profilinde demo seed ancak `ALLOW_DEMO_SEED=true` açıkça verilirse
