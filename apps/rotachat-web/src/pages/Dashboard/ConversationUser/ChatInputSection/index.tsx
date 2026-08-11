@@ -25,6 +25,28 @@ import {
   replaceActiveMention,
 } from "../../../../utils/mentions";
 import { useTranslation } from "react-i18next";
+import {
+  executeSlashCommand,
+  getSlashCommands,
+  RotaSlashCommand,
+  RotaSlashCommandResult,
+} from "../../../../api/operations";
+import { useRedux } from "../../../../hooks";
+import { changeTab } from "../../../../redux/actions";
+import {
+  changeSelectedChat,
+  getChannels,
+  getChatUserDetails,
+  getDirectMessages,
+  getFavourites,
+} from "../../../../redux/chats/actions";
+import { TABS } from "../../../../constants";
+import {
+  leaveConversation,
+  toggleArchiveContact,
+  toggleConversationMute,
+  toggleFavouriteContact,
+} from "../../../../api/chats";
 
 // interface
 import { MessagesTypes } from "../../../../data/messages";
@@ -55,6 +77,9 @@ interface IndexProps {
   mentionMembers?: MentionMember[];
   canSend?: boolean;
   disabledMessage?: string;
+  onOpenSearch?: () => void;
+  onOpenCatchUp?: () => void;
+  onOpenDetails?: () => void;
 }
 const Index = ({
   onSend,
@@ -66,8 +91,12 @@ const Index = ({
   mentionMembers = [],
   canSend = true,
   disabledMessage = "Messaging is unavailable in this conversation.",
+  onOpenSearch,
+  onOpenCatchUp,
+  onOpenDetails,
 }: IndexProps) => {
   const { t } = useTranslation();
+  const { dispatch } = useRedux();
   /*
   more menu collapse
   */
@@ -90,6 +119,17 @@ const Index = ({
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const messageInputRef = useRef<HTMLInputElement>(null);
   const [sharedContact, setSharedContact] = useState<any>(null);
+  const [slashCommands, setSlashCommands] = useState<RotaSlashCommand[]>([]);
+  const [activeCommandIndex, setActiveCommandIndex] = useState(0);
+  const [commandResult, setCommandResult] =
+    useState<RotaSlashCommandResult | null>(null);
+  const [commandError, setCommandError] = useState("");
+  const [commandLoading, setCommandLoading] = useState(false);
+  useEffect(() => {
+    void getSlashCommands()
+      .then(setSlashCommands)
+      .catch(() => setSlashCommands([]));
+  }, []);
   useEffect(() => {
     const draft = readMessageDraft(draftKey);
     setText(draft);
@@ -127,10 +167,26 @@ const Index = ({
           mentionSuggestions.length - 1,
         )}`
       : undefined;
+  const slashQuery = text.startsWith("/")
+    ? text.split(/\s/, 1)[0].toLocaleLowerCase("tr-TR")
+    : "";
+  const commandSuggestions = slashQuery
+    ? slashCommands
+        .filter(command =>
+          [command.name, ...(command.aliases ?? [])].some(name =>
+            name.startsWith(slashQuery),
+          ),
+        )
+        .slice(0, 8)
+    : [];
 
   useEffect(() => {
     setActiveMentionIndex(0);
   }, [activeMentionQuery?.query, activeMentionQuery?.start, draftKey]);
+
+  useEffect(() => {
+    setActiveCommandIndex(0);
+  }, [slashQuery, draftKey]);
 
   const selectMention = (member: MentionMember) => {
     if (!activeMentionQuery) {
@@ -152,6 +208,39 @@ const Index = ({
   };
 
   const onMessageKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (commandSuggestions.length && !event.nativeEvent.isComposing) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActiveCommandIndex(
+          current => (current + 1) % commandSuggestions.length,
+        );
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActiveCommandIndex(
+          current =>
+            (current - 1 + commandSuggestions.length) %
+            commandSuggestions.length,
+        );
+        return;
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const command =
+          commandSuggestions[
+            Math.min(activeCommandIndex, commandSuggestions.length - 1)
+          ];
+        updateText(command.usage);
+        setCaretPosition(command.usage.length);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setCaretPosition(-1);
+        return;
+      }
+    }
     if (!mentionSuggestions.length || event.nativeEvent.isComposing) {
       return;
     }
@@ -282,8 +371,85 @@ const Index = ({
     updateText(`${text}${event.emoji}`);
   };
 
+  const navigationTabs: Record<string, TABS> = {
+    admin: TABS.ADMIN,
+    bookmarks: TABS.BOOKMARK,
+    chat: TABS.CHAT,
+    contacts: TABS.CONTACTS,
+    jobs: TABS.JOBS,
+    settings: TABS.SETTINGS,
+    support: TABS.SUPPORT,
+  };
+
+  const runSlashCommand = async () => {
+    setCommandLoading(true);
+    setCommandError("");
+    try {
+      const result = await executeSlashCommand(text.trim());
+      let completedResult = result;
+      if (result.clientAction) {
+        const conversationId = chatUserDetails?.id;
+        if (!conversationId) {
+          throw new Error("Bu komut için açık bir sohbet gerekli.");
+        }
+
+        let message = result.message;
+        if (result.clientAction === "archive") {
+          message = await toggleArchiveContact(conversationId);
+          dispatch(changeSelectedChat(null));
+        } else if (result.clientAction === "mute") {
+          const state: any = await toggleConversationMute(conversationId);
+          message = state?.isMuted
+            ? "Sohbet sessize alındı."
+            : "Sohbet bildirimleri açıldı.";
+          dispatch(getChatUserDetails(conversationId));
+        } else if (result.clientAction === "bookmark") {
+          message = await toggleFavouriteContact(conversationId);
+          dispatch(getFavourites());
+          dispatch(getChatUserDetails(conversationId));
+        } else if (result.clientAction === "leave") {
+          await leaveConversation(conversationId);
+          message = "Gruptan ayrıldınız.";
+          dispatch(changeSelectedChat(null));
+        } else if (result.clientAction === "search") {
+          onOpenSearch?.();
+          message = "Mesaj araması açıldı.";
+        } else if (result.clientAction === "catchup") {
+          onOpenCatchUp?.();
+          message = "Sohbet özeti açıldı.";
+        } else if (result.clientAction === "details") {
+          onOpenDetails?.();
+          message = "Sohbet bilgisi açıldı.";
+        }
+        dispatch(getDirectMessages());
+        dispatch(getChannels());
+        completedResult = { ...result, message };
+      }
+      setCommandResult(completedResult);
+      if (result.navigationTarget && navigationTabs[result.navigationTarget]) {
+        dispatch(changeTab(navigationTabs[result.navigationTarget]));
+      }
+      updateText("", false);
+      setCaretPosition(0);
+      clearMessageDraft(draftKey);
+      onTyping("");
+    } catch (error) {
+      setCommandError(String(error || "Komut çalıştırılamadı."));
+    } finally {
+      setCommandLoading(false);
+    }
+  };
+
   // Submit Message
-  const onSubmit = () => {
+  const onSubmit = async () => {
+    if (text.trim().startsWith("/")) {
+      await runSlashCommand();
+      return;
+    }
+    if (!canSend) {
+      setCommandError(disabledMessage);
+      return;
+    }
     let data: any = {};
     if (text) {
       data["text"] = text;
@@ -381,34 +547,32 @@ const Index = ({
       seconds % 60,
     ).padStart(2, "0")}`;
 
-  if (!canSend) {
-    return (
-      <div className="chat-input-section p-3 p-lg-4">
-        <div className="alert alert-secondary mb-0 d-flex align-items-center gap-2">
-          <i className="bx bx-lock-alt font-size-18" aria-hidden="true"></i>
-          <span>{disabledMessage}</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="chat-input-section p-3 p-lg-4">
       <Form
         id="chatinput-form"
         onSubmit={(e: any) => {
           e.preventDefault();
-          onSubmit();
+          void onSubmit();
         }}
       >
         <div className="row g-0 align-items-center chat-input-row">
           <div className="col-auto">
-            <StartButtons
-              onToggle={onToggle}
-              onEmojiClick={onEmojiClick}
-              setemojiPicker={setemojiPicker}
-              emojiPicker={emojiPicker}
-            />
+            {canSend ? (
+              <StartButtons
+                onToggle={onToggle}
+                onEmojiClick={onEmojiClick}
+                setemojiPicker={setemojiPicker}
+                emojiPicker={emojiPicker}
+              />
+            ) : (
+              <span
+                className="chat-command-lock"
+                title={`${disabledMessage} / komutları kullanılabilir.`}
+              >
+                <i className="bx bx-lock-alt" aria-hidden="true"></i>
+              </span>
+            )}
           </div>
           <div className="col">
             {voiceRecording.status === "recording" ? (
@@ -440,6 +604,40 @@ const Index = ({
                   }
                   activeMentionOptionId={activeMentionOptionId}
                 />
+                {commandSuggestions.length > 0 && (
+                  <div
+                    className="slash-command-suggestions"
+                    role="listbox"
+                    aria-label="Rota komutları"
+                  >
+                    {commandSuggestions.map((command, index) => (
+                      <button
+                        type="button"
+                        className={`slash-command-option${
+                          index === activeCommandIndex ? " active" : ""
+                        }`}
+                        role="option"
+                        aria-selected={index === activeCommandIndex}
+                        key={command.name}
+                        onMouseDown={event => event.preventDefault()}
+                        onMouseEnter={() => setActiveCommandIndex(index)}
+                        onClick={() => {
+                          updateText(command.usage);
+                          setCaretPosition(command.usage.length);
+                          messageInputRef.current?.focus();
+                        }}
+                      >
+                        <span className="slash-command-name">
+                          {command.name}
+                        </span>
+                        <span className="slash-command-description">
+                          {command.description}
+                        </span>
+                        <code>{command.usage}</code>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {mentionSuggestions.length > 0 && activeMentionQuery && (
                   <div
                     className="mention-suggestions"
@@ -482,7 +680,11 @@ const Index = ({
           </div>
           <div className="col-auto">
             <EndButtons
-              disabled={disabled}
+              disabled={
+                disabled ||
+                commandLoading ||
+                (!canSend && !text.trim().startsWith("/"))
+              }
               voiceStatus={voiceRecording.status}
               onStartRecording={onStartRecording}
               onStopRecording={voiceRecording.stop}
@@ -491,6 +693,40 @@ const Index = ({
           </div>
         </div>
       </Form>
+      {commandResult && (
+        <div className="slash-command-result" role="status">
+          <div className="slash-command-result-heading">
+            <div>
+              <span>{commandResult.command}</span>
+              <strong>{commandResult.title}</strong>
+            </div>
+            <button
+              type="button"
+              aria-label="Komut sonucunu kapat"
+              onClick={() => setCommandResult(null)}
+            >
+              <i className="bx bx-x" aria-hidden="true"></i>
+            </button>
+          </div>
+          <p>{commandResult.message}</p>
+          {commandResult.lines?.length ? (
+            <ul>
+              {commandResult.lines.map((line, index) => (
+                <li key={`${index}-${line}`}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+      {commandError && (
+        <Alert
+          color="danger"
+          className="font-size-12 mt-2 mb-0"
+          toggle={() => setCommandError("")}
+        >
+          {commandError}
+        </Alert>
+      )}
       {images.length || files.length ? (
         <Alert
           isOpen={true}

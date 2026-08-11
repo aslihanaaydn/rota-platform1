@@ -2,20 +2,47 @@
 
 ## Aktif v0.2 durumu - 11 Ağustos 2026
 
+Opsiyonel AI, bildirim/escalation ve harici takvim entegrasyonları dışındaki kararlaştırılmış
+v0.2 işleri çalışma ağacında tamamlandı: bitirme bildirimi sonrası sohbet üyeliği korunuyor,
+mesaj menüsünden kaynak bağlantılı iş taslağı açılıyor, RotaTakip operasyon ajandası hazır,
+iş önceliği kalıcı ve checklist maddeleri korumalı gerçek dosya kanıtı kabul ediyor.
+
+`20260811233000_checklist_evidence_files` migration'ı Docker PostgreSQL'e uygulandı.
+RotaTakip API `76/76`, web `29/29`, kalıcılık `6/6`, RotaChat API `89/89` ve web
+`70/70` testleri geçti. Dört production build, Docker image buildleri,
+`55 indeks / 27 FK` veritabanı denetimi ve platform readiness temizdir. Ajanda
+1280 px ve 390 px görünümde taşmasız doğrulandı. Bu çalışma henüz commitlenmedi
+veya pushlanmadı.
+
+RotaChat slash komut katmanı çalışma ağacında geliştirilmektedir. Rol duyarlı komut
+kataloğu, RotaTakip operasyon yürütücüsü, sohbet/arama/özet/bilgi komutları ve özel
+sonuç paneli tamamlandı. Komutlar sohbet mesajı üretmez; RotaTakip son yetki kararını
+mevcut rol ve coğrafi kapsam guard'larıyla verir. RotaChat API `89/89`, web `70/70`,
+iki production build, Docker image/readiness, rol bazlı gerçek API smoke testi ve
+masaüstü/390 px tarayıcı kontrolü temizdir. Bu dilim henüz commitlenmedi veya pushlanmadı.
+
+Komut önerisine tıklama veya `Tab`, balondaki tam kullanım örneğini doldurur. Yeni
+komut katmanının kullanıcı metinleri Türkçeleştirildi. RotaChat İşler ekranında kişisel
+ve ekip ilerleme tekrarları kaldırıldı; ortak durum çubuğu ile son güncelleyen kişi ve
+zamanı korunuyor. Bu son düzenlemeler de çalışma ağacındadır ve henüz commitlenmedi.
+
 `emir/v0.2` üzerindeki checklist dilimi `7e59411` commit'iyle kaydedildi. Sonraki
 commit deadline/SLA sistemini uçtan uca; demo seed'i ise admin dışındaki her rolün
-normal ve global `Süper` karşılığıyla birlikte ekler. Çalışma ağacı temizdir ve bu
-iki yerel commit henüz pushlanmamıştır.
+normal ve global `Süper` karşılığıyla birlikte ekler. Branch origin'in iki commit
+ilerisindedir; slash komut ve ortak ilerleme arayüzü değişiklikleri ayrıca commitlenmemiştir.
 
 Tamamlanan kontroller: RotaTakip API unit testleri `75/75`, production build,
 gerçek PostgreSQL migration, 27/27 demo hesap testi ve tam platform readiness.
 
 Sıradaki işler:
 
-1. Planlı iş oluşturma, SLA filtreleri ve iş detayındaki tarihleri farklı rollerle
-   manuel gözden geçir.
-2. Deadline/SLA diliminden sonra bildirim/escalation genişlemesini değerlendir.
-3. Yalnız kullanıcı istediğinde mevcut iki yerel commit'i pushla.
+1. Yönetici ve personel hesaplarıyla kaynak mesajdan taslak, checklist dosya yükleme,
+   ajanda olayı ve `completed_pending_approval -> completed` akışını kısa manuel kabul
+   turundan geçir.
+2. Kullanıcı onayladığında mevcut v0.2 çalışma ağacını tek veya anlamlı birkaç commit
+   halinde kaydet ve `emir/v0.2` dalına pushla.
+3. AI, bildirim/escalation ve harici takvim entegrasyonları opsiyonel backlog olarak
+   kalsın; ayrı ürün kararı olmadan uygulanmasın.
 
 Son güncelleme: 11 Ağustos 2026
 
@@ -276,7 +303,7 @@ Uygulanan migration:
 `packages/database/prisma/migrations/20260810150000_add_multi_person_work_orders`.
 Araç-sahipliği ve süre migration'ı:
 `packages/database/prisma/migrations/20260811143000_work_vehicle_and_billable_time`.
-Yeni kişi bazlı ilerleme migration'ı:
+Eski assignment uyumluluk alanlarını sağlayan ilerleme migration'ı:
 `packages/database/prisma/migrations/20260811100000_add_assignment_progress`.
 Yeni RotaTakip endpoint'i `POST /api/work-orders/:id/withdraw`, RotaChat köprüsü
 `POST /api/operations/work-orders/:workOrderId/withdraw` yoludur. Kalıcı test

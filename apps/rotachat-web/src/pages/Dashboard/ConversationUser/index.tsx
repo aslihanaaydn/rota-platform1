@@ -776,6 +776,15 @@ const Index = ({ isChannel }: IndexProps) => {
               ? t("chat.groupStatus", { status: chatUserDetails.status })
               : t("chat.memberSendBlocked")
         }
+        onOpenSearch={() => {
+          setIsSearchOpen(true);
+          setIsCatchUpOpen(false);
+        }}
+        onOpenCatchUp={() => {
+          setIsCatchUpOpen(true);
+          setIsSearchOpen(false);
+        }}
+        onOpenDetails={onOpenUserDetails}
       />
     </div>
   );

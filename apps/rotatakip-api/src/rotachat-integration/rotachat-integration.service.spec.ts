@@ -134,7 +134,11 @@ describe('RotaChatIntegrationService group managers', () => {
 
   const createService = (
     creatorRole: string,
-    assignments: Array<{ personnel: { userId: string } }> = [],
+    assignments: Array<{
+      personnel: { userId: string };
+      releasedAt?: Date | null;
+      releaseReason?: string | null;
+    }> = [],
   ) => {
     const syncWorkOrderGroup = jest.fn().mockResolvedValue({
       conversation: { id: 'group-1', status: 'active' },
@@ -242,10 +246,23 @@ describe('RotaChatIntegrationService group managers', () => {
     );
   });
 
-  it('keeps current and released assignment users in the desired chat membership', async () => {
+  it('keeps active and completion-reporting personnel in chat while excluding withdrawn personnel', async () => {
     const { service, syncWorkOrderGroup } = createService('province_manager', [
-      { personnel: { userId: 'current-worker' } },
-      { personnel: { userId: 'released-worker' } },
+      {
+        personnel: { userId: 'current-worker' },
+        releasedAt: null,
+        releaseReason: null,
+      },
+      {
+        personnel: { userId: 'completion-reported-worker' },
+        releasedAt: new Date('2026-08-11T08:00:00.000Z'),
+        releaseReason: 'completion_reported',
+      },
+      {
+        personnel: { userId: 'withdrawn-worker' },
+        releasedAt: new Date('2026-08-11T08:05:00.000Z'),
+        releaseReason: 'withdrawn',
+      },
     ]);
 
     await service.processPendingEvents();
@@ -256,7 +273,7 @@ describe('RotaChatIntegrationService group managers', () => {
           'creator-1',
           'field-manager-1',
           'current-worker',
-          'released-worker',
+          'completion-reported-worker',
         ],
       }),
     );

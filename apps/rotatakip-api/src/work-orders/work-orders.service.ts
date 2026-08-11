@@ -13,11 +13,13 @@ import type { PersonnelRole } from '../personnel/personnel.types';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import type {
   ClaimWorkOrderInput,
+  ChecklistEvidenceDownload,
   CreateWorkOrderInput,
   RespondToReapprovalInput,
   UpdateWorkOrderChecklistItemInput,
   UpdateWorkOrderInput,
   UpdateWorkOrderStatusInput,
+  UploadedChecklistEvidenceFile,
   WorkOrder,
   WorkOrderAuditEntry,
   WorkOrderStatus,
@@ -42,6 +44,15 @@ const ROLE_HIERARCHY: PersonnelRole[] = [
   'region_manager',
   'superadmin',
 ];
+const MAX_CHECKLIST_EVIDENCE_BYTES = 10 * 1024 * 1024;
+const CHECKLIST_EVIDENCE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+const WORK_ORDER_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 const ALLOWED_TRANSITIONS: Readonly<
   Record<WorkOrderStatus, WorkOrderStatus[]>
 > = {
@@ -77,10 +88,32 @@ const WORK_ORDER_INCLUDE = {
   },
   checklistItems: {
     orderBy: { position: 'asc' as const },
-    include: { completedBy: { select: { username: true } } },
+    select: {
+      id: true,
+      workOrderId: true,
+      title: true,
+      description: true,
+      position: true,
+      required: true,
+      evidenceRequired: true,
+      evidenceNote: true,
+      evidenceFileName: true,
+      evidenceMimeType: true,
+      evidenceFileSize: true,
+      evidenceUploadedAt: true,
+      evidenceUploadedById: true,
+      completedAt: true,
+      completedById: true,
+      createdAt: true,
+      updatedAt: true,
+      completedBy: { select: { username: true } },
+    },
   },
   declines: true,
-  audits: { orderBy: { createdAt: 'asc' as const } },
+  audits: {
+    orderBy: { createdAt: 'asc' as const },
+    include: { actor: { select: { username: true } } },
+  },
 } satisfies Prisma.RotaWorkOrderInclude;
 
 type PersistedWorkOrder = Prisma.RotaWorkOrderGetPayload<{
@@ -91,6 +124,10 @@ type PersistedWorkOrder = Prisma.RotaWorkOrderGetPayload<{
 export class WorkOrdersService {
   // This temporary store will be replaced by the persistence layer.
   private readonly workOrders = new Map<string, WorkOrder>();
+  private readonly checklistEvidence = new Map<
+    string,
+    ChecklistEvidenceDownload
+  >();
   private sequence = 0;
   private auditSequence = 0;
 
@@ -211,6 +248,7 @@ export class WorkOrdersService {
           description: input.description.trim(),
           operator: input.operator,
           workType: input.workType,
+          priority: input.priority ?? 'medium',
           regionId: scope.regionId,
           provinceId: scope.provinceId,
           siteId: scope.siteId,
@@ -278,6 +316,7 @@ export class WorkOrdersService {
       description: input.description.trim(),
       operator: input.operator,
       workType: input.workType,
+      priority: input.priority ?? 'medium',
       region: input.region.trim(),
       province: input.province.trim(),
       siteId: input.siteId.trim(),
@@ -671,6 +710,7 @@ export class WorkOrdersService {
       'vehicleRequired',
       'plannedStartAt',
       'targetCompletionAt',
+      'priority',
     ];
 
     for (const field of editableFields) {
@@ -774,6 +814,7 @@ export class WorkOrdersService {
           targetCompletionAt: workOrder.targetCompletionAt
             ? new Date(workOrder.targetCompletionAt)
             : null,
+          priority: workOrder.priority,
           requiresReapproval: workOrder.requiresReapproval,
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
@@ -1167,9 +1208,14 @@ export class WorkOrdersService {
     );
     if (!item) throw new NotFoundException('Checklist item was not found.');
     const evidenceNote = input.evidenceNote?.trim();
-    if (input.completed && item.evidenceRequired && !evidenceNote) {
+    if (
+      input.completed &&
+      item.evidenceRequired &&
+      !evidenceNote &&
+      !item.evidenceFileName
+    ) {
       throw new BadRequestException(
-        'An evidence note is required to complete this checklist item.',
+        'An evidence note or file is required to complete this checklist item.',
       );
     }
     const now = new Date();
@@ -1220,6 +1266,135 @@ export class WorkOrdersService {
       },
     });
     return workOrder;
+  }
+
+  async uploadChecklistEvidence(
+    id: string,
+    itemId: string,
+    file: UploadedChecklistEvidenceFile | undefined,
+    actor: AuthenticatedUser,
+  ): Promise<WorkOrder> {
+    if (actor.role !== 'personnel' || !actor.personnelId) {
+      throw new ForbiddenException(
+        'Only active work-order personnel can upload checklist evidence.',
+      );
+    }
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('An evidence file is required.');
+    }
+    if (
+      file.size > MAX_CHECKLIST_EVIDENCE_BYTES ||
+      file.buffer.length > MAX_CHECKLIST_EVIDENCE_BYTES
+    ) {
+      throw new BadRequestException('Evidence files cannot exceed 10 MB.');
+    }
+    if (!CHECKLIST_EVIDENCE_MIME_TYPES.has(file.mimetype)) {
+      throw new BadRequestException(
+        'Evidence files must be JPEG, PNG, WebP, PDF or plain text.',
+      );
+    }
+    const workOrder = await this.findOne(id, actor);
+    if (!this.isActiveAssignee(workOrder, actor.personnelId)) {
+      throw new ForbiddenException(
+        'Personnel can only upload evidence for their active work order.',
+      );
+    }
+    if (!['accepted', 'en_route', 'on_site'].includes(workOrder.status)) {
+      throw new ConflictException(
+        'Checklist evidence cannot be changed in the current work-order status.',
+      );
+    }
+    const item = workOrder.checklistItems.find(
+      (checklistItem) => checklistItem.id === itemId,
+    );
+    if (!item) throw new NotFoundException('Checklist item was not found.');
+    const fileName = file.originalname.trim().slice(0, 255) || 'evidence-file';
+    const now = new Date();
+
+    if (this.prisma?.enabled) {
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.rotaWorkOrderChecklistItem.update({
+          where: { id: itemId },
+          data: {
+            evidenceFileName: fileName,
+            evidenceMimeType: file.mimetype,
+            evidenceFileSize: file.buffer.length,
+            evidenceData: Uint8Array.from(file.buffer),
+            evidenceUploadedAt: now,
+            evidenceUploadedById: actor.id,
+          },
+        });
+        await transaction.rotaWorkOrderAudit.create({
+          data: {
+            workOrderId: id,
+            action: 'checklist_updated',
+            actorId: await this.resolveAuditActorId(actor.id),
+            actorRole: actor.role,
+            changes: {
+              evidenceFile: {
+                previous: item.evidenceFileName ?? null,
+                next: fileName,
+              },
+            },
+          },
+        });
+      });
+      return this.findOne(id, actor);
+    }
+
+    this.checklistEvidence.set(itemId, {
+      fileName,
+      mimeType: file.mimetype,
+      data: Buffer.from(file.buffer),
+    });
+    item.evidenceFileName = fileName;
+    item.evidenceMimeType = file.mimetype;
+    item.evidenceFileSize = file.buffer.length;
+    item.evidenceUploadedAt = now.toISOString();
+    item.evidenceUploadedById = actor.id;
+    workOrder.updatedAt = now.toISOString();
+    this.appendAudit(workOrder, 'checklist_updated', actor, {
+      evidenceFile: { previous: null, next: fileName },
+    });
+    return workOrder;
+  }
+
+  async downloadChecklistEvidence(
+    id: string,
+    itemId: string,
+    actor: AuthenticatedUser,
+  ): Promise<ChecklistEvidenceDownload> {
+    const workOrder = await this.findOne(id, actor);
+    if (!workOrder.checklistItems.some((item) => item.id === itemId)) {
+      throw new NotFoundException('Checklist item was not found.');
+    }
+    if (this.prisma?.enabled) {
+      const evidence = await this.prisma.rotaWorkOrderChecklistItem.findUnique({
+        where: { id: itemId },
+        select: {
+          evidenceFileName: true,
+          evidenceMimeType: true,
+          evidenceData: true,
+        },
+      });
+      if (
+        !evidence?.evidenceFileName ||
+        !evidence.evidenceMimeType ||
+        !evidence.evidenceData
+      ) {
+        throw new NotFoundException('Checklist evidence was not found.');
+      }
+      return {
+        fileName: evidence.evidenceFileName,
+        mimeType: evidence.evidenceMimeType,
+        data: Buffer.from(evidence.evidenceData),
+      };
+    }
+    const evidence = this.checklistEvidence.get(itemId);
+    if (!evidence) {
+      throw new NotFoundException('Checklist evidence was not found.');
+    }
+    return evidence;
   }
 
   private async updatePersonnelProgress(
@@ -1688,6 +1863,7 @@ export class WorkOrdersService {
       description: record.description,
       operator: record.operator,
       workType: record.workType,
+      priority: record.priority,
       region: record.region.name,
       province: record.province.name,
       siteId: record.site.id,
@@ -1760,6 +1936,11 @@ export class WorkOrdersService {
         required: item.required,
         evidenceRequired: item.evidenceRequired,
         evidenceNote: item.evidenceNote ?? undefined,
+        evidenceFileName: item.evidenceFileName ?? undefined,
+        evidenceMimeType: item.evidenceMimeType ?? undefined,
+        evidenceFileSize: item.evidenceFileSize ?? undefined,
+        evidenceUploadedAt: item.evidenceUploadedAt?.toISOString(),
+        evidenceUploadedById: item.evidenceUploadedById ?? undefined,
         completedAt: item.completedAt?.toISOString(),
         completedById: item.completedById ?? undefined,
         completedByName: item.completedBy?.username,
@@ -1770,6 +1951,7 @@ export class WorkOrdersService {
         id: audit.id,
         action: audit.action,
         actorId: audit.actorId ?? 'system',
+        actorName: audit.actor?.username,
         actorRole: audit.actorRole,
         createdAt: audit.createdAt.toISOString(),
         changes: audit.changes as WorkOrderAuditEntry['changes'],
@@ -2008,6 +2190,11 @@ export class WorkOrdersService {
       throw new BadRequestException('Invalid operator.');
     if (!WORK_ORDER_TYPES.includes(input.workType))
       throw new BadRequestException('Invalid work type.');
+    if (
+      input.priority !== undefined &&
+      !WORK_ORDER_PRIORITIES.includes(input.priority)
+    )
+      throw new BadRequestException('Invalid work order priority.');
     if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude))
       throw new BadRequestException('Coordinates must be valid numbers.');
     const count = input.requiredPersonnelCount ?? 1;
@@ -2096,6 +2283,15 @@ export class WorkOrdersService {
     if (field === 'plannedStartAt' || field === 'targetCompletionAt') {
       if (value === null || value === '') return undefined;
       return this.parseDateTime(String(value), field).toISOString();
+    }
+    if (field === 'priority') {
+      if (
+        !WORK_ORDER_PRIORITIES.includes(
+          value as (typeof WORK_ORDER_PRIORITIES)[number],
+        )
+      )
+        throw new BadRequestException('Invalid work order priority.');
+      return value;
     }
     return value;
   }

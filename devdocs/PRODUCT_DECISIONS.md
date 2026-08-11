@@ -377,7 +377,25 @@ Ayrı bir bildirim merkezi ilk sürüm için zorunlu değildir. Yeniden onay ve
 9. Bot ile RotaChat grubu oluşturma ve üye güncelleme
 10. İş detayında read-only RotaChat iframe
 
-## 14. Açık Konular
+## 14. RotaChat Slash Komutları
+
+- RotaChat mesaj alanı `/` ile başlayan özel komutları normal mesajdan ayırır.
+- Komut öneri balonuna tıklamak veya `Tab` kullanmak, yalnız komut adını değil balonda
+  gösterilen tam kullanım örneğini mesaj alanına doldurur. Kullanıcıya dönük komut dili
+  Türkçedir; teknik API yol ve HTTP yöntemleri gerektiğinde özgün biçimini korur.
+- Komut çıktısı konuşma katılımcılarına gönderilmez; yalnız çağıran kullanıcının
+  arayüzünde geçici sonuç olarak gösterilir.
+- RotaChat'e ait arşiv, sessize alma, sabitleme ve gruptan ayrılma komutları mevcut
+  korumalı sohbet API'lerini kullanır.
+- RotaTakip komutlarında RotaChat API yalnız kimlik köprüsüdür. Paylaşılan veritabanı
+  kullanıcısından kısa ömürlü RotaTakip tokeni üretir; rol, global/coğrafi kapsam ve
+  kaynak sahipliği kontrolleri RotaTakip API tarafından yeniden uygulanır.
+- Gelişmiş `/rota` komutu genel amaçlı iç ağ proxy'si değildir. Yöntem ve kaynak yolu
+  izin listesiyle sınırlıdır; hassas auth/metrics yolları komut katmanına açılmaz.
+- Sohbette mesaj gönderme politikası slash komutlarını engellemez; komutlar konuşmaya
+  içerik eklemediği için salt-okunur gruplarda da kullanılabilir.
+
+## 15. Açık Konular
 
 RotaChat'te arama sekmesi kaldırılmıştır; sohbet içindeki sesli arama, destek,
 mesaj ve yönetim özellikleri korunacaktır. Çalışan bir özellik yalnız düşük

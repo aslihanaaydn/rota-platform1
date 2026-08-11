@@ -870,6 +870,63 @@ describe('WorkOrdersService', () => {
     });
   });
 
+  it('accepts a protected evidence file in place of an evidence note', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [
+        {
+          title: 'Güvenlik fotoğrafını ekle',
+          required: true,
+          evidenceRequired: true,
+        },
+      ],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+    const itemId = workOrder.checklistItems[0].id;
+
+    const withEvidence = await service.uploadChecklistEvidence(
+      workOrder.id,
+      itemId,
+      {
+        originalname: 'saha-kontrolu.txt',
+        mimetype: 'text/plain',
+        size: 18,
+        buffer: Buffer.from('kontrol tamamlandi'),
+      },
+      personnel,
+    );
+
+    expect(withEvidence.checklistItems[0]).toMatchObject({
+      evidenceFileName: 'saha-kontrolu.txt',
+      evidenceMimeType: 'text/plain',
+    });
+    await expect(
+      service.updateChecklistItem(
+        workOrder.id,
+        itemId,
+        { completed: true },
+        personnel,
+      ),
+    ).resolves.toMatchObject({
+      checklistItems: [
+        expect.objectContaining({ completedAt: expect.any(String) }),
+      ],
+    });
+    await expect(
+      service.downloadChecklistEvidence(workOrder.id, itemId, personnel),
+    ).resolves.toMatchObject({
+      fileName: 'saha-kontrolu.txt',
+      mimeType: 'text/plain',
+      data: Buffer.from('kontrol tamamlandi'),
+    });
+  });
+
   it('does not let personnel outside the active team update the checklist', async () => {
     const workOrder = await service.create({
       ...createInput(),

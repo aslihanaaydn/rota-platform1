@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   Building2,
+  CalendarDays,
   CarFront,
   CheckCircle2,
   ChevronDown,
@@ -64,6 +65,29 @@ type AuthSession = {
   };
 };
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3100/api";
+
+type RotaChatWorkDraft = {
+  sourceMessageId: string;
+  sourceUrl: string;
+  title: string;
+  description: string;
+};
+
+const readRotaChatWorkDraft = (): RotaChatWorkDraft | null => {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("draft") !== "rotachat-message") return null;
+  return {
+    sourceMessageId: params.get("sourceMessageId") ?? "",
+    sourceUrl: params.get("sourceUrl") ?? "",
+    title: params.get("title") ?? "",
+    description: params.get("description") ?? "",
+  };
+};
+
+const clearRotaChatWorkDraftUrl = () => {
+  if (!window.location.search) return;
+  window.history.replaceState({}, "", window.location.pathname);
+};
 
 function PreferenceControls({ compact = false }: { compact?: boolean }) {
   const { language, setLanguage, theme, setTheme, text } = useUiPreferences();
@@ -254,6 +278,7 @@ type SlaStatus =
   | "cancelled";
 
 type SlaFilter = "all" | "attention" | "approaching" | "overdue" | "breached";
+type WorkPriority = "low" | "medium" | "high" | "critical";
 
 type WorkOrder = {
   id: string;
@@ -264,6 +289,7 @@ type WorkOrder = {
   workType: string;
   location: string;
   status: WorkStatus;
+  priority: WorkPriority;
   personnel: string;
   createdAt: string;
   updatedAt: string;
@@ -317,6 +343,10 @@ type WorkOrderChecklistItem = {
   required: boolean;
   evidenceRequired: boolean;
   evidenceNote?: string;
+  evidenceFileName?: string;
+  evidenceMimeType?: string;
+  evidenceFileSize?: number;
+  evidenceUploadedAt?: string;
   completedAt?: string;
   completedById?: string;
   completedByName?: string;
@@ -355,6 +385,7 @@ type ApiWorkOrder = {
   longitude: number;
   requiredPersonnelCount: number;
   status: string;
+  priority: WorkPriority;
   enRouteAt?: string;
   onSiteAt?: string;
   completionReportedAt?: string;
@@ -457,6 +488,12 @@ const slaStatusLabels: Record<SlaStatus, readonly [string, string]> = {
   met: ["SLA karşılandı", "SLA met"],
   cancelled: ["İptal edildi", "Cancelled"],
 };
+const priorityLabels: Record<WorkPriority, readonly [string, string]> = {
+  low: ["Düşük", "Low"],
+  medium: ["Orta", "Medium"],
+  high: ["Yüksek", "High"],
+  critical: ["Kritik", "Critical"],
+};
 
 const toDateTimeLocalValue = (value?: string) => {
   if (!value) return "";
@@ -488,6 +525,7 @@ function toUiWorkOrder(
     workType: localizedLabel(workTypeLabels, workOrder.workType, text),
     location: workOrder.address || workOrder.province,
     status: apiStatusToUiStatus[workOrder.status] ?? "waiting",
+    priority: workOrder.priority ?? "medium",
     personnel:
       (personnelNames.length ? personnelNames.join(", ") : undefined) ??
       (workOrder.status === "pending"
@@ -779,11 +817,16 @@ function WorkOrderDetailDialog({
     completed: boolean,
   ) => {
     const evidenceNote = evidenceNotes[item.id]?.trim();
-    if (completed && item.evidenceRequired && !evidenceNote) {
+    if (
+      completed &&
+      item.evidenceRequired &&
+      !evidenceNote &&
+      !item.evidenceFileName
+    ) {
       setError(
         text(
-          "Bu maddeyi tamamlamak için kanıt notu yazın.",
-          "Enter an evidence note before completing this item.",
+          "Bu maddeyi tamamlamak için kanıt notu yazın veya dosya yükleyin.",
+          "Enter an evidence note or upload a file before completing this item.",
         ),
       );
       return;
@@ -828,6 +871,63 @@ function WorkOrderDetailDialog({
       );
     } finally {
       setUpdatingChecklistItemId(null);
+    }
+  };
+
+  const uploadChecklistEvidence = async (
+    item: WorkOrderChecklistItem,
+    file: File,
+  ) => {
+    setError("");
+    setUpdatingChecklistItemId(item.id);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrder.id}/checklist/${item.id}/evidence`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: form,
+        },
+      );
+      const result = (await response.json()) as
+        ApiWorkOrder | { message?: string | string[] };
+      if (!response.ok || !("id" in result)) {
+        const message = "message" in result ? result.message : null;
+        throw new Error(
+          Array.isArray(message)
+            ? message.join(" ")
+            : message || text("Kanıt yüklenemedi.", "Evidence upload failed."),
+        );
+      }
+      onSaved(result);
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : text("Kanıt yüklenemedi.", "Evidence upload failed."),
+      );
+    } finally {
+      setUpdatingChecklistItemId(null);
+    }
+  };
+
+  const downloadChecklistEvidence = async (item: WorkOrderChecklistItem) => {
+    try {
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrder.id}/checklist/${item.id}/evidence`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      if (!response.ok) throw new Error();
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = item.evidenceFileName || "evidence";
+      link.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      setError(text("Kanıt indirilemedi.", "Evidence download failed."));
     }
   };
 
@@ -877,6 +977,7 @@ function WorkOrderDetailDialog({
         body: JSON.stringify({
           title: String(form.get("title")),
           description: String(form.get("description")),
+          priority: String(form.get("priority") || "medium"),
           region: site.region,
           province: site.province,
           siteId: site.id,
@@ -981,6 +1082,18 @@ function WorkOrderDetailDialog({
                       {site.code} — {site.name} — {site.province}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{text("Öncelik", "Priority")}</span>
+                <select name="priority" defaultValue={workOrder.priority}>
+                  {(Object.keys(priorityLabels) as WorkPriority[]).map(
+                    (priority) => (
+                      <option key={priority} value={priority}>
+                        {localizedLabel(priorityLabels, priority, text)}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               <label className="field">
@@ -1126,6 +1239,12 @@ function WorkOrderDetailDialog({
                   </span>
                 </strong>
               </div>
+              <div>
+                <span>{text("Öncelik", "Priority")}</span>
+                <strong>
+                  {localizedLabel(priorityLabels, workOrder.priority, text)}
+                </strong>
+              </div>
             </div>
             <div className="work-detail-description">
               <span>{text("Açıklama", "Description")}</span>
@@ -1175,27 +1294,59 @@ function WorkOrderDetailDialog({
                           <em>{text("Zorunlu", "Required")}</em>
                         )}
                       </label>
-                      {item.evidenceRequired &&
-                        !item.completedAt &&
-                        canUpdateChecklist && (
-                          <label className="work-checklist-evidence">
-                            <span>{text("Kanıt notu", "Evidence note")}</span>
+                      {!item.completedAt && canUpdateChecklist && (
+                        <div className="work-checklist-evidence">
+                          {item.evidenceRequired && (
+                            <label>
+                              <span>{text("Kanıt notu", "Evidence note")}</span>
+                              <input
+                                value={evidenceNotes[item.id] ?? ""}
+                                maxLength={500}
+                                onChange={(event) =>
+                                  setEvidenceNotes((current) => ({
+                                    ...current,
+                                    [item.id]: event.target.value,
+                                  }))
+                                }
+                                placeholder={text(
+                                  "Yapılan kontrolü kısaca açıklayın",
+                                  "Briefly describe the completed check",
+                                )}
+                              />
+                            </label>
+                          )}
+                          <label>
+                            <span>
+                              {text("Fotoğraf veya dosya", "Photo or file")}
+                            </span>
                             <input
-                              value={evidenceNotes[item.id] ?? ""}
-                              maxLength={500}
-                              onChange={(event) =>
-                                setEvidenceNotes((current) => ({
-                                  ...current,
-                                  [item.id]: event.target.value,
-                                }))
-                              }
-                              placeholder={text(
-                                "Yapılan kontrolü kısaca açıklayın",
-                                "Briefly describe the completed check",
-                              )}
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
+                              disabled={updatingChecklistItemId === item.id}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                if (file)
+                                  void uploadChecklistEvidence(item, file);
+                              }}
                             />
                           </label>
-                        )}
+                        </div>
+                      )}
+                      {item.evidenceFileName && (
+                        <button
+                          className="checklist-evidence-file"
+                          type="button"
+                          onClick={() => void downloadChecklistEvidence(item)}
+                        >
+                          <i className="bx bx-paperclip" aria-hidden="true" />
+                          <span>{item.evidenceFileName}</span>
+                          <small>
+                            {item.evidenceFileSize
+                              ? `${Math.ceil(item.evidenceFileSize / 1024)} KB`
+                              : ""}
+                          </small>
+                        </button>
+                      )}
                       {item.completedAt && (
                         <small className="work-checklist-meta">
                           {item.completedByName ??
@@ -3717,6 +3868,144 @@ function ProfileScreen({
   );
 }
 
+type AgendaEvent = {
+  id: string;
+  at: string;
+  kind: "start" | "deadline";
+  workOrder: WorkOrder;
+};
+
+function OperationsAgendaScreen({
+  workOrders,
+  onOpenDetail,
+}: {
+  workOrders: WorkOrder[];
+  onOpenDetail: (workOrderId: string) => void;
+}) {
+  const { text, formatDate } = useUiPreferences();
+  const events = useMemo(() => {
+    const result: AgendaEvent[] = [];
+    for (const workOrder of workOrders) {
+      if (workOrder.plannedStartAt) {
+        result.push({
+          id: `${workOrder.id}-start`,
+          at: workOrder.plannedStartAt,
+          kind: "start",
+          workOrder,
+        });
+      }
+      if (workOrder.targetCompletionAt) {
+        result.push({
+          id: `${workOrder.id}-deadline`,
+          at: workOrder.targetCompletionAt,
+          kind: "deadline",
+          workOrder,
+        });
+      }
+    }
+    return result.sort((left, right) => left.at.localeCompare(right.at));
+  }, [workOrders]);
+  const groups = useMemo(() => {
+    const grouped = new Map<string, AgendaEvent[]>();
+    for (const event of events) {
+      const day = event.at.slice(0, 10);
+      grouped.set(day, [...(grouped.get(day) ?? []), event]);
+    }
+    return [...grouped.entries()];
+  }, [events]);
+
+  return (
+    <section className="assignment-page agenda-page">
+      <div className="page-heading">
+        <div>
+          <h1>{text("Operasyon ajandası", "Operations agenda")}</h1>
+          <p>
+            {text(
+              "Planlanan başlangıçları, hedef bitişleri ve SLA durumlarını takip edin.",
+              "Track planned starts, target completions and SLA status.",
+            )}
+          </p>
+        </div>
+        <span className="count-pill">
+          {text("{{count}} olay", "{{count}} events", {
+            count: events.length,
+          })}
+        </span>
+      </div>
+      {groups.length === 0 ? (
+        <div className="empty-state agenda-empty">
+          <CalendarDays size={28} />
+          <strong>
+            {text("Planlanmış iş bulunmuyor", "No scheduled work")}
+          </strong>
+          <span>
+            {text(
+              "Başlangıç ve hedef bitiş tarihi verilen işler burada görünecek.",
+              "Work with planned start and target completion dates appears here.",
+            )}
+          </span>
+        </div>
+      ) : (
+        <div className="agenda-groups">
+          {groups.map(([day, dayEvents]) => (
+            <section className="agenda-day" key={day}>
+              <header>
+                <CalendarDays size={18} />
+                <h2>{formatDate(`${day}T12:00:00`, { dateStyle: "full" })}</h2>
+                <span>{dayEvents.length}</span>
+              </header>
+              <ol>
+                {dayEvents.map((event) => (
+                  <li key={event.id}>
+                    <time dateTime={event.at}>
+                      {formatDate(event.at, { timeStyle: "short" })}
+                    </time>
+                    <span
+                      className={`agenda-event-kind agenda-event-${event.kind}`}
+                    >
+                      {event.kind === "start"
+                        ? text("Başlangıç", "Start")
+                        : text("Hedef bitiş", "Deadline")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetail(event.workOrder.id)}
+                    >
+                      <strong>{event.workOrder.code}</strong>
+                      <span>{event.workOrder.title}</span>
+                      <small>
+                        {event.workOrder.province} · {event.workOrder.location}
+                      </small>
+                    </button>
+                    <span
+                      className={`priority-badge priority-${event.workOrder.priority}`}
+                    >
+                      {localizedLabel(
+                        priorityLabels,
+                        event.workOrder.priority,
+                        text,
+                      )}
+                    </span>
+                    <span
+                      className={`sla-badge sla-${event.workOrder.slaStatus}`}
+                    >
+                      {localizedLabel(
+                        slaStatusLabels,
+                        event.workOrder.slaStatus,
+                        text,
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const { language, text, formatDate } = useUiPreferences();
   const [session, setSession] = useState<AuthSession | null>(() => {
@@ -3734,7 +4023,10 @@ function App() {
   const [provinceFilter, setProvinceFilter] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
   const [workTypeFilter, setWorkTypeFilter] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [rotaChatDraft] = useState<RotaChatWorkDraft | null>(
+    readRotaChatWorkDraft,
+  );
+  const [isModalOpen, setIsModalOpen] = useState(Boolean(rotaChatDraft));
   const [chatWorkOrder, setChatWorkOrder] = useState<WorkOrder | null>(null);
   const [detailWorkOrderId, setDetailWorkOrderId] = useState<string | null>(
     null,
@@ -3756,6 +4048,7 @@ function App() {
     | "vehicles"
     | "sites"
     | "archive"
+    | "agenda"
     | "workSummary"
     | "integration"
     | "profile"
@@ -3928,6 +4221,16 @@ function App() {
     [workOrders],
   );
 
+  useEffect(() => {
+    if (
+      session &&
+      rotaChatDraft &&
+      getRolePermissions(session.user.role).canCreateWorkOrder
+    ) {
+      setIsModalOpen(true);
+    }
+  }, [rotaChatDraft, session]);
+
   if (!session) return <LoginScreen onLogin={setSession} />;
 
   const permissions = getRolePermissions(session.user.role);
@@ -3955,6 +4258,7 @@ function App() {
     vehicles: text("Araçlar", "Vehicles"),
     sites: text("Saha Kayıtları", "Sites"),
     archive: text("Arşiv", "Archive"),
+    agenda: text("Operasyon ajandası", "Operations Agenda"),
     workSummary: text("Çalışma özeti", "Work Summary"),
     integration: text("Entegrasyon", "Integration"),
     profile: text("Profilim", "My Profile"),
@@ -4304,6 +4608,7 @@ function App() {
           eligibleVehicleIds,
           plannedStartAt: plannedStartAt.toISOString(),
           targetCompletionAt: targetCompletionAt.toISOString(),
+          priority: String(form.get("priority") || "medium"),
           checklistItems: draftChecklist.map((item) => ({
             title: item.title.trim(),
             description: item.description.trim() || undefined,
@@ -4333,6 +4638,7 @@ function App() {
         ...current,
       ]);
       setIsModalOpen(false);
+      clearRotaChatWorkDraftUrl();
       setSelectedSiteId("");
       setDraftChecklist([]);
     } catch (createError) {
@@ -4477,6 +4783,17 @@ function App() {
               <span>{text("Çalışma özeti", "Work summary")}</span>
             </button>
           )}
+          <button
+            className={`nav-item ${activePage === "agenda" ? "active" : ""}`}
+            type="button"
+            onClick={() => {
+              setActivePage("agenda");
+              setIsSidebarOpen(false);
+            }}
+          >
+            <CalendarDays size={19} />
+            <span>{text("Ajanda", "Agenda")}</span>
+          </button>
           <span className="nav-heading management-heading">
             {text("YÖNETİM", "MANAGEMENT")}
           </span>
@@ -4652,6 +4969,12 @@ function App() {
           <ArchiveScreen
             workOrders={filteredWorkOrders}
             onOpenChat={setChatWorkOrder}
+          />
+        )}
+        {activePage === "agenda" && (
+          <OperationsAgendaScreen
+            workOrders={workOrders}
+            onOpenDetail={setDetailWorkOrderId}
           />
         )}
         {activePage === "workSummary" && session.user.role === "personnel" && (
@@ -5179,7 +5502,7 @@ function App() {
         />
       )}
 
-      {isModalOpen && (
+      {isModalOpen && canCreateWorkOrder && (
         <div className="modal-backdrop" role="presentation">
           <section
             className="modal"
@@ -5205,10 +5528,42 @@ function App() {
               </button>
             </div>
             <form onSubmit={handleCreateWorkOrder}>
+              {rotaChatDraft && (
+                <div className="work-draft-source" role="status">
+                  <MessageSquareText size={18} />
+                  <div>
+                    <strong>
+                      {text(
+                        "RotaChat mesajından oluşturulan taslak",
+                        "Draft created from a RotaChat message",
+                      )}
+                    </strong>
+                    <span>
+                      {text(
+                        "Kaynak mesaj: #{{id}}",
+                        "Source message: #{{id}}",
+                        {
+                          id: rotaChatDraft.sourceMessageId,
+                        },
+                      )}
+                    </span>
+                  </div>
+                  {rotaChatDraft.sourceUrl && (
+                    <a
+                      href={rotaChatDraft.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {text("Mesajı aç", "Open message")}
+                    </a>
+                  )}
+                </div>
+              )}
               <label className="field full-field">
                 <span>{text("İş başlığı", "Work title")}</span>
                 <input
                   name="title"
+                  defaultValue={rotaChatDraft?.title}
                   required
                   placeholder={text(
                     "Örn. Jeneratör yakıt takviyesi",
@@ -5220,6 +5575,11 @@ function App() {
                 <span>{text("Açıklama", "Description")}</span>
                 <textarea
                   name="description"
+                  defaultValue={
+                    rotaChatDraft
+                      ? `${rotaChatDraft.description}\n\nRotaChat kaynak mesajı: #${rotaChatDraft.sourceMessageId}\n${rotaChatDraft.sourceUrl}`
+                      : undefined
+                  }
                   rows={3}
                   required
                   placeholder={text(
@@ -5257,6 +5617,18 @@ function App() {
                     <option value="site_inspection">
                       {text("Saha kontrolü", "Site inspection")}
                     </option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{text("Öncelik", "Priority")}</span>
+                  <select name="priority" defaultValue="medium" required>
+                    {(Object.keys(priorityLabels) as WorkPriority[]).map(
+                      (priority) => (
+                        <option key={priority} value={priority}>
+                          {localizedLabel(priorityLabels, priority, text)}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label className="field">

@@ -29,6 +29,7 @@ export const WORK_ORDER_STATUSES = [
 ] as const;
 
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
+export type WorkOrderPriority = 'low' | 'medium' | 'high' | 'critical';
 
 export type WorkOrderSlaStatus =
   | 'unscheduled'
@@ -89,6 +90,7 @@ export interface WorkOrderAuditEntry {
     | 'status_changed'
     | 'checklist_updated';
   actorId: string;
+  actorName?: string;
   actorRole: string;
   createdAt: string;
   changes?: Record<string, { previous: unknown; next: unknown }>;
@@ -102,6 +104,11 @@ export interface WorkOrderChecklistItem {
   required: boolean;
   evidenceRequired: boolean;
   evidenceNote?: string;
+  evidenceFileName?: string;
+  evidenceMimeType?: string;
+  evidenceFileSize?: number;
+  evidenceUploadedAt?: string;
+  evidenceUploadedById?: string;
   completedAt?: string;
   completedById?: string;
   completedByName?: string;
@@ -117,6 +124,19 @@ export interface CreateWorkOrderChecklistItemInput {
 export interface UpdateWorkOrderChecklistItemInput {
   completed: boolean;
   evidenceNote?: string;
+}
+
+export interface UploadedChecklistEvidenceFile {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+}
+
+export interface ChecklistEvidenceDownload {
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
 }
 
 export interface WorkOrder {
@@ -136,6 +156,7 @@ export interface WorkOrder {
   requiredPersonnelCount: number;
   vehicleRequired: boolean;
   status: WorkOrderStatus;
+  priority: WorkOrderPriority;
   plannedStartAt?: string;
   targetCompletionAt?: string;
   slaStatus: WorkOrderSlaStatus;
@@ -186,6 +207,7 @@ export interface CreateWorkOrderInput {
   checklistItems?: CreateWorkOrderChecklistItemInput[];
   plannedStartAt?: string;
   targetCompletionAt?: string;
+  priority?: WorkOrderPriority;
   createdBy: string;
 }
 
@@ -216,6 +238,7 @@ export interface UpdateWorkOrderInput {
   checklistItems?: CreateWorkOrderChecklistItemInput[];
   plannedStartAt?: string;
   targetCompletionAt?: string;
+  priority?: WorkOrderPriority;
 }
 
 export interface RespondToReapprovalInput {

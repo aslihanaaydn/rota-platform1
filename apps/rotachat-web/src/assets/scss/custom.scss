@@ -516,6 +516,139 @@ body[data-bs-theme="dark"] .conversation-shell-management {
   }
 }
 
+.slash-command-suggestions {
+  position: absolute;
+  z-index: 9;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background-color: var(--bs-body-bg);
+  box-shadow: 0 12px 32px rgba(20, 28, 38, 0.22);
+}
+
+.slash-command-option {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(100px, auto) 1fr;
+  gap: 2px 12px;
+  padding: 9px 12px;
+  color: var(--bs-body-color);
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--bs-border-color);
+  background: transparent;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &:hover,
+  &.active {
+    background-color: rgba(var(--bs-primary-rgb), 0.11);
+  }
+
+  code {
+    grid-column: 2;
+    color: var(--bs-secondary-color);
+    font-size: 11px;
+  }
+}
+
+.slash-command-name {
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--bs-primary);
+  font-weight: 700;
+}
+
+.slash-command-description {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-command-result {
+  max-height: min(300px, 38vh);
+  margin-top: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid rgba(var(--bs-primary-rgb), 0.35);
+  border-left: 4px solid var(--bs-primary);
+  border-radius: 4px;
+  background-color: var(--bs-secondary-bg);
+
+  p {
+    margin: 6px 0 0;
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+  }
+
+  li {
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chat-command-lock {
+  align-items: center;
+  color: var(--bs-secondary-color);
+  display: inline-flex;
+  font-size: 20px;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.slash-command-result-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  span {
+    color: var(--bs-primary);
+    font-weight: 700;
+  }
+
+  button {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    padding: 0;
+    color: var(--bs-secondary-color);
+    border: 0;
+    background: transparent;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .slash-command-option {
+    grid-template-columns: 1fr;
+
+    code,
+    .slash-command-name {
+      grid-column: 1;
+      grid-row: auto;
+    }
+  }
+}
+
 .message-mention {
   padding: 0 2px;
   color: var(--bs-primary);

@@ -27,16 +27,21 @@ export interface RotaWorkOrder {
     personnelId: string;
     personnelName?: string;
     progressStatus:
-      | "accepted"
-      | "en_route"
-      | "on_site"
-      | "completed_pending_approval";
+      "accepted" | "en_route" | "on_site" | "completed_pending_approval";
     progressUpdatedAt: string;
     enRouteAt?: string;
     onSiteAt?: string;
     completionReportedAt?: string;
     billableSeconds?: number;
     releasedAt?: string;
+  }>;
+  auditTrail?: Array<{
+    id: string;
+    action: string;
+    actorId: string;
+    actorName?: string;
+    actorRole: string;
+    createdAt: string;
   }>;
   createdAt: string;
   updatedAt?: string;
@@ -68,10 +73,58 @@ export interface RotaOperationsContext {
   region?: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
+}
+
+export interface RotaSlashCommand {
+  name: string;
+  aliases?: string[];
+  description: string;
+  usage: string;
+  category:
+    | "navigation"
+    | "conversation"
+    | "read"
+    | "personnel"
+    | "management"
+    | "advanced";
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
+}
+
+export interface RotaSlashCommandResult {
+  command: string;
+  title: string;
+  message: string;
+  lines?: string[];
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
 }
 
 const getOperationsContext = () =>
   api.get("/operations/context") as unknown as Promise<RotaOperationsContext>;
+
+const getSlashCommands = () =>
+  api.get("/operations/commands") as unknown as Promise<RotaSlashCommand[]>;
+
+const executeSlashCommand = (command: string) =>
+  api.create("/operations/commands/execute", {
+    command,
+  }) as unknown as Promise<RotaSlashCommandResult>;
 
 const getPendingWorkOrders = () =>
   api.get("/operations/work-orders/pending") as unknown as Promise<
@@ -121,6 +174,8 @@ export {
   getAvailableVehicles,
   getCurrentWorkOrder,
   getOperationsContext,
+  getSlashCommands,
+  executeSlashCommand,
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,

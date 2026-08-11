@@ -14,6 +14,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { OperationsService } from "./operations.service";
 import {
   ClaimRotaWorkOrder,
+  ExecuteRotaSlashCommand,
   UpdateRotaWorkOrderStatus,
 } from "./operations.types";
 
@@ -59,6 +60,19 @@ export class OperationsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.operationsService.claimWorkOrder(workOrderId, input, user);
+  }
+
+  @Get("commands")
+  getCommands(@CurrentUser() user: AuthenticatedUser) {
+    return this.operationsService.getSlashCommands(user);
+  }
+
+  @Post("commands/execute")
+  executeCommand(
+    @Body() input: ExecuteRotaSlashCommand,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.executeSlashCommand(input.command, user);
   }
 
   @Post("work-orders/:workOrderId/withdraw")

@@ -2,6 +2,36 @@
 
 ## v0.2 uygulama güncellemesi - 11 Ağustos 2026
 
+- Opsiyonel AI, bildirim/escalation ve harici takvim entegrasyonları dışındaki v0.2
+  backlog tamamlandı. RotaTakip ana menüsüne planlanan başlangıç ve hedef bitişleri
+  öncelik/SLA bilgisiyle gösteren responsive operasyon ajandası eklendi.
+- RotaChat metin, ek ve görsel mesaj menülerinden RotaTakip yeni iş formuna kaynak
+  mesaj kimliği/bağlantısı ve açıklamasıyla taslak aktarılır. Öncelik kalıcı iş emri
+  alanıdır; oluşturma ve düzenleme ekranlarında yönetilir.
+- Checklist kanıtı artık gerçek JPEG/PNG/WebP/PDF/metin dosyası olabilir. 10 MB sınırı,
+  MIME doğrulaması, rol/aktif ekip kontrolü ve korumalı indirme endpointi bulunur.
+- Bitirme bildirimi personeli yeni işe uygun hale getirirken RotaChat iş grubundaki
+  üyeliğini korur. Grup yalnız yetkili yönetimin `completed` kararıyla arşivlenir.
+- Yeni migration `20260811233000_checklist_evidence_files` gerçek PostgreSQL'e
+  uygulandı. Prisma doğrulaması, RotaTakip API `76/76`, web `29/29`, kalıcılık
+  `6/6`, RotaChat API `89/89`, web `70/70`, production/Docker buildleri,
+  veritabanı audit'i ve platform readiness geçti.
+
+- RotaChat mesaj alanına rol duyarlı slash komut paleti eklendi. Sohbet ekranları ve
+  sohbet işlemleri ile RotaTakip iş/araç/saha/personel akışları `/` komutlarıyla
+  çalıştırılabilir.
+- Komut önerisine tıklamak veya `Tab` tuşuna basmak baloncukta gösterilen tam kullanım
+  örneğini mesaj alanına doldurur. Komut açıklamaları, sonuçları, rol/durum adları ve
+  kullanıcıya gösterilen hata metinleri Türkçedir; yönetim durum komutları Türkçe durum
+  adlarını da kabul eder.
+- Komut yanıtları sohbet geçmişine yazılmaz. RotaTakip işlemleri ortak veritabanı
+  kimliğinden üretilen kısa ömürlü token ile hedef API'ye iletilir; global kapsam dahil
+  rol ve coğrafi yetki denetimi hedef serviste korunur.
+- Salt-okunur gruplarda mesaj gönderimi kapalı kalırken komut alanı kullanılabilir.
+  RotaChat API `89/89`, web `70/70`, iki production build, Docker image buildleri ve
+  tam platform readiness temizdir. Personel/il sorumlusu/global personel API smoke
+  testi ile masaüstü ve 390 px tarayıcı görünümü doğrulandı.
+
 - İş emrine planlanan başlangıç ve hedef bitiş zamanı eklendi. Başlangıç gecikmesi,
   yaklaşan hedef, SLA ihlali ve zamanında tamamlanma API tarafından canlı hesaplanır.
 - Yönetim genel bakışında SLA dikkat sayacı, durum rozeti ve bölge/il/saha/iş tipi
@@ -17,9 +47,16 @@
 - Yeni migration: `20260811213000_work_order_checklists`. API testi `68/68`, web
   testi `29/29`, production build ve gerçek API yaz/oku smoke testi temizdir.
 - İş ilerlemesi artık iş emri seviyesinde ortaktır. Kabul edilen ekip üyelerinden
-  herhangi biri ortak durumu ilerletebilir.
+  herhangi biri ortak durumu ilerletebilir. RotaChat iş detayında yinelenen kişisel/ekip
+  ilerleme alanları kaldırıldı; ortak adım çubuğu ile son durum güncellemesini yapan kişi
+  ve zaman korunur.
 - Bitirme bildirimi tüm ekibi yeni iş için müsait yapar; iş, araç ve RotaChat grubu
   yönetim onayına kadar açık kalır.
+- Bilinen P0 sapma: mevcut uygulamada `completed_pending_approval` geçişinde assignment
+  kayıtları serbest bırakıldığı için RotaChat üye senkronizasyonu personeli gruptan
+  çıkarabiliyor. Doğru hedef davranış, personelin grupta kalması ve grubun yalnız
+  yetkili yönetici işi `completed` yaptığında arşivlenmesidir. Düzeltme
+  `devdocs/V0.2_BACKLOG.md` dosyasına alınmıştır.
 - Kalıcı kişisel aday listeleri ve uygun araç listeleri eklendi. Ekip dolduğunda
   bekleyen diğer adaylıklar transaction içinde sona erer.
 - Yeni iş ekranı aday personelleri ve kullanılabilecek araçları seçtirir. Araçsız iş
@@ -888,10 +925,10 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
 - Çok personelli iş için tek aktif ekip aracı zorunluluğu karşılamaya yeterlidir;
   isteyen ekip üyesi aynı iş için ayrı araç seçebilir. Araç atamaları personel
   bazında korunur.
-- Her aktif ekip üyesinin `accepted -> en_route -> on_site ->
-completed_pending_approval` ilerlemesi bağımsız tutulur. Genel iş durumu
-  ekipteki en gerideki aktif aşamadan türetilir; bir kişinin yola çıkması diğerini
-  otomatik yola çıkmış göstermez. Çok personelli işte bireysel ara verme kapalıdır.
+- Ekip tamamlandıktan sonra `accepted -> en_route -> on_site ->
+completed_pending_approval` ilerlemesi iş emri seviyesinde ortaktır. Aktif ekip
+  üyelerinden birinin yaptığı güncelleme tüm iş emrine uygulanır ve güncelleyen kişi
+  audit kaydında saklanır. Çok personelli işte ara verme kapalıdır.
 - Ürün modeli sabit mesai/vardiya yerine coğrafi kapsamlı kişisel aday listesinden
   iş kabul etme ve operasyonel süre takibi olarak kesinleştirildi.
   Vardiya, izin, klasik fazla mesai ve ödeme/hakediş backlogdan çıkarıldı; SLA,

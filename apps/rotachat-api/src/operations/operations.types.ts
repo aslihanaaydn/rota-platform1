@@ -30,6 +30,23 @@ export interface RotaWorkOrder {
     billableSeconds?: number;
     releasedAt?: string;
   }>;
+  auditTrail?: Array<{
+    id: string;
+    action: string;
+    actorId: string;
+    actorName?: string;
+    actorRole: string;
+    createdAt: string;
+  }>;
+  checklistItems?: Array<{
+    id: string;
+    position: number;
+    title: string;
+    required: boolean;
+    evidenceRequired: boolean;
+    completedAt?: string;
+    evidenceNote?: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
 }
@@ -73,4 +90,48 @@ export interface RotaOperationsContext {
   region?: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
+}
+
+export interface RotaSlashCommand {
+  name: string;
+  aliases?: string[];
+  description: string;
+  usage: string;
+  category:
+    | "navigation"
+    | "conversation"
+    | "read"
+    | "personnel"
+    | "management"
+    | "advanced";
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
+}
+
+export interface ExecuteRotaSlashCommand {
+  command: string;
+}
+
+export interface RotaSlashCommandResult {
+  command: string;
+  title: string;
+  message: string;
+  lines?: string[];
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
 }

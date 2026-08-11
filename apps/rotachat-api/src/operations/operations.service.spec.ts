@@ -276,6 +276,7 @@ describe("OperationsService", () => {
               region: { name: "Marmara" },
               province: { name: "İstanbul" },
               siteId: null,
+              isGlobalScope: true,
             },
           })),
         },
@@ -294,6 +295,171 @@ describe("OperationsService", () => {
       region: "Marmara",
       province: "İstanbul",
       siteId: undefined,
+      globalScope: true,
     });
+  });
+
+  it("treats superadmin identities as globally scoped without a personnel profile", async () => {
+    const databasePrisma = {
+      enabled: true,
+      client: {
+        user: {
+          findUnique: jest.fn(async () => ({
+            id: user.id,
+            email: user.email,
+            role: "admin",
+            rotaPersonnelProfile: null,
+          })),
+        },
+      },
+    } as unknown as PrismaService;
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      databasePrisma,
+    );
+
+    await expect(
+      service.executeSlashCommand("/kimim", { ...user, role: UserRole.Admin }),
+    ).resolves.toEqual(
+      expect.objectContaining({ lines: ["Kapsam: Tüm coğrafya"] }),
+    );
+  });
+
+  it("lists only role-appropriate slash commands", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    const commands = await service.getSlashCommands(user);
+
+    expect(commands.map((command) => command.name)).toContain("/kabul");
+    expect(commands.map((command) => command.name)).not.toContain("/yonetim");
+    expect(commands.map((command) => command.name)).not.toContain("/personel");
+  });
+
+  it("returns protected client actions for conversation commands", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.executeSlashCommand("/arsivle", user),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        command: "/arsivle",
+        clientAction: "archive",
+      }),
+    );
+    expect(
+      (await service.getSlashCommands(user)).map((command) => command.name),
+    ).toEqual(expect.arrayContaining(["/ara", "/ozet", "/sohbet-bilgisi"]));
+  });
+
+  it("executes a read-only slash command with the caller scope", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            id: "wo_1",
+            code: "DEMO-WO-001",
+            title: "Saha kontrolü",
+            status: "pending",
+            province: "İstanbul",
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(service.executeSlashCommand("/isler", user)).resolves.toEqual(
+      expect.objectContaining({
+        command: "/isler",
+        message: "1 iş bulundu.",
+        lines: [expect.stringContaining("DEMO-WO-001 · Saha kontrolü · Bekliyor")],
+      }),
+    );
+  });
+
+  it("rejects management slash commands for personnel", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.executeSlashCommand("/durum DEMO-WO-001 completed", user),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it("accepts Turkish status names in management commands", async () => {
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              id: "wo_1",
+              code: "DEMO-WO-001",
+              title: "Saha kontrolü",
+              status: "on_site",
+              province: "İstanbul",
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "wo_1",
+            code: "DEMO-WO-001",
+            title: "Saha kontrolü",
+            status: "completed",
+            province: "İstanbul",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.executeSlashCommand("/durum DEMO-WO-001 tamamlandı", {
+      ...user,
+      role: UserRole.Admin,
+    });
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://rotatakip.test/api/work-orders/wo_1/status",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed" }),
+      }),
+    );
+  });
+
+  it("blocks advanced slash commands outside the RotaTakip allowlist", async () => {
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.executeSlashCommand("/rota GET /auth/login", user),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

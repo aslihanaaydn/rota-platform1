@@ -289,7 +289,7 @@ describe("Jobs", () => {
     });
   });
 
-  it("uses the current personnel assignment instead of the shared work status", async () => {
+  it("uses one shared work status and keeps the last updater visible", async () => {
     mockedGetCurrentWorkOrder.mockResolvedValue({
       id: "active_team_1",
       code: "DEMO-WO-TEAM",
@@ -322,21 +322,33 @@ describe("Jobs", () => {
           progressUpdatedAt: "2026-08-11T08:00:00.000Z",
         },
       ],
+      auditTrail: [
+        {
+          id: "audit_1",
+          action: "status_changed",
+          actorId: "user_1",
+          actorName: "Current Person",
+          actorRole: "personnel",
+          createdAt: "2026-08-11T08:00:00.000Z",
+        },
+      ],
       createdAt: "2026-08-11T07:00:00.000Z",
     });
 
     render(<Jobs />);
 
-    const arrivedButton = await screen.findByRole("button", {
-      name: "Arrived on site",
+    const journeyButton = await screen.findByRole("button", {
+      name: "Start journey",
     });
-    expect(screen.queryByRole("button", { name: "Start journey" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pause work" })).toBeNull();
-    fireEvent.click(arrivedButton);
+    expect(screen.queryByText(/My progress/)).toBeNull();
+    expect(screen.queryByText("Team progress")).toBeNull();
+    expect(screen.getByText("Last status update")).toBeVisible();
+    expect(screen.getByText(/Current Person/)).toBeVisible();
+    fireEvent.click(journeyButton);
     await waitFor(() => {
       expect(mockedUpdateStatus).toHaveBeenCalledWith(
         "active_team_1",
-        "on_site",
+        "en_route",
       );
     });
   });
@@ -382,7 +394,9 @@ describe("Jobs", () => {
       name: "Accept job",
     });
     expect(acceptButton).toBeEnabled();
-    expect(screen.getAllByText("The team vehicle is ready").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("The team vehicle is ready").length,
+    ).toBeGreaterThan(0);
 
     fireEvent.click(acceptButton);
     await waitFor(() => {

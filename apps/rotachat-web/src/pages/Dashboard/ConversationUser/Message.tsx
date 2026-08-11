@@ -51,6 +51,7 @@ import { isMessageReportable } from "../../../utils/messageReporting";
 import { MentionMember, tokenizeMentions } from "../../../utils/mentions";
 import { useTranslation } from "react-i18next";
 import { translateKnownSystemMessage } from "../../../utils/systemMessages";
+import config from "../../../config";
 
 interface MentionTextProps {
   text: string;
@@ -99,6 +100,7 @@ interface MenuProps {
   onToggleBookmark: () => void;
   canReport: boolean;
   onReport: () => void;
+  onCreateWorkDraft: () => void;
 }
 
 const Menu = ({
@@ -115,6 +117,7 @@ const Menu = ({
   onToggleBookmark,
   canReport,
   onReport,
+  onCreateWorkDraft,
 }: MenuProps) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -169,6 +172,13 @@ const Menu = ({
         </DropdownItem>
         <DropdownItem
           className="d-flex align-items-center justify-content-between"
+          onClick={onCreateWorkDraft}
+        >
+          {t("chat.createWorkDraft")}
+          <i className="bx bx-briefcase-alt-2 text-muted ms-2"></i>
+        </DropdownItem>
+        <DropdownItem
+          className="d-flex align-items-center justify-content-between"
           to="#"
           disabled={bookmarkLoading}
           onClick={onToggleBookmark}
@@ -219,6 +229,7 @@ interface ImageMoreMenuProps {
   onToggleBookmark: () => void;
   canReport: boolean;
   onReport: () => void;
+  onCreateWorkDraft: () => void;
 }
 const ImageMoreMenu = ({
   imagelink,
@@ -231,6 +242,7 @@ const ImageMoreMenu = ({
   onToggleBookmark,
   canReport,
   onReport,
+  onCreateWorkDraft,
 }: ImageMoreMenuProps) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -265,6 +277,13 @@ const ImageMoreMenu = ({
             >
               {t("chat.download")}{" "}
               <i className="bx bx-download ms-2 text-muted"></i>
+            </DropdownItem>
+            <DropdownItem
+              className="d-flex align-items-center justify-content-between"
+              onClick={onCreateWorkDraft}
+            >
+              {t("chat.createWorkDraft")}
+              <i className="bx bx-briefcase-alt-2 text-muted ms-2"></i>
             </DropdownItem>
             <DropdownItem
               tag="a"
@@ -336,6 +355,7 @@ interface ImageProps {
   onToggleBookmark: () => void;
   canReport: boolean;
   onReport: () => void;
+  onCreateWorkDraft: () => void;
 }
 const Image = ({
   message,
@@ -351,6 +371,7 @@ const Image = ({
   onToggleBookmark,
   canReport,
   onReport,
+  onCreateWorkDraft,
 }: ImageProps) => {
   const { t } = useTranslation();
   const onDelete = () => {
@@ -401,6 +422,7 @@ const Image = ({
             onToggleBookmark={onToggleBookmark}
             canReport={canReport}
             onReport={onReport}
+            onCreateWorkDraft={onCreateWorkDraft}
           />
         )}
       </div>
@@ -419,6 +441,7 @@ interface ImagesProps {
   onToggleBookmark: () => void;
   canReport: boolean;
   onReport: () => void;
+  onCreateWorkDraft: () => void;
 }
 const Images = ({
   message,
@@ -432,6 +455,7 @@ const Images = ({
   onToggleBookmark,
   canReport,
   onReport,
+  onCreateWorkDraft,
 }: ImagesProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -501,6 +525,7 @@ const Images = ({
             onToggleBookmark={onToggleBookmark}
             canReport={canReport}
             onReport={onReport}
+            onCreateWorkDraft={onCreateWorkDraft}
           />
         ))}
       </div>
@@ -916,6 +941,26 @@ const Message = ({
       showErrorNotification(t("chat.messageCopyFailed"));
     }
   };
+  const onCreateWorkDraft = () => {
+    const content =
+      message.text ||
+      [...(message.image || []), ...(message.attachments || [])]
+        .map(item => item.name)
+        .filter(Boolean)
+        .join(", ");
+    const parameters = new URLSearchParams({
+      draft: "rotachat-message",
+      sourceMessageId: String(message.mId),
+      sourceUrl: `${window.location.origin}${window.location.pathname}#message-${message.mId}`,
+      title: (content || t("chat.attachmentWorkDraftTitle")).slice(0, 100),
+      description: content || t("chat.attachmentWorkDraftDescription"),
+    });
+    window.open(
+      `${config.ROTATAKIP_WEB_URL}/?${parameters.toString()}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  };
   const markAsUnread = async () => {
     try {
       setIsMarkingUnread(true);
@@ -1053,6 +1098,7 @@ const Message = ({
                   onToggleBookmark={() => void toggleBookmark()}
                   canReport={canReport}
                   onReport={() => setIsReportOpen(true)}
+                  onCreateWorkDraft={onCreateWorkDraft}
                 />
               </>
             ) : (
@@ -1141,6 +1187,7 @@ const Message = ({
                   onToggleBookmark={() => void toggleBookmark()}
                   canReport={canReport}
                   onReport={() => setIsReportOpen(true)}
+                  onCreateWorkDraft={onCreateWorkDraft}
                 />
               </>
             )}

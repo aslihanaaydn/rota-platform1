@@ -491,6 +491,14 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           personnelSession.user,
         ),
       ).rejects.toThrow(ForbiddenException);
+      await integration.processPendingEvents();
+      const awaitingApprovalGroup = groups.get(
+        `rotatakip:work-order:${persistedWorkOrderId}`,
+      );
+      expect(awaitingApprovalGroup).toMatchObject({ status: 'active' });
+      expect(awaitingApprovalGroup?.participantIds).toContain(
+        personnelSession.user.id,
+      );
       const managerSession = await authService.login({
         email: 'persistence-manager@example.com',
         password: 'Persistence-manager-123!',

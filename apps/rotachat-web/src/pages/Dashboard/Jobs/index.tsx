@@ -284,25 +284,20 @@ const Jobs = () => {
     }
   };
 
-  const currentAssignment = currentWorkOrder?.assignments?.find(
-    assignment =>
-      !assignment.releasedAt &&
-      assignment.personnelId === operationsContext?.personnelId,
-  );
-  const currentPersonnelStatus =
-    currentWorkOrder?.status === "staffing"
-      ? "staffing"
-      : currentAssignment?.progressStatus || currentWorkOrder?.status;
+  const currentSharedStatus = currentWorkOrder?.status;
   const currentStatusActions = currentWorkOrder
-    ? (STATUS_ACTIONS[currentPersonnelStatus || ""] || []).filter(
+    ? (STATUS_ACTIONS[currentSharedStatus || ""] || []).filter(
         action =>
           action.status !== "paused" ||
           (currentWorkOrder.requiredPersonnelCount ?? 1) === 1,
       )
     : [];
-  const currentWorkflowIndex = currentPersonnelStatus
-    ? WORKFLOW_STEPS.findIndex(step => step.status === currentPersonnelStatus)
+  const currentWorkflowIndex = currentSharedStatus
+    ? WORKFLOW_STEPS.findIndex(step => step.status === currentSharedStatus)
     : -1;
+  const lastStatusUpdate = [...(currentWorkOrder?.auditTrail || [])]
+    .reverse()
+    .find(entry => entry.action === "status_changed");
 
   return (
     <main className="operations-workspace" aria-labelledby="jobs-heading">
@@ -381,9 +376,6 @@ const Jobs = () => {
               <span className="current-work-code">{currentWorkOrder.code}</span>
               <h2 id="current-work-title">{currentWorkOrder.title}</h2>
             </div>
-            <Badge color="primary">
-              {t("jobs.myProgress")}: {t(`jobs.status.${currentPersonnelStatus}`)}
-            </Badge>
           </div>
 
           <div className="current-work-progress">
@@ -482,30 +474,24 @@ const Jobs = () => {
                     </dd>
                   </span>
                 </div>
-                <div className="current-work-team-progress">
-                  <i className="bx bx-list-check" aria-hidden="true" />
-                  <span>
-                    <dt>{t("jobs.teamProgress")}</dt>
-                    <dd>
-                      {(currentWorkOrder.assignments || [])
-                        .filter(assignment => !assignment.releasedAt)
-                        .map(assignment => (
-                          <span
-                            className="team-progress-entry"
-                            key={assignment.personnelId}
-                          >
-                            <strong>
-                              {assignment.personnelName ||
-                                assignment.personnelId}
-                            </strong>
-                            <Badge color="light">
-                              {t(`jobs.status.${assignment.progressStatus}`)}
-                            </Badge>
-                          </span>
-                        ))}
-                    </dd>
-                  </span>
-                </div>
+                {lastStatusUpdate && (
+                  <div>
+                    <i className="bx bx-user-check" aria-hidden="true" />
+                    <span>
+                      <dt>{t("jobs.lastStatusUpdate")}</dt>
+                      <dd>
+                        {t("jobs.lastStatusUpdateBy", {
+                          name:
+                            lastStatusUpdate.actorName ||
+                            lastStatusUpdate.actorId,
+                          date: new Date(
+                            lastStatusUpdate.createdAt,
+                          ).toLocaleString(i18n.resolvedLanguage),
+                        })}
+                      </dd>
+                    </span>
+                  </div>
+                )}
                 <div>
                   <i className="bx bx-calendar" aria-hidden="true" />
                   <span>
@@ -698,7 +684,8 @@ const Jobs = () => {
             </div>
 
             <div className="operations-list vehicle-list">
-              {matchingVehicles.length === 0 && selectedWorkOrder?.hasActiveVehicle ? (
+              {matchingVehicles.length === 0 &&
+              selectedWorkOrder?.hasActiveVehicle ? (
                 <div className="operations-empty">
                   <i className="bx bx-check-circle" aria-hidden="true" />
                   <strong>{t("jobs.teamVehicleReady")}</strong>
@@ -835,7 +822,7 @@ const Jobs = () => {
                   ? "jobs.claimStaffingDescription"
                   : "jobs.claimSuccessDescription",
                 {
-                code: acceptedSummary.workOrder.code,
+                  code: acceptedSummary.workOrder.code,
                 },
               )}
             </p>

@@ -303,7 +303,12 @@ export class RotaChatIntegrationService
 
     const managerIds = await this.findManagerIds(workOrder);
     const assignedUserIds = workOrder.assignments
-      .filter((assignment) => status === 'archived' || !assignment.releasedAt)
+      .filter(
+        (assignment) =>
+          status === 'archived' ||
+          !assignment.releasedAt ||
+          assignment.releaseReason === 'completion_reported',
+      )
       .map((assignment) => assignment.personnel.userId);
     const participantIds = [...new Set([...managerIds, ...assignedUserIds])];
     const result = await this.client.syncWorkOrderGroup({
