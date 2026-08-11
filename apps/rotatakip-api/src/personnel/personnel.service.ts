@@ -291,6 +291,7 @@ export class PersonnelService implements OnModuleInit {
     fullName: string;
     phone: string | null;
     availabilityStatus: string;
+    isGlobalScope: boolean;
     createdAt: Date;
     updatedAt: Date;
     user: { email: string; role: string };
@@ -314,6 +315,7 @@ export class PersonnelService implements OnModuleInit {
       region: record.region.name,
       province: record.province?.name,
       siteId: record.siteId ?? undefined,
+      globalScope: record.isGlobalScope,
       availabilityStatus:
         record.availabilityStatus as PersonnelAvailabilityStatus,
       createdAt: record.createdAt.toISOString(),

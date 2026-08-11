@@ -33,21 +33,28 @@ kayıtta görürse sessizce üzerine yazmak yerine çakışma hatası verir.
 
 ## RotaTakip Rol Hesapları
 
-Emir, Gulsima ve Asli için beş rolün tamamı oluşturulur. Bu 15 hesabın ortak
+Emir, Gulsima ve Asli için beş rolün tamamı ve birer global süperpersonel oluşturulur.
+Bu 18 hesabın ortak
 parolası `.env` içindeki `ROTAPLATFORM_DEMO_PASSWORD` değeridir; paylaşılan
 geliştirme ayarında `rota1234` kullanılır.
 
-| Kişi | Superadmin | Bölge sorumlusu | İl sorumlusu | Saha sorumlusu | Personel |
-| --- | --- | --- | --- | --- | --- |
-| Emir | `emir.admin@rota.demo` | `emir.bolge@rota.demo` | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` |
-| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo` | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` |
-| Asli | `asli.admin@rota.demo` | `asli.bolge@rota.demo` | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` |
+| Kişi | Superadmin | Bölge sorumlusu | İl sorumlusu | Saha sorumlusu | Personel | Global süperpersonel |
+| --- | --- | --- | --- | --- | --- | --- |
+| Emir | `emir.admin@rota.demo` | `emir.bolge@rota.demo` | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` | `emir.superpersonel@rota.demo` |
+| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo` | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` | `sima.superpersonel@rota.demo` |
+| Asli | `asli.admin@rota.demo` | `asli.bolge@rota.demo` | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` | `asli.superpersonel@rota.demo` |
 
 Roller sırasıyla `superadmin`, `region_manager`, `province_manager`,
-`field_manager` ve `user` olarak kaydedilir. Superadmin dışındaki 12 hesap için
-personel profili oluşur. Üç `*.personel@rota.demo` hesabı sunum kolaylığı için
-bütün demo bölgelerindeki iş, saha ve uygun araçları görebilir; diğer roller
-normal coğrafi yetki kurallarına tabidir.
+`field_manager` ve `user` olarak kaydedilir. Superadmin dışındaki 15 hesap için
+personel profili oluşur. Normal `*.personel@rota.demo` hesapları sabit coğrafi
+kapsamda kalır. Yalnız üç `*.superpersonel@rota.demo` hesabında `isGlobalScope`
+açıktır ve bütün demo bölgelerindeki iş, saha ve uygun araçlar görülebilir.
+
+Önceki sürümde bütün haritayı gören `*.personel@rota.demo` kimlikleri mevcutsa seed
+bu eski UUID'leri ve ilişkilerini `*.superpersonel@rota.demo` adına taşır. Yerel
+`*.personel@rota.demo` hesapları yeni UUID ile oluşturulur. Böylece geçmiş iş/sohbet
+ilişkileri global test hesabında korunurken normal personel yalnız bağlı olduğu
+bölge, il ve sahada çalışır.
 
 Seed eski uzun rol e-postasını bulursa aynı kullanıcı UUID'sini koruyarak sade
 e-postaya taşır. Böylece mevcut iş, sohbet ve denetim ilişkileri kopmaz.
@@ -82,6 +89,10 @@ Koordinatlar seed içindeki şehir merkezlerine yakın sabit demo değerleridir.
 - İş tipleri yakıt ikmali, arıza müdahalesi, periyodik bakım ve saha kontrolü
   arasında dönüşümlüdür.
 - İşlerin araç zorunluluğu seed sırasına göre dönüşümlü ayarlanır.
+- Her demo işine üç global süperpersonel aday gösterilir ve aynı sahadaki iki araç
+  uygun araç listesine eklenir.
+- Yerel personeller yalnız kendi `siteId` değerleriyle eşleşen demo işine adaydır;
+  seed kapsam dışındaki bekleyen yerel adaylıkları temizler.
 - Temiz kurulumda işler `pending`, araçlar `available` başlar.
 - Her iş için oluşturma audit kaydı ve `work_order_created` integration event'i
   yazılır. Outbox tamamlandığında 28 iş sohbeti ve 28 yönetici sohbeti oluşur.

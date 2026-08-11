@@ -18,7 +18,6 @@ import type {
   UpdateWorkOrderInput,
   UpdateWorkOrderStatusInput,
   WorkOrder,
-  WorkOrderAssignmentProgressStatus,
   WorkOrderAuditEntry,
   WorkOrderStatus,
 } from './work-order.types';
@@ -55,24 +54,6 @@ const ALLOWED_TRANSITIONS: Readonly<
   completed: [],
   cancelled: [],
 };
-const ASSIGNMENT_PROGRESS_TRANSITIONS: Readonly<
-  Record<WorkOrderAssignmentProgressStatus, WorkOrderAssignmentProgressStatus[]>
-> = {
-  accepted: ['en_route'],
-  en_route: ['on_site'],
-  on_site: ['completed_pending_approval'],
-  completed_pending_approval: [],
-};
-const ASSIGNMENT_PROGRESS_RANK: Record<
-  WorkOrderAssignmentProgressStatus,
-  number
-> = {
-  accepted: 0,
-  en_route: 1,
-  on_site: 2,
-  completed_pending_approval: 3,
-};
-
 const WORK_ORDER_INCLUDE = {
   region: true,
   province: true,
@@ -85,6 +66,13 @@ const WORK_ORDER_INCLUDE = {
   vehicleAssignments: {
     where: { releasedAt: null },
     select: { vehicleId: true, claimedByPersonnelId: true },
+  },
+  candidates: {
+    orderBy: { createdAt: 'asc' as const },
+    include: { personnel: { select: { fullName: true } } },
+  },
+  eligibleVehicles: {
+    select: { vehicleId: true },
   },
   declines: true,
   audits: { orderBy: { createdAt: 'asc' as const } },
@@ -193,6 +181,25 @@ export class WorkOrdersService {
       });
       if (!creator)
         throw new BadRequestException('Work order creator was not found.');
+      const candidatePersonnelIds = this.uniqueIds(
+        input.candidatePersonnelIds,
+      );
+      const eligibleVehicleIds = this.uniqueIds(input.eligibleVehicleIds);
+      if (
+        candidatePersonnelIds.length > 0 &&
+        candidatePersonnelIds.length < (input.requiredPersonnelCount ?? 1)
+      ) {
+        throw new BadRequestException(
+          'Candidate personnel count cannot be lower than the required team size.',
+        );
+      }
+      await this.assertCandidatePersonnelScope(candidatePersonnelIds, scope);
+      await this.assertEligibleVehicleScope(eligibleVehicleIds, scope);
+      if ((input.vehicleRequired ?? false) && !eligibleVehicleIds.length) {
+        throw new BadRequestException(
+          'Vehicle-required work orders need at least one eligible vehicle.',
+        );
+      }
       const record = await this.prisma.rotaWorkOrder.create({
         data: {
           code: input.code.trim(),
@@ -210,6 +217,22 @@ export class WorkOrdersService {
           requiredPersonnelCount: input.requiredPersonnelCount ?? 1,
           vehicleRequired: input.vehicleRequired ?? false,
           createdById,
+          candidates: candidatePersonnelIds.length
+            ? {
+                create: candidatePersonnelIds.map((personnelId) => ({
+                  personnelId,
+                  assignedById: createdById,
+                })),
+              }
+            : undefined,
+          eligibleVehicles: eligibleVehicleIds.length
+            ? {
+                create: eligibleVehicleIds.map((vehicleId) => ({
+                  vehicleId,
+                  addedById: createdById,
+                })),
+              }
+            : undefined,
           audits: {
             create: {
               action: 'created',
@@ -251,6 +274,14 @@ export class WorkOrdersService {
       staffingComplete: false,
       hasActiveVehicle: false,
       activeVehicleIds: [],
+      eligibleVehicleIds: this.uniqueIds(input.eligibleVehicleIds),
+      candidates: this.uniqueIds(input.candidatePersonnelIds).map(
+        (personnelId) => ({
+          personnelId,
+          status: 'pending',
+          createdAt: now,
+        }),
+      ),
       assignments: [],
       declinedPersonnelIds: [],
       requiresReapproval: false,
@@ -294,6 +325,14 @@ export class WorkOrdersService {
     }
 
     const personnelId = input.personnelId.trim();
+    const candidate = workOrder.candidates.find(
+      (entry) => entry.personnelId === personnelId,
+    );
+    if (workOrder.candidates.length && candidate?.status !== 'pending') {
+      throw new ForbiddenException(
+        'This work order is not pending in the personnel candidate list.',
+      );
+    }
     const activeAssignments = this.activeAssignments(workOrder);
     if (
       activeAssignments.some(
@@ -325,6 +364,19 @@ export class WorkOrdersService {
       );
     }
     if (vehicleId && vehicleId !== existingWorkVehicle?.id) {
+      if (
+        workOrder.eligibleVehicleIds.length &&
+        !workOrder.eligibleVehicleIds.includes(vehicleId)
+      ) {
+        throw new ForbiddenException(
+          'The selected vehicle is not eligible for this work order.',
+        );
+      }
+      if (existingWorkVehicle) {
+        throw new ConflictException(
+          'A work order can have only one active vehicle.',
+        );
+      }
       await this.vehiclesService.assertAssignable(vehicleId);
     }
 
@@ -338,6 +390,15 @@ export class WorkOrdersService {
     });
     this.refreshStaffingFields(workOrder);
     workOrder.status = workOrder.staffingComplete ? 'accepted' : 'staffing';
+    if (candidate) {
+      candidate.status = 'accepted';
+      candidate.respondedAt = now;
+    }
+    if (workOrder.staffingComplete) {
+      workOrder.candidates.forEach((entry) => {
+        if (entry.status === 'pending') entry.status = 'expired';
+      });
+    }
     workOrder.updatedAt = now;
     if (vehicleId && vehicleId !== existingWorkVehicle?.id) {
       await this.vehiclesService.assign(
@@ -486,10 +547,16 @@ export class WorkOrdersService {
     }
     if (this.prisma?.enabled) {
       const personnelId = await this.resolvePersonnelId(actor.personnelId);
-      await this.prisma.rotaWorkOrderDecline.upsert({
-        where: { workOrderId_personnelId: { workOrderId: id, personnelId } },
-        create: { workOrderId: id, personnelId },
-        update: {},
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.rotaWorkOrderDecline.upsert({
+          where: { workOrderId_personnelId: { workOrderId: id, personnelId } },
+          create: { workOrderId: id, personnelId },
+          update: {},
+        });
+        await transaction.rotaWorkOrderCandidate.updateMany({
+          where: { workOrderId: id, personnelId, status: 'pending' },
+          data: { status: 'declined', respondedAt: new Date() },
+        });
       });
       await this.createAudit(id, 'declined', actor);
       return this.findOne(id);
@@ -499,6 +566,13 @@ export class WorkOrdersService {
       workOrder.declinedPersonnelIds.push(actor.personnelId);
       workOrder.updatedAt = new Date().toISOString();
       this.appendAudit(workOrder, 'declined', actor);
+      const candidate = workOrder.candidates.find(
+        (entry) => entry.personnelId === actor.personnelId,
+      );
+      if (candidate?.status === 'pending') {
+        candidate.status = 'declined';
+        candidate.respondedAt = workOrder.updatedAt;
+      }
     }
     return workOrder;
   }
@@ -556,6 +630,41 @@ export class WorkOrdersService {
       }
     }
 
+    if (input.candidatePersonnelIds !== undefined) {
+      if (this.activeAssignments(workOrder).length) {
+        throw new ConflictException(
+          'Candidate personnel cannot be replaced after personnel have joined.',
+        );
+      }
+      const nextIds = this.uniqueIds(input.candidatePersonnelIds);
+      if (nextIds.length < workOrder.requiredPersonnelCount) {
+        throw new BadRequestException(
+          'Candidate personnel count cannot be lower than the required team size.',
+        );
+      }
+      changes.candidatePersonnelIds = {
+        previous: workOrder.candidates.map((candidate) => candidate.personnelId),
+        next: nextIds,
+      };
+    }
+    if (input.eligibleVehicleIds !== undefined) {
+      if (workOrder.hasActiveVehicle) {
+        throw new ConflictException(
+          'Eligible vehicles cannot be replaced while a vehicle is active.',
+        );
+      }
+      const nextIds = this.uniqueIds(input.eligibleVehicleIds);
+      if (workOrder.vehicleRequired && !nextIds.length) {
+        throw new BadRequestException(
+          'Vehicle-required work orders need at least one eligible vehicle.',
+        );
+      }
+      changes.eligibleVehicleIds = {
+        previous: workOrder.eligibleVehicleIds,
+        next: nextIds,
+      };
+    }
+
     if (!Object.keys(changes).length) return workOrder;
     const now = new Date().toISOString();
     workOrder.updatedAt = now;
@@ -570,6 +679,16 @@ export class WorkOrdersService {
       const scope = await this.ensureScopeAndSite({
         ...workOrder,
       });
+      const candidatePersonnelIds =
+        input.candidatePersonnelIds === undefined
+          ? undefined
+          : this.uniqueIds(input.candidatePersonnelIds);
+      const eligibleVehicleIds =
+        input.eligibleVehicleIds === undefined
+          ? undefined
+          : this.uniqueIds(input.eligibleVehicleIds);
+      await this.assertCandidatePersonnelScope(candidatePersonnelIds ?? [], scope);
+      await this.assertEligibleVehicleScope(eligibleVehicleIds ?? [], scope);
       await this.prisma.rotaWorkOrder.update({
         where: { id },
         data: {
@@ -589,6 +708,24 @@ export class WorkOrdersService {
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
             : null,
+          candidates: candidatePersonnelIds
+            ? {
+                deleteMany: {},
+                create: candidatePersonnelIds.map((personnelId) => ({
+                  personnelId,
+                  assignedById: actor.id,
+                })),
+              }
+            : undefined,
+          eligibleVehicles: eligibleVehicleIds
+            ? {
+                deleteMany: {},
+                create: eligibleVehicleIds.map((vehicleId) => ({
+                  vehicleId,
+                  addedById: actor.id,
+                })),
+              }
+            : undefined,
           audits: {
             create: {
               action: 'updated',
@@ -611,6 +748,14 @@ export class WorkOrdersService {
       return this.findOne(id, actor);
     }
 
+    if (input.candidatePersonnelIds !== undefined) {
+      workOrder.candidates = this.uniqueIds(input.candidatePersonnelIds).map(
+        (personnelId) => ({ personnelId, status: 'pending', createdAt: now }),
+      );
+    }
+    if (input.eligibleVehicleIds !== undefined) {
+      workOrder.eligibleVehicleIds = this.uniqueIds(input.eligibleVehicleIds);
+    }
     this.appendAudit(workOrder, 'updated', actor, changes);
     return workOrder;
   }
@@ -900,139 +1045,133 @@ export class WorkOrdersService {
     nextStatus: WorkOrderStatus,
     actor: AuthenticatedUser,
   ): Promise<WorkOrder> {
-    const personnelId = actor.personnelId!;
-    const assignment = this.activeAssignments(workOrder).find(
-      (candidate) => candidate.personnelId === personnelId,
-    );
-    if (!assignment) {
-      throw new ForbiddenException(
-        'Personnel can only update their own active assignment.',
-      );
-    }
     if (!workOrder.staffingComplete || workOrder.status === 'staffing') {
       throw new ConflictException(
         'Field progress is locked until the required team is complete.',
       );
     }
-    const nextProgress = nextStatus as WorkOrderAssignmentProgressStatus;
-    if (
-      !ASSIGNMENT_PROGRESS_TRANSITIONS[assignment.progressStatus]?.includes(
-        nextProgress,
-      )
-    ) {
+    if (!ALLOWED_TRANSITIONS[workOrder.status].includes(nextStatus)) {
       throw new ConflictException(
-        'The requested personnel progress transition is not allowed.',
+        'The requested shared work-order transition is not allowed.',
       );
     }
 
-    const previousProgress = assignment.progressStatus;
     const previousWorkStatus = workOrder.status;
     const now = new Date();
     const billableSeconds =
-      nextProgress === 'completed_pending_approval' && assignment.onSiteAt
+      nextStatus === 'completed_pending_approval' && workOrder.onSiteAt
         ? Math.max(
             0,
             Math.floor(
-              (now.getTime() - new Date(assignment.onSiteAt).getTime()) / 1000,
+              (now.getTime() - new Date(workOrder.onSiteAt).getTime()) / 1000,
             ),
           )
         : undefined;
     const progressTiming = {
-      ...(nextProgress === 'en_route' ? { enRouteAt: now } : {}),
-      ...(nextProgress === 'on_site' ? { onSiteAt: now } : {}),
-      ...(nextProgress === 'completed_pending_approval'
+      ...(nextStatus === 'en_route' ? { enRouteAt: now } : {}),
+      ...(nextStatus === 'on_site' ? { onSiteAt: now } : {}),
+      ...(nextStatus === 'completed_pending_approval'
         ? { completionReportedAt: now, billableSeconds }
         : {}),
     };
 
     if (this.prisma?.enabled) {
       await this.prisma.$transaction(async (transaction) => {
-        const updated = await transaction.rotaWorkOrderAssignment.updateMany({
-          where: {
-            workOrderId: workOrder.id,
-            personnelId,
-            releasedAt: null,
-            progressStatus: previousProgress,
-          },
+        const updated = await transaction.rotaWorkOrder.updateMany({
+          where: { id: workOrder.id, status: previousWorkStatus },
           data: {
-            progressStatus: nextProgress,
-            progressUpdatedAt: now,
+            status: nextStatus,
             ...progressTiming,
           },
         });
-        if (updated.count !== 1) {
+        if (updated.count !== 1)
           throw new ConflictException(
-            'Personnel progress changed concurrently. Refresh and try again.',
+            'Work-order progress changed concurrently. Refresh and try again.',
           );
-        }
 
-        const activeAssignments =
-          await transaction.rotaWorkOrderAssignment.findMany({
-            where: { workOrderId: workOrder.id, releasedAt: null },
-            select: { progressStatus: true },
-          });
-        const aggregateStatus = this.aggregateProgressStatus(
-          activeAssignments.map(({ progressStatus }) => progressStatus),
-          workOrder.requiredPersonnelCount,
-        );
-        await transaction.rotaWorkOrder.update({
-          where: { id: workOrder.id },
+        // Keep assignment timing synchronized during the compatibility window.
+        await transaction.rotaWorkOrderAssignment.updateMany({
+          where: { workOrderId: workOrder.id, releasedAt: null },
           data: {
-            status: aggregateStatus,
-            audits: {
-              create: {
-                action: 'status_changed',
-                actorId: await this.resolveAuditActorId(actor.id),
-                actorRole: actor.role,
-                changes: {
-                  personnelId,
-                  personnelProgress: {
-                    previous: previousProgress,
-                    next: nextProgress,
-                  },
-                  status: {
-                    previous: previousWorkStatus,
-                    next: aggregateStatus,
-                  },
-                },
-              },
+            progressStatus: nextStatus as
+              | 'accepted'
+              | 'en_route'
+              | 'on_site'
+              | 'completed_pending_approval',
+            progressUpdatedAt: now,
+            ...progressTiming,
+            ...(nextStatus === 'completed_pending_approval'
+              ? {
+                  releasedAt: now,
+                  releaseReason: 'completion_reported',
+                }
+              : {}),
+          },
+        });
+        if (nextStatus === 'completed_pending_approval') {
+          const personnelIds = workOrder.activePersonnelIds;
+          if (personnelIds.length) {
+            await transaction.rotaPersonnelProfile.updateMany({
+              where: { id: { in: personnelIds } },
+              data: { availabilityStatus: 'available' },
+            });
+          }
+          await transaction.rotaWorkOrder.update({
+            where: { id: workOrder.id },
+            data: { currentPersonnelId: null },
+          });
+        }
+        await transaction.rotaWorkOrderAudit.create({
+          data: {
+            workOrderId: workOrder.id,
+            action: 'status_changed',
+            actorId: await this.resolveAuditActorId(actor.id),
+            actorRole: actor.role,
+            changes: {
+              status: { previous: previousWorkStatus, next: nextStatus },
             },
-            integrationEvents: {
-              create: {
-                type: 'work_order_status_changed',
-                payload: {
-                  personnelId,
-                  personnelPrevious: previousProgress,
-                  personnelNext: nextProgress,
-                  previous: previousWorkStatus,
-                  next: aggregateStatus,
-                },
-              },
-            },
+          },
+        });
+        await transaction.rotaIntegrationEvent.create({
+          data: {
+            workOrderId: workOrder.id,
+            type: 'work_order_status_changed',
+            payload: { previous: previousWorkStatus, next: nextStatus },
           },
         });
       });
       return this.findOne(workOrder.id, actor);
     }
 
-    assignment.progressStatus = nextProgress;
-    assignment.progressUpdatedAt = now.toISOString();
-    if (nextProgress === 'en_route') assignment.enRouteAt = now.toISOString();
-    if (nextProgress === 'on_site') assignment.onSiteAt = now.toISOString();
-    if (nextProgress === 'completed_pending_approval') {
-      assignment.completionReportedAt = now.toISOString();
-      assignment.billableSeconds = billableSeconds;
+    workOrder.status = nextStatus;
+    if (nextStatus === 'en_route') workOrder.enRouteAt = now.toISOString();
+    if (nextStatus === 'on_site') workOrder.onSiteAt = now.toISOString();
+    for (const assignment of this.activeAssignments(workOrder)) {
+      assignment.progressStatus = nextStatus as
+        | 'accepted'
+        | 'en_route'
+        | 'on_site'
+        | 'completed_pending_approval';
+      assignment.progressUpdatedAt = now.toISOString();
+      if (nextStatus === 'en_route') assignment.enRouteAt = now.toISOString();
+      if (nextStatus === 'on_site') assignment.onSiteAt = now.toISOString();
+      if (nextStatus === 'completed_pending_approval') {
+        assignment.completionReportedAt = now.toISOString();
+        assignment.billableSeconds = billableSeconds;
+        assignment.releasedAt = now.toISOString();
+        assignment.releaseReason = 'completion_reported';
+      }
     }
-    workOrder.status = this.aggregateProgressStatus(
-      this.activeAssignments(workOrder).map(
-        (candidate) => candidate.progressStatus,
-      ),
-      workOrder.requiredPersonnelCount,
-    );
+
+    if (nextStatus === 'completed_pending_approval') {
+      workOrder.completionReportedAt = now.toISOString();
+      workOrder.billableSeconds = billableSeconds;
+      workOrder.currentPersonnelId = undefined;
+    }
+    this.refreshStaffingFields(workOrder);
     workOrder.updatedAt = now.toISOString();
     this.appendAudit(workOrder, 'status_changed', actor, {
-      personnelProgress: { previous: previousProgress, next: nextProgress },
-      status: { previous: previousWorkStatus, next: workOrder.status },
+      status: { previous: previousWorkStatus, next: nextStatus },
     });
     return workOrder;
   }
@@ -1058,6 +1197,8 @@ export class WorkOrdersService {
               vehicleAssignments: {
                 where: { releasedAt: null },
               },
+              candidates: true,
+              eligibleVehicles: true,
             },
           });
           if (
@@ -1076,6 +1217,14 @@ export class WorkOrdersService {
           ) {
             throw new ConflictException(
               'Personnel already joined this work order.',
+            );
+          }
+          const candidate = workOrder.candidates.find(
+            (entry) => entry.personnelId === personnelId,
+          );
+          if (workOrder.candidates.length && candidate?.status !== 'pending') {
+            throw new ForbiddenException(
+              'This work order is not pending in the personnel candidate list.',
             );
           }
           if (
@@ -1098,6 +1247,26 @@ export class WorkOrdersService {
           }
 
           const existingWorkVehicle = workOrder.vehicleAssignments[0];
+          if (
+            claimedVehicleId &&
+            workOrder.eligibleVehicles.length > 0 &&
+            !workOrder.eligibleVehicles.some(
+              (eligible) => eligible.vehicleId === claimedVehicleId,
+            )
+          ) {
+            throw new ForbiddenException(
+              'The selected vehicle is not eligible for this work order.',
+            );
+          }
+          if (
+            existingWorkVehicle &&
+            claimedVehicleId &&
+            existingWorkVehicle.vehicleId !== claimedVehicleId
+          ) {
+            throw new ConflictException(
+              'A work order can have only one active vehicle.',
+            );
+          }
           if (
             workOrder.vehicleRequired &&
             !existingWorkVehicle &&
@@ -1146,6 +1315,18 @@ export class WorkOrdersService {
           const assignedPersonnelCount = workOrder.assignments.length + 1;
           const staffingComplete =
             assignedPersonnelCount >= workOrder.requiredPersonnelCount;
+          if (candidate) {
+            await transaction.rotaWorkOrderCandidate.update({
+              where: { id: candidate.id },
+              data: { status: 'accepted', respondedAt: new Date() },
+            });
+          }
+          if (staffingComplete) {
+            await transaction.rotaWorkOrderCandidate.updateMany({
+              where: { workOrderId: id, status: 'pending' },
+              data: { status: 'expired', respondedAt: new Date() },
+            });
+          }
           await transaction.rotaWorkOrder.update({
             where: { id },
             data: {
@@ -1326,6 +1507,10 @@ export class WorkOrdersService {
       requiredPersonnelCount: record.requiredPersonnelCount,
       vehicleRequired: record.vehicleRequired,
       status: record.status,
+      enRouteAt: record.enRouteAt?.toISOString(),
+      onSiteAt: record.onSiteAt?.toISOString(),
+      completionReportedAt: record.completionReportedAt?.toISOString(),
+      billableSeconds: record.billableSeconds ?? undefined,
       createdBy: record.createdById,
       createdByRole:
         record.createdBy.role === 'admin'
@@ -1341,6 +1526,17 @@ export class WorkOrdersService {
       activeVehicleIds: record.vehicleAssignments.map(
         (assignment) => assignment.vehicleId,
       ),
+      activeVehicleId: record.vehicleAssignments[0]?.vehicleId,
+      eligibleVehicleIds: record.eligibleVehicles.map(
+        (eligibleVehicle) => eligibleVehicle.vehicleId,
+      ),
+      candidates: record.candidates.map((candidate) => ({
+        personnelId: candidate.personnelId,
+        personnelName: candidate.personnel.fullName,
+        status: candidate.status,
+        createdAt: candidate.createdAt.toISOString(),
+        respondedAt: candidate.respondedAt?.toISOString(),
+      })),
       declinedPersonnelIds: record.declines.map(
         (decline) => decline.personnelId,
       ),
@@ -1438,9 +1634,16 @@ export class WorkOrdersService {
 
   private canRead(workOrder: WorkOrder, actor: AuthenticatedUser): boolean {
     if (actor.role === 'personnel') {
+      const isCandidate = workOrder.candidates.some(
+        (candidate) =>
+          candidate.personnelId === actor.personnelId &&
+          ['pending', 'accepted'].includes(candidate.status),
+      );
+      const isLegacyUnassignedWork = workOrder.candidates.length === 0;
       return (
         (['pending', 'staffing', 'paused'].includes(workOrder.status) &&
           !workOrder.declinedPersonnelIds.includes(actor.personnelId ?? '') &&
+          (isCandidate || isLegacyUnassignedWork) &&
           canAccessGeographicScope(
             actor,
             workOrder.region,
@@ -1470,21 +1673,6 @@ export class WorkOrdersService {
     );
   }
 
-  private aggregateProgressStatus(
-    statuses: WorkOrderAssignmentProgressStatus[],
-    requiredPersonnelCount: number,
-  ): WorkOrderStatus {
-    if (statuses.length < requiredPersonnelCount) return 'staffing';
-    const slowestRank = Math.min(
-      ...statuses.map((status) => ASSIGNMENT_PROGRESS_RANK[status]),
-    );
-    return (
-      Object.entries(ASSIGNMENT_PROGRESS_RANK).find(
-        ([, rank]) => rank === slowestRank,
-      )?.[0] ?? 'accepted'
-    ) as WorkOrderAssignmentProgressStatus;
-  }
-
   private refreshStaffingFields(workOrder: WorkOrder): void {
     workOrder.activePersonnelIds = this.activeAssignments(workOrder).map(
       (assignment) => assignment.personnelId,
@@ -1505,6 +1693,87 @@ export class WorkOrdersService {
     }
     workOrder.currentPersonnelId = undefined;
     this.refreshStaffingFields(workOrder);
+  }
+
+  private uniqueIds(values?: string[]): string[] {
+    if (!values) return [];
+    if (!Array.isArray(values)) {
+      throw new BadRequestException('Identifier lists must be arrays.');
+    }
+    return [...new Set(values.map((value) => value?.trim()).filter(Boolean))] as string[];
+  }
+
+  private async assertCandidatePersonnelScope(
+    personnelIds: string[],
+    scope: { regionId: string; provinceId: string; siteId: string },
+  ): Promise<void> {
+    if (!this.prisma || !personnelIds.length) return;
+    const profiles = await this.prisma.rotaPersonnelProfile.findMany({
+      where: { id: { in: personnelIds } },
+      include: {
+        user: { select: { email: true, role: true } },
+        region: { select: { name: true } },
+        province: { select: { name: true } },
+      },
+    });
+    if (profiles.length !== personnelIds.length) {
+      throw new BadRequestException('One or more candidate personnel were not found.');
+    }
+    const workScope = await this.prisma.rotaSite.findUniqueOrThrow({
+      where: { id: scope.siteId },
+      include: { region: true, province: true },
+    });
+    const invalid = profiles.find(
+      (profile) =>
+        profile.user.role !== 'user' ||
+        !canAccessGeographicScope(
+          {
+            id: profile.userId,
+            email: profile.user.email,
+            role: 'personnel',
+            personnelId: profile.id,
+            region: profile.region.name,
+            province: profile.province?.name,
+            siteId: profile.siteId ?? undefined,
+            globalScope: profile.isGlobalScope,
+          },
+          workScope.region.name,
+          workScope.province.name,
+          workScope.id,
+        ),
+    );
+    if (invalid) {
+      throw new ForbiddenException(
+        'Candidate personnel must be a worker who can access the work-order scope.',
+      );
+    }
+  }
+
+  private async assertEligibleVehicleScope(
+    vehicleIds: string[],
+    scope: { regionId: string; provinceId: string; siteId: string },
+  ): Promise<void> {
+    if (!this.prisma || !vehicleIds.length) return;
+    const vehicles = await this.prisma.rotaVehicle.findMany({
+      where: { id: { in: vehicleIds } },
+      select: { id: true, regionId: true, provinceId: true, siteId: true },
+    });
+    if (vehicles.length !== vehicleIds.length) {
+      throw new BadRequestException('One or more eligible vehicles were not found.');
+    }
+    if (
+      vehicles.some(
+        (vehicle) =>
+          vehicle.regionId !== scope.regionId ||
+          (vehicle.provinceId !== null &&
+            vehicle.provinceId !== scope.provinceId) ||
+          (vehicle.siteId !== null && vehicle.siteId !== scope.siteId),
+      )
+    ) {
+      throw new ForbiddenException(
+        'Eligible vehicles must belong to the work-order scope.',
+      );
+    }
   }
 
   private validateCreateInput(input: CreateWorkOrderInput): void {

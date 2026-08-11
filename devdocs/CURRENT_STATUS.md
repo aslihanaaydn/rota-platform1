@@ -1,20 +1,57 @@
 # Rota Platform Güncel Geliştirme Durumu
 
+## v0.2 uygulama güncellemesi - 11 Ağustos 2026
+
+- İş ilerlemesi artık iş emri seviyesinde ortaktır. Kabul edilen ekip üyelerinden
+  herhangi biri ortak durumu ilerletebilir.
+- Bitirme bildirimi tüm ekibi yeni iş için müsait yapar; iş, araç ve RotaChat grubu
+  yönetim onayına kadar açık kalır.
+- Kalıcı kişisel aday listeleri ve uygun araç listeleri eklendi. Ekip dolduğunda
+  bekleyen diğer adaylıklar transaction içinde sona erer.
+- Yeni iş ekranı aday personelleri ve kullanılabilecek araçları seçtirir. Araçsız iş
+  desteklenir; araç gereken işte uygun araç zorunludur ve iş başına en fazla bir
+  aktif araç veritabanı indeksiyle korunur.
+- Coğrafi erişim demo e-postalarından çıkarılıp kalıcı kapsam verisine taşındı.
+  Normal personel sabit kapsamlıdır; `isGlobalScope` personel tüm haritayı görebilir.
+- Demo seed üç `*.superpersonel@rota.demo` hesabı ve demo işlerin aday/araç
+  listelerini üretir.
+- Eski global `*.personel@rota.demo` UUID'leri ve ilişkileri `superpersonel`
+  kimliğine taşınır. Yeni normal personeller yalnız kendi sahalarındaki işlere
+  adaydır; yöneticiler bölge, il veya saha yetki alanları dışındaki veriyi göremez.
+- Yeni migration'lar: `20260811180000_shared_work_progress`,
+  `20260811190000_work_candidates_and_eligible_vehicles` ve
+  `20260811200000_global_personnel_scope`.
+- Prisma şeması, RotaTakip API unit testleri `64/64`, web testleri `29/29`,
+  production build ve gerçek PostgreSQL kalıcılık testleri `6/6` temizdir.
+- Docker PostgreSQL üzerinde 27 migration uygulandı; veritabanı denetimi 55 indeks
+  ve 27 foreign key ile geçti. RotaChat/RotaTakip readiness kontrollerinin tamamı
+  başarılıdır.
+
 Son güncelleme: 11 Ağustos 2026
 
-## v0.2 iş bazlı araç ve ücretsiz yol modeli
+## v0.2 çalışma özeti ve atama modeli
+
+- Personel hesabına özel `Çalışma özeti` görünümü eklendi. Personelin katıldığı
+  işler ortak saha süresi ve yol süresiyle listelenir.
+- Ödeme ve hakediş platform kapsamından çıkarıldı. Ekran para veya tarife göstermez;
+  operasyonel süreler saniye hassasiyetinde korunur.
+- Masaüstü ve 390 px mobil görünüm tarayıcıda doğrulandı; RotaTakip web testleri
+  `29/29` ve production build geçti.
+- Genel havuz yerine kalıcı kişisel aday listesi uygulanır. Yönetici birden fazla
+  coğrafi olarak uygun personeli aday gösterir; kabul ve ret yalnız adaydan gelir.
+- İş, personel ve araç görünürlüğü bölge/il/saha kapsamına göre servis katmanında
+  doğrulanır. Üç global süperpersonel hesabı bütün haritayı görebilir.
+
+## v0.2 iş bazlı araç ve süre modeli
 
 - Araç atamaları personel zimmeti olmaktan çıkarılıp iş emri kaynağı haline
-  getirildi. Bir iş birden fazla araca sahip olabilir; araç aynı anda yalnız bir
-  aktif işe bağlanabilir.
-- Araç bağlayan personel yalnız denetim geçmişinde tutulur. İş tamamlanınca,
-  iptal edilince, ara verilince veya staffing aşamasında son personel çekilince
-  işe bağlı araçlar havuza döner.
-- Personelin `en_route`, `on_site` ve bitirme bildirim zamanları bağımsız
-  saklanır. Yol ücretsizdir; ücretlendirilebilir süre `on_site` ile
-  `completed_pending_approval` arasında saniye olarak hesaplanır.
-- Saatlik tarife, yuvarlama ve ödeme onayı henüz belirlenmediği için parasal
-  hakediş üretilmez.
+  getirildi. Yönetici uygun araç listesini belirler; işte en fazla bir aktif araç
+  bulunur ve araç aynı anda yalnız bir aktif işe bağlanabilir.
+- Araç bağlayan personel yalnız denetim geçmişinde tutulur. Araç yönetim onaylı
+  tamamlama veya iptal sonrasında yeniden müsait olur.
+- `enRouteAt`, `onSiteAt` ve bitirme bildirimi iş emri seviyesinde ortak saklanır.
+  Saha süresi `on_site` ile `completed_pending_approval` arasında saniye olarak
+  hesaplanır. Yol ve saha süreleri yalnız operasyonel raporlama içindir.
 
 ## Güncel Patch: v0.1.1
 
@@ -839,9 +876,9 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
   completed_pending_approval` ilerlemesi bağımsız tutulur. Genel iş durumu
   ekipteki en gerideki aktif aşamadan türetilir; bir kişinin yola çıkması diğerini
   otomatik yola çıkmış göstermez. Çok personelli işte bireysel ara verme kapalıdır.
-- Ürün modeli sabit mesai/vardiya yerine coğrafi havuzdan gönüllü iş claim etme ve
-  onaylanan kişi bazlı çalışma süresinden kazanç elde etme olarak kesinleştirildi.
-  Vardiya, izin ve klasik fazla mesai backlogdan çıkarıldı; süre/hakediş, SLA,
+- Ürün modeli sabit mesai/vardiya yerine coğrafi kapsamlı kişisel aday listesinden
+  iş kabul etme ve operasyonel süre takibi olarak kesinleştirildi.
+  Vardiya, izin, klasik fazla mesai ve ödeme/hakediş backlogdan çıkarıldı; SLA,
   kontrol listesi ve chat mesajından iş taslağı öncelikleri
   `devdocs/V0.2_BACKLOG.md` içinde sıralandı.
 - RotaTakip ve RotaChat arayüzleri ekip doluluğunu, güvenlik kilidini ve çekilme

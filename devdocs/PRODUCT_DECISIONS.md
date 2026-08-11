@@ -171,22 +171,23 @@ Operatör ve iş tipi iş emri oluşturulurken seçilir ve daha sonra değiştir
 - Oluşturma ve güncelleme zamanları
 - Genel iş durumu
 
-İş emri 1 ile 20 arasında personel gerektirebilir. Doğrudan personel ataması
-yapılmaz; uygun personel işi bölgesel bekleyen işler havuzundan kendi isteğiyle
-alır. Ekip lideri veya birincil personel rolü yoktur; aktif atamalardaki bütün
-personeller aynı iş ekibinin eşit üyeleridir.
+İş emri 1 ile 20 arasında personel gerektirebilir. Yetkili yönetici coğrafi olarak
+uygun bir veya daha fazla personeli aday gösterir; personel yalnız kendi aday
+listesinden kabul eder. Ekip lideri veya birincil personel rolü yoktur; aktif
+atamalardaki bütün personeller aynı iş ekibinin eşit üyeleridir.
 
-Saha personeli sabit mesai veya vardiya planına göre çalışmaz. Personel,
-coğrafi olarak yetkili olduğu havuzdan uygun işi kendi isteğiyle alır ve
-onaylanan iş süresine göre kazanç elde eder. Bu, platformun operasyon ve
-ücretlendirme modelidir; çalışanların hukuki statüsünü tek başına tanımlamaz.
+Saha personeli sabit mesai veya vardiya planına göre çalışmaz. Yetkili yönetici
+işi coğrafi olarak uygun bir veya birden fazla personelin kişisel aday listesine
+gönderir; personel yalnız kendi listesinden işi kabul eder. Platform işin ilerleyişini
+ve operasyonel sürelerini takip eder; ücret, hakediş veya ödeme kararı vermez.
 
 ## 6. İşin Claim Edilmesi ve Personel Durumu
 
-- Yeni iş, uygun bir personel claim edene kadar bölgesel bekleyen işler
-  havuzunda kalır.
+- Yeni iş genel personel havuzuna düşmez. Yetkili yönetici işi bir veya daha fazla
+  coğrafi olarak uygun personelin kişisel aday listesine gönderir.
+- Personel yalnız kendisine aday gösterilmiş işi kabul veya reddedebilir. Doğrudan
+  API çağrısı bu adaylık ve coğrafi kapsam kontrolünü atlayamaz.
 - Personel aynı anda yalnızca bir aktif işte çalışabilir.
-- Personel durumu kişi bazında tutulur.
 - Gerekli personel sayısı birden fazlaysa ilk claim işi `staffing` durumuna alır.
   Claim yapan personel başka iş alamaz, ancak iş süreci henüz ilerletilemez.
 - Son gerekli personel claim ettiğinde ekip tamamlanır ve iş `accepted` durumuna
@@ -194,69 +195,63 @@ onaylanan iş süresine göre kazanç elde eder. Bu, platformun operasyon ve
 - Aktif ekip üyelerinden biri yalnız `staffing` aşamasında işten çekilebilir.
   Çekilme audit ve entegrasyon olayına yazılır; sayı sıfıra düşerse iş yeniden
   `pending` olur.
-- Ekip tamamlandıktan sonra her aktif ekip üyesi yalnız kendi ilerleme durumunu
-  günceller. Bir personelin yola çıkması, sahaya ulaşması veya bitirdiğini
-  bildirmesi diğer personelleri otomatik ilerletmez.
-- Kişisel durum akışı `kabul edildi -> yolda -> sahada -> bitirdiğini bildirdi`
-  şeklindedir. Genel iş durumu aktif ekipteki en gerideki kişisel aşamayı
-  gösterir; böylece bütün ekip ilgili aşamaya gelmeden iş ileri taşınmaz.
+- Ekip tamamlandıktan sonra işin tek ortak ilerleme durumu bulunur. İşi kabul etmiş
+  aktif personellerden herhangi biri ortak durumu güncelleyebilir; ayrı personel
+  ilerleme durumları tutulmaz.
+- Ortak durum akışı `kabul edildi -> yolda -> sahada -> bitirme onayı bekliyor`
+  şeklindedir. Bir ekip üyesinin durum değişikliği bütün iş emri için geçerlidir.
 - Ayrı ekip lideri onayı aranmaz.
-- Personelin `bitirdi` demesi işi kapatmaz; iş sorumlu onayını bekler.
+- Personelin `bitirdi` demesi işi kapatmaz; işi `completed_pending_approval`
+  durumuna getirir ve yetkili yönetim onayını bekletir.
+- Bitirme bildirimiyle işi kabul etmiş personeller yeni iş kabul edebilecek şekilde
+  müsait olur. İş emrini yalnız kapatma yetkisi olan yönetim rolü `completed`
+  durumuna getirebilir.
 - Personel işi reddedebilir.
-- Her personelin kabul, yola çıkış, sahaya varış ve bitirme zamanları kişi bazında
-  saklanacaktır. Ücretlendirilebilir süre ve kazanç, ortak iş durumundan değil
-  personelin kendi atama geçmişinden hesaplanacaktır.
-- Yol süresi ücretsizdir. Ücretlendirilebilir saha süresi personelin `sahaya
-  ulaştım` bildirimiyle başlar ve `bitirdiğimi bildir` adımıyla sona erer.
-- Saha süresi saniye hassasiyetinde saklanır. Saatlik tarife, yuvarlama ve ödeme
-  onayı daha sonra bu ham süreye uygulanır.
+- Her personelin kabul/atama geçmişi saklanır; yola çıkış, sahaya varış ve bitirme
+  zamanı iş emrinin ortak ilerleme zamanlarıdır.
+- Yol ve saha süresi ayrı operasyonel metriklerdir. Saha süresi işin `sahaya ulaştım`
+  bildirimiyle başlar ve `bitirdiğimizi bildir` adımıyla sona erer.
+- Saha süresi saniye hassasiyetinde saklanır; platform bu süre üzerinden ücret veya
+  ödeme hesabı üretmez.
 - İzin, vardiya, ofis devamlılığı ve klasik fazla mesai modülleri ürün kapsamına
   alınmayacaktır. İş deadline ve SLA kayıtları personel mesaisi değil, operasyonel
   hedef olarak kullanılacaktır.
 
-Ara verme davranışı:
-
-- Çok personelli işte tek kişinin bütün ekip adına ara vermesi desteklenmez.
-  v0.2'de ara verme yalnız tek personelli işlerde kullanılabilir.
-- Ara veren personel başka bir işi claim edebilecek şekilde müsait olur.
-- Ara verilen eski iş tamamlanmış sayılmaz.
-- Personel eski işin RotaChat grubunda kalır; mesajları okuyabilir ve mesaj
-  gönderebilir.
-- Ara verilen iş tekrar havuza düşer.
-- Eski personel müsaitse işi tekrar alabilir. Başka işteyse uygun başka personel
-  claim edebilir.
-- Yeni personel işi aldığında eski personel sohbet grubunda kalır, ancak
-  tamamlanma hesabına dahil edilmez.
+Ara verme davranışı ortak iş durumu ve kişisel aday listesi modeline göre yeniden
+tasarlanacaktır. Ara verilen iş genel havuza düşmeyecek; yeniden aday gösterme ve
+mevcut ekibin müsaitlik davranışı uygulanmadan önce ayrıca kesinleştirilecektir.
 
 ## 7. İş Emri Düzenleme ve Yeniden Onay
 
 - İş emrini oluşturan kullanıcı ve kapsam içindeki daha yüksek yetkili kişiler
   düzenleyebilir.
-- Personel iş alanlarını düzenleyemez; yalnızca kendi süreç durumunu günceller.
+- Personel iş alanlarını düzenleyemez; kabul ettiği işin ortak süreç durumunu
+  güncelleyebilir.
 - Operatör ve iş tipi oluşturma sonrasında sabittir.
 - En küçük iş emri değişikliği bile aktif personelden yeniden onay ister.
 - Aktif ekip üyelerinden herhangi biri değişikliği onaylarsa ekip işe mevcut
   durumundan devam eder.
 - Aktif ekip üyelerinden herhangi biri değişikliği reddederse bütün aktif
-  atamalar kaldırılır ve iş yeniden havuza düşer.
+  atamalar kaldırılır; iş yeniden genel havuza düşmez ve yönetim yeni adayları
+  belirler.
 - Her değişiklik denetim kaydına yazılır.
 - Değişiklik geçmişi önceki değer ve yeni değer açıkça görülecek şekilde
   gösterilir.
 
 ## 8. İşi Tamamlama, İptal ve Arşiv
 
-- Aktif ekip üyeleri yalnızca kendi işlerinin bittiğini bildirir; işi kapatamaz.
-- İş, ekip tamamlanmadan ve bütün aktif ekip üyeleri bitirme talebi oluşturmadan
-  `completed_pending_approval` durumuna geçmez.
+- Aktif ekip üyelerinden herhangi biri işin bittiğini bildirebilir; işi kapatamaz.
+- Tek bir geçerli bitirme bildirimi işi `completed_pending_approval` durumuna
+  getirir ve bütün aktif personeli yeni iş kabul edebilecek şekilde müsait yapar.
 - İşi kapatacak kullanıcı işin RotaChat grubunda bulunmalıdır.
 - Grupta olmayan kullanıcı, rolü yüksek olsa bile işi kapatamaz.
 - Gruptaki personel dışındaki en düşük uygun yetkiliden başlayarak il sorumlusu,
   bölge sorumlusu ve süperadmin kapatma yetkisine sahip olabilir.
 - İşi oluşturan veya kapsam içindeki daha yüksek yetkili kullanıcı işi iptal
   edebilir.
-- Tamamlama veya iptal bütün aktif ekip atamalarını sonlandırır;
-  personelleri iş açısından müsait hale getirir. Tamamlama ve iptal RotaChat
-  grubunu arşivler.
+- Yönetim onaylı tamamlama veya iptal aktif iş atamalarını sonlandırır. RotaChat
+  grubu yalnız iş `completed` veya `cancelled` olduğunda arşivlenir; personelin
+  bitirme bildirimi sırasında arşivlenmez.
 - İş tamamlandığında, iptal edildiğinde veya ara verildiğinde işe bağlı araçlar
   otomatik olarak müsait havuza döner.
 - Tamamlanan ve iptal edilen işler fiziksel olarak silinmez.
@@ -268,13 +263,14 @@ Ara verme davranışı:
 - Bütün iş grupları yalnızca RotaTakip botu tarafından oluşturulur.
 - Personel, il sorumlusu, bölge sorumlusu ve süperadmin manuel grup oluşturamaz.
 - İş emri oluşturulduğu anda sohbet grubu açılır.
-- İş claim edildiğinde her ekip üyesi bot tarafından gruba eklenir; ekip doluluk
+- İş kabul edildiğinde her ekip üyesi bot tarafından gruba eklenir; ekip doluluk
   bilgisi sistem mesajında gösterilir.
 - Aktif atama değişirse bot grup üyeliğini günceller.
 - `staffing` aşamasında çekilen personel aktif gruptan çıkarılır. Ara verme veya
   iş devri geçmişindeki eski personel grupta kalabilir, ancak aktif ekip hesabına
   dahil edilmez.
-- İş tamamlandığında veya iptal edildiğinde grup arşivlenir.
+- Personel bitirme bildirimi yaptığında grup açık kalır. Grup yalnız yönetim işi
+  tamamladığında veya iptal ettiğinde arşivlenir.
 - Arşivlenen grupta işi daha önce üstlenmiş personeller tarihçe için korunur.
 
 Yönetici üyeliği iş emrini açan role göre belirlenir:
@@ -296,19 +292,19 @@ Yönetici üyeliği iş emrini açan role göre belirlenir:
   zamanları izlenir.
 - İş emrinde ayrıca o işte kullanılan araçların tarihçesi tutulur.
 - Araç bir iş için zorunlu olmayabilir.
-- Personel işi claim ederken kendi konumuna yakın, boş ve kendi bölgesine atanmış
-  araçları görür.
+- Yetkili yönetici iş için kullanılabilecek sıfır veya daha fazla aday aracı
+  önceden belirler. Personel yalnız bu aday araçlar arasından seçim yapabilir.
+- Araçsız iş desteklenir. İş için araç gerekli değilse personel araç seçmeden işi
+  kabul edebilir.
+- Personel işi kabul ederken yönetimin belirlediği adaylar içinden boş ve coğrafi
+  kapsamı uygun araçları görür.
 - Uzaklık personelin güncel koordinatına göre hesaplanır. İlk demoda sabit
   koordinatlar kullanılabilir.
-- Personel işi ve isteğe bağlı aracı tek işlemde claim eder; yarış durumlarını
+- Personel işi ve isteğe bağlı aracı tek işlemde kabul eder; yarış durumlarını
   önlemek için işlem transaction içinde yapılır.
-- Çok personelli işte tek geçerli aktif ekip aracı zorunluluğu karşılamaya
-  yeterlidir; sonraki üyelerden ikinci araç zorunlu olarak istenmez. Ancak ekip
-  üyeleri farklı zamanda veya farklı güzergâhtan gidecekse aynı iş için ayrı
-  araç seçebilir. Araç ataması işe aittir; bağlayan personel yalnız audit amacıyla
-  saklanır.
-- Bir işte birden fazla araç bulunabilir. Bir araç aynı anda yalnızca bir aktif
-  işe bağlı olabilir.
+- Her iş emrinde en fazla bir aktif araç bulunabilir. Araç ataması personele değil
+  işe aittir; seçimi yapan personel yalnız audit amacıyla saklanır.
+- Bir araç aynı anda yalnızca bir aktif işe bağlı olabilir.
 - Aktif iş katılımcıları aracı işten ayırabilir. İşin son personeli staffing
   aşamasında çekilirse işe bağlı araçlar da serbest bırakılır.
 - Yetkili yönetici aracı zorla bırakabilir veya yeniden atayabilir; bu işlem
@@ -391,8 +387,6 @@ kullanım tahmini nedeniyle kaldırılmayacak; kaldırma ancak güvenlik, bakım
 Aşağıdaki konular henüz kesinleşmemiştir:
 
 - Çok personelli işlerde ileride personel bazlı alt görevlerin gerekip gerekmediği
-- Saat ücretinin personel, iş tipi veya iş emri bazında nasıl belirleneceği
-- Süre yuvarlama, minimum hakediş, iptal ve itiraz kuralları
 - Saha kodunun bütün bileşenleri ve resmi kod eşleme tablosu
 - Gerçek GPS tracker sağlayıcısı ve veri formatı
 - İl ve bölge sorumlusu dışında yeni operasyon rolleri

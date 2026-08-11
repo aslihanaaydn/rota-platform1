@@ -28,6 +28,7 @@ export interface Personnel {
   region: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
   availabilityStatus: PersonnelAvailabilityStatus;
   createdAt: string;
   updatedAt: string;

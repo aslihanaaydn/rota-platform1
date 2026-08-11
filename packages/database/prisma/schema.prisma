@@ -60,6 +60,7 @@ enum RotaWorkOrderAssignmentReleaseReason {
   withdrawn
   paused
   cancelled
+  completion_reported
   completed
   reapproval_rejected
 }
@@ -69,6 +70,14 @@ enum RotaWorkOrderAssignmentProgressStatus {
   en_route
   on_site
   completed_pending_approval
+}
+
+enum RotaWorkOrderCandidateStatus {
+  pending
+  accepted
+  declined
+  expired
+  cancelled
 }
 
 enum RotaWorkOrderAuditAction {
@@ -223,6 +232,8 @@ model User {
   rotaWorkOrdersCreated      RotaWorkOrder[]           @relation("RotaWorkOrderCreator")
   rotaWorkOrderAudits        RotaWorkOrderAudit[]      @relation("RotaWorkOrderAuditActor")
   rotaVehicleReleases        RotaVehicleAssignment[]   @relation("RotaVehicleAssignmentReleasedBy")
+  rotaCandidateAssignments   RotaWorkOrderCandidate[]  @relation("RotaWorkOrderCandidateAssigner")
+  rotaEligibleVehicleAdds    RotaWorkOrderEligibleVehicle[] @relation("RotaWorkOrderEligibleVehicleAdder")
 
   @@index([role])
   @@map("users")
@@ -290,6 +301,7 @@ model RotaPersonnelProfile {
   fullName           String
   phone              String?
   availabilityStatus RotaPersonnelAvailabilityStatus @default(available)
+  isGlobalScope      Boolean                         @default(false)
   regionId           String                          @db.Uuid
   provinceId         String?                         @db.Uuid
   siteId             String?                         @db.Uuid
@@ -301,6 +313,7 @@ model RotaPersonnelProfile {
   site               RotaSite?                       @relation(fields: [siteId], references: [id], onDelete: Restrict)
   activeWorkOrders   RotaWorkOrder[]                 @relation("RotaWorkOrderCurrentPersonnel")
   workAssignments    RotaWorkOrderAssignment[]
+  workCandidates     RotaWorkOrderCandidate[]
   workDeclines       RotaWorkOrderDecline[]
   vehicleClaims      RotaVehicleAssignment[]
 
@@ -324,6 +337,7 @@ model RotaVehicle {
   province    RotaProvince?           @relation(fields: [provinceId], references: [id], onDelete: Restrict)
   site        RotaSite?               @relation(fields: [siteId], references: [id], onDelete: Restrict)
   assignments RotaVehicleAssignment[]
+  eligibleFor RotaWorkOrderEligibleVehicle[]
 
   @@index([regionId, provinceId, status])
   @@index([siteId, status])
@@ -347,6 +361,10 @@ model RotaWorkOrder {
   requiredPersonnelCount Int                       @default(1)
   vehicleRequired        Boolean                   @default(false)
   status                 RotaWorkOrderStatus       @default(pending)
+  enRouteAt              DateTime?
+  onSiteAt               DateTime?
+  completionReportedAt   DateTime?
+  billableSeconds        Int?
   createdById            String                    @db.Uuid
   currentPersonnelId     String?                   @db.Uuid
   requiresReapproval     Boolean                   @default(false)
@@ -360,6 +378,8 @@ model RotaWorkOrder {
   createdBy              User                      @relation("RotaWorkOrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
   currentPersonnel       RotaPersonnelProfile?     @relation("RotaWorkOrderCurrentPersonnel", fields: [currentPersonnelId], references: [id], onDelete: SetNull)
   assignments            RotaWorkOrderAssignment[]
+  candidates             RotaWorkOrderCandidate[]
+  eligibleVehicles       RotaWorkOrderEligibleVehicle[]
   declines               RotaWorkOrderDecline[]
   audits                 RotaWorkOrderAudit[]
   vehicleAssignments     RotaVehicleAssignment[]
@@ -369,6 +389,38 @@ model RotaWorkOrder {
   @@index([currentPersonnelId, status])
   @@index([createdById])
   @@map("rota_work_orders")
+}
+
+model RotaWorkOrderCandidate {
+  id           String                       @id @default(uuid()) @db.Uuid
+  workOrderId  String                       @db.Uuid
+  personnelId  String                       @db.Uuid
+  assignedById String                       @db.Uuid
+  status       RotaWorkOrderCandidateStatus @default(pending)
+  respondedAt  DateTime?
+  createdAt    DateTime                     @default(now())
+  updatedAt    DateTime                     @updatedAt
+  workOrder    RotaWorkOrder                @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  personnel    RotaPersonnelProfile         @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+  assignedBy   User                         @relation("RotaWorkOrderCandidateAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([workOrderId, personnelId])
+  @@index([personnelId, status, createdAt])
+  @@map("rota_work_order_candidates")
+}
+
+model RotaWorkOrderEligibleVehicle {
+  workOrderId String        @db.Uuid
+  vehicleId   String        @db.Uuid
+  addedById   String        @db.Uuid
+  createdAt   DateTime      @default(now())
+  workOrder   RotaWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  vehicle     RotaVehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  addedBy     User          @relation("RotaWorkOrderEligibleVehicleAdder", fields: [addedById], references: [id], onDelete: Restrict)
+
+  @@id([workOrderId, vehicleId])
+  @@index([vehicleId, createdAt])
+  @@map("rota_work_order_eligible_vehicles")
 }
 
 model RotaIntegrationEvent {

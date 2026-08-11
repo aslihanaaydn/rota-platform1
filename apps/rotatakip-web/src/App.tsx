@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Search,
   Sun,
+  Timer,
   Users,
   Workflow,
   X,
@@ -41,6 +42,11 @@ import {
   getPersonnelJobsView,
   matchesWorkOrderSearch,
 } from "./work-order-display";
+import {
+  formatDuration,
+  getTotalFieldSeconds,
+  getTravelSeconds,
+} from "./work-duration-summary";
 
 type AuthSession = {
   accessToken: string;
@@ -264,16 +270,26 @@ type WorkOrder = {
   staffingComplete: boolean;
   hasActiveVehicle: boolean;
   activeVehicleIds: string[];
+  eligibleVehicleIds: string[];
   assignments: Array<{
     personnelId: string;
     personnelName?: string;
     progressStatus: string;
     progressUpdatedAt: string;
+    claimedAt: string;
+    enRouteAt?: string;
+    onSiteAt?: string;
+    completionReportedAt?: string;
+    billableSeconds?: number;
     releasedAt?: string;
   }>;
   createdBy: string;
   createdByRole?: string;
   apiStatus?: string;
+  enRouteAt?: string;
+  onSiteAt?: string;
+  completionReportedAt?: string;
+  billableSeconds?: number;
   vehicleRequired: boolean;
   requiresReapproval: boolean;
   auditTrail: WorkOrderAuditEntry[];
@@ -304,6 +320,10 @@ type ApiWorkOrder = {
   longitude: number;
   requiredPersonnelCount: number;
   status: string;
+  enRouteAt?: string;
+  onSiteAt?: string;
+  completionReportedAt?: string;
+  billableSeconds?: number;
   createdBy: string;
   createdByRole?: string;
   currentPersonnelId?: string;
@@ -312,11 +332,17 @@ type ApiWorkOrder = {
   staffingComplete?: boolean;
   hasActiveVehicle?: boolean;
   activeVehicleIds?: string[];
+  eligibleVehicleIds?: string[];
   assignments?: Array<{
     personnelId: string;
     personnelName?: string;
     progressStatus: string;
     progressUpdatedAt: string;
+    claimedAt: string;
+    enRouteAt?: string;
+    onSiteAt?: string;
+    completionReportedAt?: string;
+    billableSeconds?: number;
     releasedAt?: string;
   }>;
   vehicleRequired: boolean;
@@ -427,10 +453,15 @@ function toUiWorkOrder(
       activePersonnelIds.length >= workOrder.requiredPersonnelCount,
     hasActiveVehicle: workOrder.hasActiveVehicle ?? false,
     activeVehicleIds: workOrder.activeVehicleIds ?? [],
+    eligibleVehicleIds: workOrder.eligibleVehicleIds ?? [],
     assignments: workOrder.assignments ?? [],
     createdBy: workOrder.createdBy,
     createdByRole: workOrder.createdByRole,
     apiStatus: workOrder.status,
+    enRouteAt: workOrder.enRouteAt,
+    onSiteAt: workOrder.onSiteAt,
+    completionReportedAt: workOrder.completionReportedAt,
+    billableSeconds: workOrder.billableSeconds,
     vehicleRequired: workOrder.vehicleRequired,
     requiresReapproval: workOrder.requiresReapproval,
     auditTrail: workOrder.auditTrail ?? [],
@@ -662,6 +693,30 @@ function WorkOrderDetailDialog({
       setError(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
+    const candidatePersonnelIds = form
+      .getAll("candidatePersonnelIds")
+      .map(String);
+    const eligibleVehicleIds = form.getAll("eligibleVehicleIds").map(String);
+    const requiredPersonnelCount = Number(form.get("personnelCount"));
+    const vehicleRequired = form.get("vehicleRequired") === "on";
+    if (candidatePersonnelIds.length < requiredPersonnelCount) {
+      window.alert(
+        text(
+          "Gerekli ekip sayÄ±sÄ± kadar aday personel seÃ§in.",
+          "Select at least as many candidates as the required team size.",
+        ),
+      );
+      return;
+    }
+    if (vehicleRequired && eligibleVehicleIds.length === 0) {
+      window.alert(
+        text(
+          "AraÃ§ zorunlu iÅŸ iÃ§in en az bir uygun araÃ§ seÃ§in.",
+          "Select at least one eligible vehicle for a vehicle-required work order.",
+        ),
+      );
+      return;
+    }
 
     setError("");
     setIsSaving(true);
@@ -682,8 +737,10 @@ function WorkOrderDetailDialog({
           address: site.address,
           latitude: site.latitude,
           longitude: site.longitude,
-          requiredPersonnelCount: Number(form.get("personnelCount")),
-          vehicleRequired: form.get("vehicleRequired") === "on",
+          requiredPersonnelCount,
+          vehicleRequired,
+          candidatePersonnelIds,
+          eligibleVehicleIds,
         }),
       });
       const result = (await response.json()) as
@@ -959,6 +1016,7 @@ type PersonnelRecord = {
   region: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
   status: string;
 };
 type ApiPersonnel = {
@@ -969,6 +1027,7 @@ type ApiPersonnel = {
   region: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
   availabilityStatus: string;
 };
 type VehicleRecord = {
@@ -1436,15 +1495,7 @@ function ActiveOrdersScreen({
       ) : (
         <div className="active-orders-list">
           {activeOrders.map((order) => {
-            const currentAssignment = currentPersonnelId
-              ? order.assignments?.find(
-                  (assignment) =>
-                    assignment.personnelId === currentPersonnelId &&
-                    !assignment.releasedAt,
-                )
-              : undefined;
-            const personnelStatus =
-              currentAssignment?.progressStatus ?? order.apiStatus;
+            const personnelStatus = order.apiStatus;
 
             return (
             <article key={order.id} className="active-order-card">
@@ -1477,7 +1528,13 @@ function ActiveOrdersScreen({
                   {order.personnel ? ` · ${order.personnel}` : ""}
                 </strong>
                 {order.assignments
-                  ?.filter((assignment) => !assignment.releasedAt)
+                  ?.filter(
+                    (assignment, index, assignments) =>
+                      assignments.findIndex(
+                        (candidate) =>
+                          candidate.personnelId === assignment.personnelId,
+                      ) === index,
+                  )
                   .map((assignment) => (
                     <div
                       className="active-order-member-progress"
@@ -1486,12 +1543,6 @@ function ActiveOrdersScreen({
                       <span>
                         {assignment.personnelName ?? assignment.personnelId}
                       </span>
-                      <strong>
-                        {getLocalizedWorkOrderStatus(
-                          assignment.progressStatus,
-                          text,
-                        )}
-                      </strong>
                     </div>
                   ))}
               </div>
@@ -1749,6 +1800,128 @@ function ArchiveScreen({
                   <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
                 </button>
               </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function WorkSummaryScreen({
+  workOrders,
+  currentPersonnelId,
+}: {
+  workOrders: WorkOrder[];
+  currentPersonnelId?: string;
+}) {
+  const { language, text, formatDate } = useUiPreferences();
+  const records = workOrders
+    .filter(
+      (workOrder) =>
+        Boolean(workOrder.completionReportedAt) &&
+        workOrder.assignments.some(
+          (assignment) => assignment.personnelId === currentPersonnelId,
+        ),
+    )
+    .map((workOrder) => ({ workOrder, assignment: workOrder }))
+    .sort((left, right) =>
+      (right.assignment.completionReportedAt ?? "").localeCompare(
+        left.assignment.completionReportedAt ?? "",
+      ),
+    );
+  const totalFieldSeconds = getTotalFieldSeconds(
+    records.map(({ assignment }) => assignment),
+  );
+  const totalTravelSeconds = records.reduce(
+    (total, { assignment }) => total + (getTravelSeconds(assignment) ?? 0),
+    0,
+  );
+
+  return (
+    <section className="assignment-page work-summary-page">
+      <div className="page-heading">
+        <div>
+          <h1>{text("Çalışma özeti", "Work summary")}</h1>
+          <p>
+            {text(
+              "Katıldığın işlerin saha ve yol sürelerini incele.",
+              "Review field and travel time for work you joined.",
+            )}
+          </p>
+        </div>
+        <span className="assignment-count active-count">
+          {text("{{count}} süre kaydı", "{{count}} time records", {
+            count: records.length,
+          })}
+        </span>
+      </div>
+
+      <div className="work-summary-metrics">
+        <article>
+          <Timer size={19} />
+          <span>{text("Toplam saha süresi", "Total field time")}</span>
+          <strong>{formatDuration(totalFieldSeconds, language)}</strong>
+        </article>
+        <article>
+          <Clock3 size={19} />
+          <span>{text("Toplam yol süresi", "Total travel time")}</span>
+          <strong>{formatDuration(totalTravelSeconds, language)}</strong>
+        </article>
+        <article>
+          <ClipboardCheck size={19} />
+          <span>{text("Tamamlanan kayıt", "Completed records")}</span>
+          <strong>{records.length}</strong>
+        </article>
+      </div>
+
+      {records.length === 0 ? (
+        <div className="assignment-no-orders">
+          <Timer size={34} />
+          <h2>{text("Süre kaydı bulunmuyor", "No time records")}</h2>
+          <p>
+            {text(
+              "Bitirdiğini bildirdiğin işler burada görünecek.",
+              "Work you report as finished will appear here.",
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="work-summary-list">
+          {records.map(({ workOrder, assignment }) => (
+            <article className="work-summary-record" key={workOrder.id}>
+              <div>
+                <strong>{workOrder.code}</strong>
+                <h2>{workOrder.title}</h2>
+                <p>
+                  {assignment.completionReportedAt
+                    ? formatDate(assignment.completionReportedAt)
+                    : "-"}
+                </p>
+              </div>
+              <dl>
+                <div>
+                  <dt>{text("Saha süresi", "Field time")}</dt>
+                  <dd>
+                    {formatDuration(
+                      assignment.billableSeconds ?? 0,
+                      language,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{text("Yol süresi", "Travel time")}</dt>
+                  <dd>
+                    {formatDuration(getTravelSeconds(assignment), language)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{text("İş durumu", "Work status")}</dt>
+                  <dd>
+                    {getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}
+                  </dd>
+                </div>
+              </dl>
             </article>
           ))}
         </div>
@@ -3159,6 +3332,7 @@ function App() {
     | "vehicles"
     | "sites"
     | "archive"
+    | "workSummary"
     | "integration"
     | "profile"
   >("overview");
@@ -3250,6 +3424,7 @@ function App() {
             region: person.region,
             province: person.province,
             siteId: person.siteId,
+            globalScope: person.globalScope,
             status: person.availabilityStatus,
           })),
         );
@@ -3315,6 +3490,7 @@ function App() {
     vehicles: text("Araçlar", "Vehicles"),
     sites: text("Saha Kayıtları", "Sites"),
     archive: text("Arşiv", "Archive"),
+    workSummary: text("Çalışma özeti", "Work Summary"),
     integration: text("Entegrasyon", "Integration"),
     profile: text("Profilim", "My Profile"),
   }[activePage];
@@ -3732,6 +3908,19 @@ function App() {
               </button>
             );
           })}
+          {session.user.role === "personnel" && (
+            <button
+              className={`nav-item ${activePage === "workSummary" ? "active" : ""}`}
+              type="button"
+              onClick={() => {
+                setActivePage("workSummary");
+                setIsSidebarOpen(false);
+              }}
+            >
+              <Timer size={19} />
+              <span>{text("Çalışma özeti", "Work summary")}</span>
+            </button>
+          )}
           <span className="nav-heading management-heading">
             {text("YÖNETİM", "MANAGEMENT")}
           </span>
@@ -3907,6 +4096,13 @@ function App() {
             onOpenChat={setChatWorkOrder}
           />
         )}
+        {activePage === "workSummary" &&
+          session.user.role === "personnel" && (
+            <WorkSummaryScreen
+              workOrders={workOrders}
+              currentPersonnelId={session.user.personnelId}
+            />
+          )}
         {activePage === "personnel" && (
           <PersonnelScreen
             personnel={personnel}
@@ -4355,6 +4551,73 @@ function App() {
                     defaultValue="1"
                     required
                   />
+                </label>
+              </div>
+              <div className="form-grid assignment-resource-grid">
+                <label className="field">
+                  <span>{text("Aday personel", "Candidate personnel")}</span>
+                  <select
+                    name="candidatePersonnelIds"
+                    multiple
+                    size={5}
+                    required
+                  >
+                    {personnel
+                      .filter((person) => person.role === "personnel")
+                      .filter((person) => {
+                        const selectedSite = sites.find(
+                          (site) => site.id === selectedSiteId,
+                        );
+                        if (!selectedSite) return false;
+                        return (
+                          person.globalScope ||
+                          (person.region === selectedSite.region &&
+                            (!person.province ||
+                              person.province === selectedSite.province) &&
+                            (!person.siteId || person.siteId === selectedSite.id))
+                        );
+                      })
+                      .map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {person.name} Â· {person.status}
+                        </option>
+                      ))}
+                  </select>
+                  <small>
+                    {text(
+                      "Birden fazla seÃ§im iÃ§in Ctrl tuÅŸunu kullanÄ±n.",
+                      "Hold Ctrl to select multiple people.",
+                    )}
+                  </small>
+                </label>
+                <label className="field">
+                  <span>{text("KullanÄ±labilecek araÃ§lar", "Eligible vehicles")}</span>
+                  <select name="eligibleVehicleIds" multiple size={5}>
+                    {vehicles
+                      .filter((vehicle) => {
+                        const selectedSite = sites.find(
+                          (site) => site.id === selectedSiteId,
+                        );
+                        return Boolean(
+                          selectedSite &&
+                            vehicle.region === selectedSite.region &&
+                            (!vehicle.province ||
+                              vehicle.province === selectedSite.province) &&
+                            (!vehicle.siteId || vehicle.siteId === selectedSite.id),
+                        );
+                      })
+                      .map((vehicle) => (
+                        <option key={vehicle.id} value={vehicle.id}>
+                          {vehicle.plate} Â· {vehicle.model} Â· {vehicle.status}
+                        </option>
+                      ))}
+                  </select>
+                  <small>
+                    {text(
+                      "Personel bu listeden en fazla bir araÃ§ seÃ§ebilir.",
+                      "Personnel can select at most one vehicle from this list.",
+                    )}
+                  </small>
                 </label>
               </div>
               {selectedSiteId && (

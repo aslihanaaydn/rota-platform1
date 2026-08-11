@@ -485,6 +485,7 @@ export class AuthService implements OnModuleInit {
       region: { name: string };
       province: null | { name: string };
       siteId: string | null;
+      isGlobalScope: boolean;
     };
   }): AuthenticatedUser {
     const role = this.fromDatabaseRole(user.role);
@@ -499,6 +500,7 @@ export class AuthService implements OnModuleInit {
       region: user.rotaPersonnelProfile?.region.name,
       province: user.rotaPersonnelProfile?.province?.name,
       siteId: user.rotaPersonnelProfile?.siteId ?? undefined,
+      globalScope: user.rotaPersonnelProfile?.isGlobalScope ?? false,
     };
   }
 

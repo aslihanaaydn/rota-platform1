@@ -75,6 +75,20 @@ describe('WorkOrdersService', () => {
     });
   });
 
+  it('limits a new work order to its personal candidate list', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      candidatePersonnelIds: ['personnel_1'],
+    });
+
+    await expect(
+      service.claim(workOrder.id, { personnelId: 'personnel_2' }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.claim(workOrder.id, { personnelId: 'personnel_1' }),
+    ).resolves.toMatchObject({ status: 'accepted' });
+  });
+
   it('lets personnel withdraw safely before the team is complete', async () => {
     const workOrder = await service.create({
       ...createInput(),
@@ -123,7 +137,7 @@ describe('WorkOrdersService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('tracks each team member progress independently and aggregates the slowest phase', async () => {
+  it('lets any accepted team member advance the shared work progress', async () => {
     const workOrder = await service.create({
       ...createInput(),
       requiredPersonnelCount: 2,
@@ -136,19 +150,13 @@ describe('WorkOrdersService', () => {
       role: 'personnel' as const,
       personnelId: 'personnel_1',
     };
-    const second = {
-      id: 'user_2',
-      email: 'second@example.com',
-      role: 'personnel' as const,
-      personnelId: 'personnel_2',
-    };
-
     const firstDeparted = await service.updateStatus(
       workOrder.id,
       { status: 'en_route' },
       first,
     );
-    expect(firstDeparted.status).toBe('accepted');
+    expect(firstDeparted.status).toBe('en_route');
+    expect(firstDeparted.enRouteAt).toEqual(expect.any(String));
     expect(firstDeparted.assignments).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -157,7 +165,7 @@ describe('WorkOrdersService', () => {
         }),
         expect.objectContaining({
           personnelId: 'personnel_2',
-          progressStatus: 'accepted',
+          progressStatus: 'en_route',
         }),
       ]),
     );
@@ -167,26 +175,12 @@ describe('WorkOrdersService', () => {
       ),
     ).toMatchObject({ enRouteAt: expect.any(String) });
 
-    const bothDeparted = await service.updateStatus(
-      workOrder.id,
-      { status: 'en_route' },
-      second,
-    );
-    expect(bothDeparted.status).toBe('en_route');
-
     const firstArrived = await service.updateStatus(
       workOrder.id,
       { status: 'on_site' },
       first,
     );
-    expect(firstArrived.status).toBe('en_route');
-
-    const bothArrived = await service.updateStatus(
-      workOrder.id,
-      { status: 'on_site' },
-      second,
-    );
-    expect(bothArrived.status).toBe('on_site');
+    expect(firstArrived.status).toBe('on_site');
     const firstCompleted = await service.updateStatus(
       workOrder.id,
       { status: 'completed_pending_approval' },
@@ -201,9 +195,11 @@ describe('WorkOrdersService', () => {
       billableSeconds: expect.any(Number),
     });
     expect(completedAssignment?.billableSeconds).toBeGreaterThanOrEqual(0);
+    expect(firstCompleted.activePersonnelIds).toEqual([]);
+    expect(firstCompleted.status).toBe('completed_pending_approval');
   });
 
-  it('allows team members to use different vehicles on the same work order', async () => {
+  it('keeps one shared vehicle on a multi-person work order', async () => {
     const workOrder = await service.create({
       ...createInput(),
       requiredPersonnelCount: 2,
@@ -228,20 +224,43 @@ describe('WorkOrdersService', () => {
     });
     const claimed = await service.claim(workOrder.id, {
       personnelId: 'personnel_2',
-      vehicleId: secondVehicle.id,
     });
 
-    expect(claimed.activeVehicleIds).toEqual(
-      expect.arrayContaining([firstVehicle.id, secondVehicle.id]),
-    );
+    expect(claimed.activeVehicleIds).toEqual([firstVehicle.id]);
     await expect(vehiclesService.findOne(firstVehicle.id)).resolves.toMatchObject({
       claimedByPersonnelId: 'personnel_1',
       currentWorkOrderId: workOrder.id,
     });
     await expect(vehiclesService.findOne(secondVehicle.id)).resolves.toMatchObject({
-      claimedByPersonnelId: 'personnel_2',
-      currentWorkOrderId: workOrder.id,
+      status: 'available',
     });
+  });
+
+  it('rejects a vehicle outside the work-order eligible list', async () => {
+    const eligible = await vehiclesService.create({
+      plate: '34 RTA 211',
+      model: 'Ford Transit',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const other = await vehiclesService.create({
+      plate: '34 RTA 212',
+      model: 'Renault Master',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+      eligibleVehicleIds: [eligible.id],
+    });
+
+    await expect(
+      service.claim(workOrder.id, {
+        personnelId: 'personnel_1',
+        vehicleId: other.id,
+      }),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('allows a pending work order to be claimed', async () => {

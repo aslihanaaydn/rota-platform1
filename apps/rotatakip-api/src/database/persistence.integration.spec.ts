@@ -66,8 +66,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     const vehicle = await vehiclesService.create({
       plate: 'PERSIST-34-001',
       model: 'Persistence Test Vehicle',
-      region: 'Marmara',
-      province: 'İstanbul',
+      region: personnel.region,
+      province: personnel.province,
     });
     const workOrder = await workOrdersService.create(
       {
@@ -76,8 +76,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         description: 'PostgreSQL restart-style persistence verification.',
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
-        region: 'Marmara',
-        province: 'Istanbul',
+        region: personnel.region,
+        province: personnel.province,
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-001',
         address: 'Istanbul',
@@ -85,6 +85,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         longitude: 28.9784,
         requiredPersonnelCount: 1,
         vehicleRequired: true,
+        candidatePersonnelIds: [personnel.id],
+        eligibleVehicleIds: [vehicle.id],
         createdBy: admin.user.id,
       },
       admin.user,
@@ -126,6 +128,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       email: 'persistence-admin@example.com',
       password: 'Persistence-admin-123!',
     });
+    const candidate = await personnelService.findOne(
+      personnelSession.user.personnelId!,
+    );
     const workOrder = await workOrdersService.create(
       {
         code: 'PERSIST-WO-DECLINE',
@@ -133,8 +138,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         description: 'Persist and return a personnel decline without a 403.',
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
-        region: 'Marmara',
-        province: 'Istanbul',
+        region: candidate.region,
+        province: candidate.province,
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-DECLINE',
         address: 'Istanbul',
@@ -142,6 +147,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         longitude: 28.9784,
         requiredPersonnelCount: 1,
         vehicleRequired: false,
+        candidatePersonnelIds: [candidate.id],
         createdBy: admin.user.id,
       },
       admin.user,
@@ -204,7 +210,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('persists independent multi-person progress after staffing is complete', async () => {
+  it('persists shared multi-person progress after staffing is complete', async () => {
     const admin = await authService.login({
       email: 'persistence-admin@example.com',
       password: 'Persistence-admin-123!',
@@ -232,14 +238,15 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         description: 'The field workflow must wait for both personnel.',
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
-        region: 'Marmara',
-        province: 'Istanbul',
+        region: first.region,
+        province: first.province,
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-TEAM',
         address: 'Istanbul',
         latitude: 41.0082,
         longitude: 28.9784,
         requiredPersonnelCount: 2,
+        candidatePersonnelIds: [first.id, second.id],
         createdBy: admin.user.id,
       },
       admin.user,
@@ -275,7 +282,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       firstSession.user,
     );
     expect(firstDeparted).toMatchObject({
-      status: 'accepted',
+      status: 'en_route',
       assignments: expect.arrayContaining([
         expect.objectContaining({
           personnelId: first.id,
@@ -283,17 +290,17 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         }),
         expect.objectContaining({
           personnelId: second.id,
-          progressStatus: 'accepted',
+          progressStatus: 'en_route',
         }),
       ]),
     });
     await expect(
       workOrdersService.updateStatus(
         workOrder.id,
-        { status: 'en_route' },
+        { status: 'on_site' },
         secondSession.user,
       ),
-    ).resolves.toMatchObject({ status: 'en_route' });
+    ).resolves.toMatchObject({ status: 'on_site' });
   });
 
   it('creates and updates a site in the shared geographic hierarchy', async () => {
@@ -461,6 +468,22 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
           personnelSession.user,
         );
       }
+      await expect(
+        prisma.rotaPersonnelProfile.findUniqueOrThrow({
+          where: { id: personnelSession.user.personnelId! },
+          select: { availabilityStatus: true },
+        }),
+      ).resolves.toEqual({ availabilityStatus: 'available' });
+      await expect(
+        prisma.rotaVehicleAssignment.count({
+          where: { workOrderId: persistedWorkOrderId, releasedAt: null },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.rotaWorkOrderAssignment.count({
+          where: { workOrderId: persistedWorkOrderId, releasedAt: null },
+        }),
+      ).resolves.toBe(0);
       await expect(
         workOrdersService.updateStatus(
           persistedWorkOrderId,

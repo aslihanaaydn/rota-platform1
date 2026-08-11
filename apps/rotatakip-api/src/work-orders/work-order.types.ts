@@ -55,8 +55,17 @@ export interface WorkOrderAssignment {
     | 'withdrawn'
     | 'paused'
     | 'cancelled'
+    | 'completion_reported'
     | 'completed'
     | 'reapproval_rejected';
+}
+
+export interface WorkOrderCandidate {
+  personnelId: string;
+  personnelName?: string;
+  status: 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled';
+  createdAt: string;
+  respondedAt?: string;
 }
 
 export interface WorkOrderAuditEntry {
@@ -92,6 +101,10 @@ export interface WorkOrder {
   requiredPersonnelCount: number;
   vehicleRequired: boolean;
   status: WorkOrderStatus;
+  enRouteAt?: string;
+  onSiteAt?: string;
+  completionReportedAt?: string;
+  billableSeconds?: number;
   createdBy: string;
   createdByRole?: string;
   rotaChatGroupId?: string;
@@ -101,6 +114,9 @@ export interface WorkOrder {
   staffingComplete: boolean;
   hasActiveVehicle: boolean;
   activeVehicleIds: string[];
+  activeVehicleId?: string;
+  eligibleVehicleIds: string[];
+  candidates: WorkOrderCandidate[];
   declinedPersonnelIds: string[];
   assignments: WorkOrderAssignment[];
   requiresReapproval: boolean;
@@ -125,6 +141,8 @@ export interface CreateWorkOrderInput {
   longitude: number;
   requiredPersonnelCount?: number;
   vehicleRequired?: boolean;
+  candidatePersonnelIds?: string[];
+  eligibleVehicleIds?: string[];
   createdBy: string;
 }
 
@@ -150,6 +168,8 @@ export interface UpdateWorkOrderInput {
   longitude?: number;
   requiredPersonnelCount?: number;
   vehicleRequired?: boolean;
+  candidatePersonnelIds?: string[];
+  eligibleVehicleIds?: string[];
 }
 
 export interface RespondToReapprovalInput {

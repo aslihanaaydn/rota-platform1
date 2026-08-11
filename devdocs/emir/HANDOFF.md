@@ -1,5 +1,22 @@
 # Emir Setup Handoff
 
+## Aktif v0.2 durumu - 11 Ağustos 2026
+
+`emir/v0.2` üzerindeki mevcut commitlenmemiş çalışma; ortak iş ilerlemesi, kişisel
+aday listeleri, uygun araç listeleri, iş başına tek aktif araç, açık global personel
+kapsamı ve personel çalışma özeti içerir. Working tree silinmemelidir.
+
+Tamamlanan kontroller: Prisma şema doğrulaması, RotaTakip API unit testleri `64/64`,
+RotaTakip web testleri `29/29`, `npm.cmd run build:rotatakip`, gerçek PostgreSQL
+kalıcılık testleri `6/6`, veritabanı audit ve tam platform readiness.
+
+Sıradaki işler:
+
+1. Adaylı iş oluşturma -> kabul -> ortak ilerleme -> bitirme bildirimi -> yönetim
+   kapatma akışını manuel olarak farklı rollerle gözden geçir.
+2. Sıradaki ürün dilimi olarak deadline/SLA veya iş kontrol listesi seçimini yap.
+3. Yalnız kullanıcı istediğinde mevcut çalışma ağacını commit/push yap.
+
 Son güncelleme: 11 Ağustos 2026
 
 Bu dosya setup değişiminde ilk okunacak kısa ve güncel kaynaktır. Tarihsel geliştirme
@@ -13,8 +30,14 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 - Güncel `main`: `3161540`
 - Aktif geliştirme dalı: `emir/v0.2`
 - `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
-- v0.2 çok personelli iş modeli kişi bazlı ilerleme ve çoklu araç desteğiyle
-  çalışma ağacında tamamlandı ve doğrulandı; henüz commitlenip pushlanmadı.
+- v0.2 ortak ilerleme, kişisel aday listesi, coğrafi kapsam, uygun araç listesi,
+  iş başına tek aktif araç ve `Çalışma özeti` çalışma ağacında tamamlandı; henüz
+  commitlenmedi.
+- Üç yeni migration Docker PostgreSQL'e uygulandı. Demo seed 18 hesap, 84 global
+  adaylık, 3 saha kapsamlı yerel adaylık ve 56 uygun araç bağlantısı üretiyor.
+- Eski global `*.personel@rota.demo` UUID'leri `*.superpersonel@rota.demo` kimliğine
+  taşınır; yeni `*.personel@rota.demo` hesapları saha kapsamlıdır. Seed bu dönüşümde
+  kullanıcı ilişkilerini korur ve tekrar çalıştırılabilir.
 - Local Docker stack çalışır durumdadır: RotaChat `5173`, RotaTakip `5174`.
 
 Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
@@ -208,21 +231,21 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 - Superadmin bütün iş gruplarını görebilir ve mesaj gönderebilir.
 - İş 1-20 personel isteyebilir. Personel aynı anda tek aktif işte çalışır;
   eksik ekip `staffing` durumunda bekler ve süreç ekip dolmadan ilerlemez.
-- Ekip lideri yoktur; her aktif ekip üyesi yalnız kendi saha ilerlemesini
-  günceller. Genel iş durumu en gerideki aktif personel aşamasından türetilir.
-- Tek ekip aracı zorunluluğu karşılamaya yeterlidir; personeller isterse aynı iş
-  için farklı araçlarla ilerleyebilir.
-- Personel sabit mesaili veya vardiyalı değildir; coğrafi havuzdan işi gönüllü
-  claim eder ve onaylanan kişi bazlı çalışma süresine göre kazanç elde eder.
-- Vardiya, izin ve klasik fazla mesai yerine sıradaki ürün dilimi kişi bazlı süre,
-  ücret snapshot'ı ve hakediş kaydıdır. Öncelik listesi
+- Ekip lideri yoktur; işi kabul eden personellerden herhangi biri işin tek ortak
+  ilerleme durumunu güncelleyebilir.
+- Yetkili yönetici iş için aday araçları belirler; personel bu listeden en fazla
+  bir araç seçer. Araçsız iş desteklenir.
+- Personel sabit mesaili veya vardiyalı değildir. Yönetici işi birden fazla coğrafi
+  uygun personelin kişisel aday listesine yollar; personel yalnız kendi listesinden
+  kabul eder. Platform yol ve saha sürelerini operasyonel amaçla kaydeder.
+- Vardiya, izin, klasik fazla mesai, ücret, hakediş ve ödeme kapsam dışıdır. Öncelik listesi
   `devdocs/V0.2_BACKLOG.md` içindedir.
-- Personel işi claim eder, durumunu günceller ve bitirme onayı ister; yetkili yönetici
-  işi kapatır.
-- Araç personelin zimmeti değildir; aktif iş emrine bağlı kaynaktır. Bir işte
-  birden fazla araç olabilir ve bağlayan personel yalnız audit kaydıdır.
-- Yol ücretsizdir; kişi bazlı ücretlendirilebilir süre `on_site` ile
-  `completed_pending_approval` arasında saniye olarak kaydedilir.
+- Personel kendisine aday gösterilen işi kabul eder. Ekipten herhangi biri bitirme
+  onayı isteyince bütün ekip yeni iş kabul edebilir; yetkili yönetici işi kapatır.
+- Araç personelin zimmeti değildir; aktif iş emrine bağlıdır ve işte en fazla bir
+  aktif araç bulunur. Seçen personel yalnız audit kaydıdır.
+- Ortak saha süresi işin `on_site` ile `completed_pending_approval` zamanları
+  arasında saniye olarak kaydedilir; para hesabı üretilmez.
 - Eski personel iş grubunda kalabilir; güncel tamamlama hesabına dahil edilmez.
 - İş kapatıldığında RotaChat grubu arşivlenir ve arşiv geçmişi korunur.
 - Mevcut PostgreSQL verileri, kullanıcı kimlikleri ve migration geçmişi korunmalıdır.
@@ -241,18 +264,14 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 
 ## Next Work
 
-Çok personelli iş modeli kod, migration, frontend ve doküman katmanında hazırdır.
-Sıradaki tur:
+Ortak çok personelli iş modeli, kişisel adaylar, coğrafi kapsam, tek iş aracı ve
+çalışma özeti uygulanıp gerçek PostgreSQL/Docker üzerinde doğrulandı. Sıradaki tur:
 
-1. Tarayıcıda iki personelli manuel senaryoyu doğrula: ilk kabulde staffing kilidi,
-   ikinci kabulde accepted; birinci personel yola çıktığında ikincinin accepted
-   kalması; iki ayrı aracın aynı işe bağlanması ve son personel çekilince iş
-   araçlarının bırakılması.
-2. Saat ücretinin personel/iş tipi/iş önceliğini ve süre yuvarlama kuralını
-   kullanıcıyla kesinleştir.
-3. Kişi bazlı süre kayıtlarını RotaTakip iş detayında görünür hale getir.
-4. Kullanıcı onayıyla `emir/v0.2` dalında commit/push yap. Doğrudan `main`e merge
-   etme.
+1. Farklı yönetici/personel kapsamlarıyla aday atama ve araç seçimi için kısa manuel
+   kabul testi yap.
+2. Sonraki ürün dilimi olarak deadline/SLA veya zorunlu iş kontrol listelerinden
+   birini seç.
+3. Kullanıcı onayıyla `emir/v0.2` dalında commit/push yap. Doğrudan `main`e merge etme.
 
 Uygulanan migration:
 `packages/database/prisma/migrations/20260810150000_add_multi_person_work_orders`.

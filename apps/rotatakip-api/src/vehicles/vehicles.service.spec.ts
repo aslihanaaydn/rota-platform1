@@ -69,7 +69,7 @@ describe('VehiclesService', () => {
       role: 'personnel' as const,
       personnelId: 'worker',
       region: 'Marmara',
-      province: 'Istanbul',
+      province: createInput().province,
     };
 
     await expect(service.findAll(undefined, actor)).resolves.toEqual([

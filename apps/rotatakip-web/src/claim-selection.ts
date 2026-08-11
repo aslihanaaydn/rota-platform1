@@ -2,6 +2,7 @@ export type ClaimableWorkOrder = {
   region?: string;
   province?: string;
   vehicleRequired: boolean;
+  eligibleVehicleIds?: string[];
 };
 
 export type ClaimableVehicle = {
@@ -25,6 +26,8 @@ export function getEligibleClaimVehicles<T extends ClaimableVehicle>(
       (!workOrder.province ||
         !vehicle.province ||
         vehicle.province === workOrder.province) &&
+      (!workOrder.eligibleVehicleIds?.length ||
+        workOrder.eligibleVehicleIds.includes(vehicle.id)) &&
       vehicle.status === "available",
   );
 }

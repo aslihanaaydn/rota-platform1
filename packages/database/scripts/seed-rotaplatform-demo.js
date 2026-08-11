@@ -171,21 +171,65 @@ async function upsertUsers(primaryLocation, passwordHash) {
     { key: "sima", legacyKey: "gulsima", displayName: "Gulsima" },
     { key: "asli", legacyKey: "asli", displayName: "Asli" },
   ];
+  for (const member of teamMembers) {
+    const normalEmail = `${member.key}.personel@rota.demo`;
+    const globalEmail = `${member.key}.superpersonel@rota.demo`;
+    const [normalUser, globalUser] = await Promise.all([
+      prisma.user.findUnique({ where: { email: normalEmail } }),
+      prisma.user.findUnique({ where: { email: globalEmail } }),
+    ]);
+    if (
+      normalUser &&
+      globalUser &&
+      normalUser.createdAt < globalUser.createdAt
+    ) {
+      const temporaryEmail = `scope-migration-${normalUser.id}@invalid.local`;
+      const temporaryUsername = `scope_migration_${normalUser.id.replaceAll("-", "")}`;
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: normalUser.id },
+          data: { email: temporaryEmail, username: temporaryUsername },
+        }),
+        prisma.user.update({
+          where: { id: globalUser.id },
+          data: {
+            email: normalEmail,
+            username: `${member.key}_personel`,
+          },
+        }),
+        prisma.user.update({
+          where: { id: normalUser.id },
+          data: {
+            email: globalEmail,
+            username: `${member.key}_superpersonel`,
+          },
+        }),
+      ]);
+    }
+  }
   const roleTemplates = [
     { role: "superadmin", slug: "admin", label: "Superadmin" },
     { role: "region_manager", slug: "bolge", label: "Bolge Sorumlusu" },
     { role: "province_manager", slug: "il", label: "Il Sorumlusu" },
     { role: "field_manager", slug: "saha", label: "Saha Sorumlusu" },
+    {
+      role: "user",
+      key: "global_personnel",
+      slug: "superpersonel",
+      label: "Superpersonel",
+      isGlobalScope: true,
+    },
     { role: "user", slug: "personel", label: "Saha Personeli" },
   ];
   const users = teamMembers.flatMap((member) =>
     roleTemplates.map((template) => ({
-      key: `${member.key}_${template.role}`,
-      legacyEmail: `${member.legacyKey}.${template.role}@rota.demo`,
+      key: `${member.key}_${template.key ?? template.role}`,
+      legacyEmail: `${member.legacyKey}.${template.key ?? template.role}@rota.demo`,
       email: `${member.key}.${template.slug}@rota.demo`,
       username: `${member.key}_${template.slug}`,
       role: template.role,
       fullName: `${member.displayName} ${template.label}`,
+      isGlobalScope: template.isGlobalScope ?? false,
     })),
   );
 
@@ -224,6 +268,7 @@ async function upsertUsers(primaryLocation, passwordHash) {
           siteId: ["field_manager", "user"].includes(input.role)
             ? primaryLocation.site.id
             : undefined,
+          isGlobalScope: input.isGlobalScope ?? false,
         },
         update: {
           fullName: input.fullName,
@@ -235,6 +280,7 @@ async function upsertUsers(primaryLocation, passwordHash) {
           siteId: ["field_manager", "user"].includes(input.role)
             ? primaryLocation.site.id
             : null,
+          isGlobalScope: input.isGlobalScope ?? false,
         },
       });
     }
@@ -242,11 +288,36 @@ async function upsertUsers(primaryLocation, passwordHash) {
   return seededUsers;
 }
 
-async function upsertFleetAndWorkOrders(locations, creator) {
+async function upsertFleetAndWorkOrders(locations, seededUsers, creator) {
+  const globalPersonnel = await prisma.rotaPersonnelProfile.findMany({
+    where: {
+      userId: {
+        in: [
+          seededUsers.emir_global_personnel.id,
+          seededUsers.sima_global_personnel.id,
+          seededUsers.asli_global_personnel.id,
+        ],
+      },
+    },
+    select: { id: true },
+  });
+  const localPersonnel = await prisma.rotaPersonnelProfile.findMany({
+    where: {
+      userId: {
+        in: [
+          seededUsers.emir_user.id,
+          seededUsers.sima_user.id,
+          seededUsers.asli_user.id,
+        ],
+      },
+    },
+    select: { id: true, siteId: true },
+  });
   for (const [index, location] of locations.entries()) {
+    const locationVehicles = [];
     for (let vehicleNumber = 1; vehicleNumber <= 2; vehicleNumber += 1) {
       const plate = `${location.plateCode} RTA ${String(index * 2 + vehicleNumber).padStart(3, "0")}`;
-      await prisma.rotaVehicle.upsert({
+      const vehicle = await prisma.rotaVehicle.upsert({
         where: { plate },
         create: {
           plate,
@@ -263,12 +334,13 @@ async function upsertFleetAndWorkOrders(locations, creator) {
           siteId: location.site.id,
         },
       });
+      locationVehicles.push(vehicle);
     }
 
     const operator = operators[index % operators.length];
     const workType = workTypes[index % workTypes.length];
     const code = `DEMO-WO-${String(index + 1).padStart(3, "0")}`;
-    await prisma.rotaWorkOrder.upsert({
+    const workOrder = await prisma.rotaWorkOrder.upsert({
       where: { code },
       create: {
         code,
@@ -298,6 +370,40 @@ async function upsertFleetAndWorkOrders(locations, creator) {
       },
       update: {},
     });
+    const matchingLocalPersonnel = localPersonnel.filter(
+      (personnel) => personnel.siteId === location.site.id,
+    );
+    await prisma.rotaWorkOrderCandidate.deleteMany({
+      where: {
+        workOrderId: workOrder.id,
+        personnelId: { in: localPersonnel.map((personnel) => personnel.id) },
+        status: "pending",
+        ...(matchingLocalPersonnel.length
+          ? {
+              personnelId: {
+                in: localPersonnel.map((personnel) => personnel.id),
+                notIn: matchingLocalPersonnel.map((personnel) => personnel.id),
+              },
+            }
+          : {}),
+      },
+    });
+    await prisma.rotaWorkOrderCandidate.createMany({
+      data: [...globalPersonnel, ...matchingLocalPersonnel].map((personnel) => ({
+        workOrderId: workOrder.id,
+        personnelId: personnel.id,
+        assignedById: creator.id,
+      })),
+      skipDuplicates: true,
+    });
+    await prisma.rotaWorkOrderEligibleVehicle.createMany({
+      data: locationVehicles.map((vehicle) => ({
+        workOrderId: workOrder.id,
+        vehicleId: vehicle.id,
+        addedById: creator.id,
+      })),
+      skipDuplicates: true,
+    });
   }
 }
 
@@ -312,9 +418,13 @@ async function main() {
   const passwordHash = await bcrypt.hash(password, 12);
   const locations = await upsertLocationData();
   const seededUsers = await upsertUsers(locations[0], passwordHash);
-  await upsertFleetAndWorkOrders(locations, seededUsers.emir_superadmin);
+  await upsertFleetAndWorkOrders(
+    locations,
+    seededUsers,
+    seededUsers.emir_superadmin,
+  );
   console.log(
-    "Rota Platform demo seed completed: 15 accounts, 7 regions, 14 provinces, 28 sites, 56 vehicles, 28 work orders.",
+    "Rota Platform demo seed completed: 18 accounts, 7 regions, 14 provinces, 28 sites, 56 vehicles, 28 work orders.",
   );
 }
 
