@@ -351,7 +351,7 @@ export const en = {
     claimStaffingDescription:
       "Your place on {{code}} is reserved. Field controls will open when the required team is complete.",
     acceptedWork: "Accepted work",
-    assignedVehicleLabel: "Assigned vehicle",
+    assignedVehicleLabel: "Work vehicle",
     noVehicleAssigned: "No vehicle assigned",
     teamVehicleReady: "The team vehicle is ready",
     nextStep: "Next step",
@@ -373,9 +373,9 @@ export const en = {
     mustSelectVehicle: "An available vehicle must be selected.",
     vehicleSelected: "Vehicle selected: {{plate}}",
     clearVehicle: "Clear vehicle selection",
-    myVehicle: "My assigned vehicle",
+    myVehicle: "Vehicle attached to this work",
     assignedAt: "Assigned {{date}}",
-    releaseVehicle: "Release vehicle",
+    releaseVehicle: "Detach vehicle from work",
     releaseVehicleConfirm:
       "Release your assigned vehicle? It will become available to other personnel.",
     vehicleReleased: "{{plate}} was released.",
@@ -401,6 +401,8 @@ export const en = {
     statusUpdateFailed: "Work status could not be updated",
     statusUpdated: "Work status updated: {{status}}.",
     teamStaffing: "Team staffing",
+    teamProgress: "Team progress",
+    myProgress: "My progress",
     teamCount: "Team {{assigned}}/{{required}}",
     staffingWaitTitle: "Waiting for the required team",
     staffingWaitDescription:
@@ -1421,7 +1423,7 @@ export const tr = {
     claimStaffingDescription:
       "{{code}} işindeki yerin ayrıldı. Gerekli ekip tamamlandığında saha kontrolleri açılacak.",
     acceptedWork: "Kabul edilen iş",
-    assignedVehicleLabel: "Atanan araç",
+    assignedVehicleLabel: "İş aracı",
     noVehicleAssigned: "Araç atanmadı",
     teamVehicleReady: "Ekip aracı hazır",
     nextStep: "Sıradaki adım",
@@ -1443,9 +1445,9 @@ export const tr = {
     mustSelectVehicle: "Müsait bir araç seçilmelidir.",
     vehicleSelected: "Seçilen araç: {{plate}}",
     clearVehicle: "Araç seçimini kaldır",
-    myVehicle: "Zimmetli aracım",
+    myVehicle: "Bu işe bağlı araç",
     assignedAt: "Alınma: {{date}}",
-    releaseVehicle: "Aracı bırak",
+    releaseVehicle: "Aracı işten ayır",
     releaseVehicleConfirm:
       "Zimmetli aracını bırakmak istiyor musun? Araç diğer personeller için müsait olacak.",
     vehicleReleased: "{{plate}} bırakıldı.",
@@ -1471,6 +1473,8 @@ export const tr = {
     statusUpdateFailed: "İş durumu güncellenemedi",
     statusUpdated: "İş durumu güncellendi: {{status}}.",
     teamStaffing: "Ekip doluluğu",
+    teamProgress: "Ekip ilerlemesi",
+    myProgress: "Benim ilerlemem",
     teamCount: "Ekip {{assigned}}/{{required}}",
     staffingWaitTitle: "Gerekli ekip bekleniyor",
     staffingWaitDescription:

@@ -48,12 +48,13 @@ export class OperationsService {
   ): Promise<RotaWorkOrder | null> {
     const identity = await this.resolvePlatformIdentity(user);
     if (identity.role !== "personnel" || !identity.personnelId) return null;
-    const workOrders = await this.request<RotaWorkOrder[]>(
-      "/work-orders",
-      user,
-      {},
-      identity,
-    );
+    const workOrders =
+      (await this.request<RotaWorkOrder[]>(
+        "/work-orders",
+        user,
+        {},
+        identity,
+      )) ?? [];
     return (
       workOrders.find(
         (workOrder) =>
@@ -72,11 +73,11 @@ export class OperationsService {
       {},
       identity,
     );
+    const currentWorkOrder = await this.findCurrentWorkOrder(user);
     return vehicles.filter(
       (vehicle) =>
         vehicle.status === "available" ||
-        (identity.personnelId !== undefined &&
-          vehicle.currentPersonnelId === identity.personnelId),
+        vehicle.currentWorkOrderId === currentWorkOrder?.id,
     );
   }
 

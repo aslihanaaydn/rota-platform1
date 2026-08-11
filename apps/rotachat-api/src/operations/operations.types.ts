@@ -18,6 +18,18 @@ export interface RotaWorkOrder {
   assignedPersonnelCount?: number;
   staffingComplete?: boolean;
   hasActiveVehicle?: boolean;
+  activeVehicleIds?: string[];
+  assignments?: Array<{
+    personnelId: string;
+    personnelName?: string;
+    progressStatus: RotaPersonnelWorkOrderStatus | "accepted";
+    progressUpdatedAt: string;
+    enRouteAt?: string;
+    onSiteAt?: string;
+    completionReportedAt?: string;
+    billableSeconds?: number;
+    releasedAt?: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
 }
@@ -31,7 +43,7 @@ export interface RotaVehicle {
   status: string;
   latitude?: number;
   longitude?: number;
-  currentPersonnelId?: string;
+  claimedByPersonnelId?: string;
   currentWorkOrderId?: string;
   assignedAt?: string;
 }

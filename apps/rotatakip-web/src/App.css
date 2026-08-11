@@ -1459,6 +1459,24 @@ td:first-child > small {
   color: var(--ink) !important;
   font-size: 13px !important;
 }
+.active-order-member-progress {
+  display: flex;
+  min-width: 180px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.active-order-member-progress span {
+  overflow-wrap: anywhere;
+}
+.active-order-member-progress strong {
+  flex: 0 0 auto;
+  color: var(--brand) !important;
+  font-size: 11px !important;
+}
 .directory-list {
   display: grid;
   gap: 12px;

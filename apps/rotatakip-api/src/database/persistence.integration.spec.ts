@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -111,7 +111,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     expect(persistedWorkOrder.auditTrail[0]?.action).toBe('created');
     expect(persistedVehicle).toMatchObject({
       status: 'assigned',
-      currentPersonnelId: personnel.id,
+      claimedByPersonnelId: personnel.id,
       currentWorkOrderId: workOrder.id,
     });
     expect(
@@ -204,7 +204,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('persists multi-person staffing until the required team is complete', async () => {
+  it('persists independent multi-person progress after staffing is complete', async () => {
     const admin = await authService.login({
       email: 'persistence-admin@example.com',
       password: 'Persistence-admin-123!',
@@ -260,6 +260,40 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       staffingComplete: true,
       activePersonnelIds: expect.arrayContaining([first.id, second.id]),
     });
+
+    const firstSession = await authService.login({
+      email: 'persistence-team-one@example.com',
+      password: 'Persistence-team-one-123!',
+    });
+    const secondSession = await authService.login({
+      email: 'persistence-team-two@example.com',
+      password: 'Persistence-team-two-123!',
+    });
+    const firstDeparted = await workOrdersService.updateStatus(
+      workOrder.id,
+      { status: 'en_route' },
+      firstSession.user,
+    );
+    expect(firstDeparted).toMatchObject({
+      status: 'accepted',
+      assignments: expect.arrayContaining([
+        expect.objectContaining({
+          personnelId: first.id,
+          progressStatus: 'en_route',
+        }),
+        expect.objectContaining({
+          personnelId: second.id,
+          progressStatus: 'accepted',
+        }),
+      ]),
+    });
+    await expect(
+      workOrdersService.updateStatus(
+        workOrder.id,
+        { status: 'en_route' },
+        secondSession.user,
+      ),
+    ).resolves.toMatchObject({ status: 'en_route' });
   });
 
   it('creates and updates a site in the shared geographic hierarchy', async () => {
@@ -480,23 +514,15 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         ]),
       );
       expect(await vehiclesService.findOne(persistedVehicleId)).toMatchObject({
-        status: 'assigned',
-        currentPersonnelId: personnelSession.user.personnelId,
-        currentWorkOrderId: persistedWorkOrderId,
-      });
-      await expect(
-        vehiclesService.release(persistedVehicleId, adminSession.user),
-      ).rejects.toThrow(BadRequestException);
-      await vehiclesService.release(persistedVehicleId, adminSession.user, {
-        reason: 'Persistence test manager release.',
+        status: 'available',
+        currentWorkOrderId: undefined,
       });
       const releaseAudit = await prisma.rotaVehicleAssignment.findFirstOrThrow({
         where: { vehicleId: persistedVehicleId },
         orderBy: { assignedAt: 'desc' },
       });
       expect(releaseAudit).toMatchObject({
-        releaseReason: 'forced',
-        releaseNote: 'Persistence test manager release.',
+        releaseReason: 'completed',
         releasedById: adminSession.user.id,
         releasedByRole: 'superadmin',
       });
@@ -508,7 +534,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         ),
       ).resolves.toEqual([
         expect.objectContaining({
-          personnelName: expect.any(String),
+          claimedByPersonnelName: expect.any(String),
           workOrderCode: expect.any(String),
           workOrderTitle: 'Persistence test updated',
           releasedByName: expect.any(String),

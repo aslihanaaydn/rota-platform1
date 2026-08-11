@@ -54,6 +54,10 @@ try {
 
     $env:DATABASE_URL = $hostDatabaseUrl
     $env:ROTATAKIP_PERSISTENCE_TEST = 'true'
+    & npm.cmd run database:migrate:deploy
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not apply database migrations before the persistence test."
+    }
     & npm.cmd --workspace rotatakip-api test -- --runInBand persistence.integration.spec.ts
     $testExitCode = $LASTEXITCODE
 }

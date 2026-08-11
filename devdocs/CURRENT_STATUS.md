@@ -1,6 +1,20 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 10 Ağustos 2026
+Son güncelleme: 11 Ağustos 2026
+
+## v0.2 iş bazlı araç ve ücretsiz yol modeli
+
+- Araç atamaları personel zimmeti olmaktan çıkarılıp iş emri kaynağı haline
+  getirildi. Bir iş birden fazla araca sahip olabilir; araç aynı anda yalnız bir
+  aktif işe bağlanabilir.
+- Araç bağlayan personel yalnız denetim geçmişinde tutulur. İş tamamlanınca,
+  iptal edilince, ara verilince veya staffing aşamasında son personel çekilince
+  işe bağlı araçlar havuza döner.
+- Personelin `en_route`, `on_site` ve bitirme bildirim zamanları bağımsız
+  saklanır. Yol ücretsizdir; ücretlendirilebilir süre `on_site` ile
+  `completed_pending_approval` arasında saniye olarak hesaplanır.
+- Saatlik tarife, yuvarlama ve ödeme onayı henüz belirlenmediği için parasal
+  hakediş üretilmez.
 
 ## Güncel Patch: v0.1.1
 
@@ -818,15 +832,25 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
   işte olmasını ve aynı işte yinelenen aktif atamayı veri tabanı seviyesinde
   engeller. Claim transaction'ı yarış hatalarını kontrollü conflict yanıtına
   çevirir.
-- Çok personelli iş için tek aktif ekip aracı yeterlidir. Aktif ekip üyesi ortak
-  durumu ilerletebilir; değişiklik yeniden onayı ekip adına ortak işlenir.
+- Çok personelli iş için tek aktif ekip aracı zorunluluğu karşılamaya yeterlidir;
+  isteyen ekip üyesi aynı iş için ayrı araç seçebilir. Araç atamaları personel
+  bazında korunur.
+- Her aktif ekip üyesinin `accepted -> en_route -> on_site ->
+  completed_pending_approval` ilerlemesi bağımsız tutulur. Genel iş durumu
+  ekipteki en gerideki aktif aşamadan türetilir; bir kişinin yola çıkması diğerini
+  otomatik yola çıkmış göstermez. Çok personelli işte bireysel ara verme kapalıdır.
+- Ürün modeli sabit mesai/vardiya yerine coğrafi havuzdan gönüllü iş claim etme ve
+  onaylanan kişi bazlı çalışma süresinden kazanç elde etme olarak kesinleştirildi.
+  Vardiya, izin ve klasik fazla mesai backlogdan çıkarıldı; süre/hakediş, SLA,
+  kontrol listesi ve chat mesajından iş taslağı öncelikleri
+  `devdocs/V0.2_BACKLOG.md` içinde sıralandı.
 - RotaTakip ve RotaChat arayüzleri ekip doluluğunu, güvenlik kilidini ve çekilme
   komutunu gösterir. RotaChat sistem mesajları Türkçe/İngilizce yeni staffing ve
   çekilme metinlerini tanır.
 - Coğrafi kapsam oluşturma normalize edilmiş bölge/il kodunu esas alacak şekilde
   düzeltildi; `İstanbul/Istanbul` gibi yazım farkları unique çakışması üretmez.
   Arşivlenen RotaChat iş grubunda geçmiş ekip üyeleri korunur.
-- Doğrulama: tam RotaTakip paketi istemci `3/3`, API `62` geçiş ve web `27/27`;
-  tam RotaChat paketi API `82/82` ve web `69/69` geçti. Gerçek PostgreSQL
+- Doğrulama: tam RotaTakip paketi istemci `3/3`, API `64` geçiş ve web `27/27`;
+  RotaChat İşler hedef testi `10/10` geçti. Gerçek PostgreSQL
   persistence senaryoları `6/6` sonuçlandı. İki web ve iki API production build'i
   geçti; `platform:start` beş readiness kontrolünü başarıyla tamamladı.

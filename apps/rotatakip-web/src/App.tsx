@@ -263,6 +263,14 @@ type WorkOrder = {
   assignedPersonnelCount: number;
   staffingComplete: boolean;
   hasActiveVehicle: boolean;
+  activeVehicleIds: string[];
+  assignments: Array<{
+    personnelId: string;
+    personnelName?: string;
+    progressStatus: string;
+    progressUpdatedAt: string;
+    releasedAt?: string;
+  }>;
   createdBy: string;
   createdByRole?: string;
   apiStatus?: string;
@@ -303,9 +311,12 @@ type ApiWorkOrder = {
   assignedPersonnelCount?: number;
   staffingComplete?: boolean;
   hasActiveVehicle?: boolean;
+  activeVehicleIds?: string[];
   assignments?: Array<{
     personnelId: string;
     personnelName?: string;
+    progressStatus: string;
+    progressUpdatedAt: string;
     releasedAt?: string;
   }>;
   vehicleRequired: boolean;
@@ -415,6 +426,8 @@ function toUiWorkOrder(
       workOrder.staffingComplete ??
       activePersonnelIds.length >= workOrder.requiredPersonnelCount,
     hasActiveVehicle: workOrder.hasActiveVehicle ?? false,
+    activeVehicleIds: workOrder.activeVehicleIds ?? [],
+    assignments: workOrder.assignments ?? [],
     createdBy: workOrder.createdBy,
     createdByRole: workOrder.createdByRole,
     apiStatus: workOrder.status,
@@ -968,7 +981,7 @@ type VehicleRecord = {
   latitude?: number;
   longitude?: number;
   status: string;
-  currentPersonnelId?: string;
+  claimedByPersonnelId?: string;
   currentWorkOrderId?: string;
   assignedAt?: string;
 };
@@ -976,8 +989,8 @@ type ApiVehicle = VehicleRecord;
 type VehicleAssignmentHistory = {
   id: string;
   vehicleId: string;
-  personnelId: string;
-  personnelName?: string;
+  claimedByPersonnelId: string;
+  claimedByPersonnelName?: string;
   workOrderId: string;
   workOrderCode?: string;
   workOrderTitle?: string;
@@ -1233,9 +1246,6 @@ function PendingOrdersScreen({
                       {eligibleVehicles.map((vehicle) => (
                         <option key={vehicle.id} value={vehicle.id}>
                           {vehicle.plate} — {vehicle.model}
-                          {vehicle.currentPersonnelId === currentPersonnelId
-                            ? text(" — sende", " — assigned to you")
-                            : ""}
                         </option>
                       ))}
                     </select>
@@ -1425,7 +1435,18 @@ function ActiveOrdersScreen({
         </div>
       ) : (
         <div className="active-orders-list">
-          {activeOrders.map((order) => (
+          {activeOrders.map((order) => {
+            const currentAssignment = currentPersonnelId
+              ? order.assignments?.find(
+                  (assignment) =>
+                    assignment.personnelId === currentPersonnelId &&
+                    !assignment.releasedAt,
+                )
+              : undefined;
+            const personnelStatus =
+              currentAssignment?.progressStatus ?? order.apiStatus;
+
+            return (
             <article key={order.id} className="active-order-card">
               {progressFeedback?.workOrderId === order.id && (
                 <div
@@ -1436,7 +1457,10 @@ function ActiveOrdersScreen({
                 </div>
               )}
               <span className={`status-badge status-${order.status}`}>
-                {getLocalizedWorkOrderStatus(order.apiStatus, text)}
+                {getLocalizedWorkOrderStatus(
+                  canUpdate ? personnelStatus : order.apiStatus,
+                  text,
+                )}
               </span>
               <div>
                 <strong>{order.code}</strong>
@@ -1452,6 +1476,24 @@ function ActiveOrdersScreen({
                   {order.assignedPersonnelCount}/{order.requiredPersonnelCount}
                   {order.personnel ? ` · ${order.personnel}` : ""}
                 </strong>
+                {order.assignments
+                  ?.filter((assignment) => !assignment.releasedAt)
+                  .map((assignment) => (
+                    <div
+                      className="active-order-member-progress"
+                      key={assignment.personnelId}
+                    >
+                      <span>
+                        {assignment.personnelName ?? assignment.personnelId}
+                      </span>
+                      <strong>
+                        {getLocalizedWorkOrderStatus(
+                          assignment.progressStatus,
+                          text,
+                        )}
+                      </strong>
+                    </div>
+                  ))}
               </div>
               <div className="work-progress-actions">
                 <button
@@ -1513,18 +1555,20 @@ function ActiveOrdersScreen({
                         </button>
                       </>
                     )}
-                    {order.apiStatus === "accepted" && (
+                    {personnelStatus === "accepted" && (
                       <>
-                        <button
-                          className="secondary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(order.id, "paused")
-                          }
-                        >
-                          {text("Ara ver", "Pause")}
-                        </button>
+                        {order.requiredPersonnelCount === 1 && (
+                          <button
+                            className="secondary-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={() =>
+                              void submitProgress(order.id, "paused")
+                            }
+                          >
+                            {text("Ara ver", "Pause")}
+                          </button>
+                        )}
                         <button
                           className="primary-button"
                           type="button"
@@ -1537,18 +1581,20 @@ function ActiveOrdersScreen({
                         </button>
                       </>
                     )}
-                    {order.apiStatus === "en_route" && (
+                    {personnelStatus === "en_route" && (
                       <>
-                        <button
-                          className="secondary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(order.id, "paused")
-                          }
-                        >
-                          {text("Ara ver", "Pause")}
-                        </button>
+                        {order.requiredPersonnelCount === 1 && (
+                          <button
+                            className="secondary-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={() =>
+                              void submitProgress(order.id, "paused")
+                            }
+                          >
+                            {text("Ara ver", "Pause")}
+                          </button>
+                        )}
                         <button
                           className="primary-button"
                           type="button"
@@ -1561,18 +1607,20 @@ function ActiveOrdersScreen({
                         </button>
                       </>
                     )}
-                    {order.apiStatus === "on_site" && (
+                    {personnelStatus === "on_site" && (
                       <>
-                        <button
-                          className="secondary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(order.id, "paused")
-                          }
-                        >
-                          {text("Ara ver", "Pause")}
-                        </button>
+                        {order.requiredPersonnelCount === 1 && (
+                          <button
+                            className="secondary-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={() =>
+                              void submitProgress(order.id, "paused")
+                            }
+                          >
+                            {text("Ara ver", "Pause")}
+                          </button>
+                        )}
                         <button
                           className="primary-button"
                           type="button"
@@ -1622,7 +1670,8 @@ function ActiveOrdersScreen({
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
@@ -1911,8 +1960,8 @@ function VehiclesScreen({
       ) : (
         <div className="directory-list">
           {vehicles.map((vehicle) => {
-            const activePersonnel = personnel.find(
-              (person) => person.id === vehicle.currentPersonnelId,
+            const claimedByPersonnel = personnel.find(
+              (person) => person.id === vehicle.claimedByPersonnelId,
             );
             const activeWorkOrder = workOrders.find(
               (workOrder) => workOrder.id === vehicle.currentWorkOrderId,
@@ -1939,8 +1988,9 @@ function VehiclesScreen({
                   {canViewHistory && vehicle.status === "assigned" && (
                     <div className="vehicle-current-assignment">
                       <span>
-                        <strong>{text("Zimmetli:", "Assigned to:")}</strong>{" "}
-                        {activePersonnel?.name ?? vehicle.currentPersonnelId}
+                        <strong>{text("İşe bağlayan:", "Attached by:")}</strong>{" "}
+                        {claimedByPersonnel?.name ??
+                          vehicle.claimedByPersonnelId}
                       </span>
                       {vehicle.assignedAt && (
                         <span>
@@ -1966,7 +2016,7 @@ function VehiclesScreen({
                     {vehicle.status === "available"
                       ? text("Müsait", "Available")
                       : vehicle.status === "assigned"
-                        ? text("Personelde", "Assigned")
+                        ? text("İşte kullanımda", "Attached to work")
                         : vehicle.status}
                   </span>
                   {canViewHistory && (
@@ -1982,7 +2032,12 @@ function VehiclesScreen({
                   )}
                   {vehicle.status === "assigned" &&
                     (canRelease ||
-                      vehicle.currentPersonnelId === currentPersonnelId) && (
+                      Boolean(
+                        currentPersonnelId &&
+                          activeWorkOrder?.activePersonnelIds.includes(
+                            currentPersonnelId,
+                          ),
+                      )) && (
                       <button
                         className="secondary-button"
                         type="button"
@@ -2068,8 +2123,9 @@ function VehiclesScreen({
                                   text("İş başlığı bulunamadı", "Work title unavailable")}
                               </span>
                               <small>
-                                {assignment.personnelName ??
-                                  assignment.personnelId}
+                                {text("Bağlayan:", "Attached by:")} {" "}
+                                {assignment.claimedByPersonnelName ??
+                                  assignment.claimedByPersonnelId}
                               </small>
                             </div>
                             <div className="vehicle-history-dates">

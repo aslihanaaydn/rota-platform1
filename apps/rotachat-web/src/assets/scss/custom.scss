@@ -2061,6 +2061,33 @@ body[data-bs-theme="light"] .chat-leftsidebar .text-muted {
   }
 }
 
+.current-work-team-progress {
+  grid-column: 1 / -1;
+  padding-right: 0 !important;
+  border-right: 0 !important;
+
+  dd {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+.team-progress-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bs-tertiary-bg);
+
+  strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
 .current-work-command {
   display: flex;
   min-width: 0;

@@ -30,10 +30,26 @@ export const WORK_ORDER_STATUSES = [
 
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
 
+export const WORK_ORDER_ASSIGNMENT_PROGRESS_STATUSES = [
+  'accepted',
+  'en_route',
+  'on_site',
+  'completed_pending_approval',
+] as const;
+
+export type WorkOrderAssignmentProgressStatus =
+  (typeof WORK_ORDER_ASSIGNMENT_PROGRESS_STATUSES)[number];
+
 export interface WorkOrderAssignment {
   personnelId: string;
   personnelName?: string;
+  progressStatus: WorkOrderAssignmentProgressStatus;
+  progressUpdatedAt: string;
   claimedAt: string;
+  enRouteAt?: string;
+  onSiteAt?: string;
+  completionReportedAt?: string;
+  billableSeconds?: number;
   releasedAt?: string;
   releaseReason?:
     | 'withdrawn'
@@ -84,6 +100,7 @@ export interface WorkOrder {
   assignedPersonnelCount: number;
   staffingComplete: boolean;
   hasActiveVehicle: boolean;
+  activeVehicleIds: string[];
   declinedPersonnelIds: string[];
   assignments: WorkOrderAssignment[];
   requiresReapproval: boolean;

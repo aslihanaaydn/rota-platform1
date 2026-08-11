@@ -1,6 +1,6 @@
 # Emir Setup Handoff
 
-Son güncelleme: 10 Ağustos 2026
+Son güncelleme: 11 Ağustos 2026
 
 Bu dosya setup değişiminde ilk okunacak kısa ve güncel kaynaktır. Tarihsel geliştirme
 ayrıntıları `devdocs/CURRENT_STATUS.md` içinde tutulur; branch ve çalışma ağacı
@@ -13,8 +13,8 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 - Güncel `main`: `3161540`
 - Aktif geliştirme dalı: `emir/v0.2`
 - `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
-- v0.2 çok personelli iş modeli çalışma ağacında tamamlandı ve doğrulandı; henüz
-  commitlenip pushlanmadı.
+- v0.2 çok personelli iş modeli kişi bazlı ilerleme ve çoklu araç desteğiyle
+  çalışma ağacında tamamlandı ve doğrulandı; henüz commitlenip pushlanmadı.
 - Local Docker stack çalışır durumdadır: RotaChat `5173`, RotaTakip `5174`.
 
 Script Docker Engine kapalıysa Docker Desktop'ı başlatmayı dener, izlenen
@@ -208,10 +208,21 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 - Superadmin bütün iş gruplarını görebilir ve mesaj gönderebilir.
 - İş 1-20 personel isteyebilir. Personel aynı anda tek aktif işte çalışır;
   eksik ekip `staffing` durumunda bekler ve süreç ekip dolmadan ilerlemez.
-- Ekip lideri yoktur; aktif ekip üyeleri ortak iş durumunda eşit yetkilidir.
+- Ekip lideri yoktur; her aktif ekip üyesi yalnız kendi saha ilerlemesini
+  günceller. Genel iş durumu en gerideki aktif personel aşamasından türetilir.
+- Tek ekip aracı zorunluluğu karşılamaya yeterlidir; personeller isterse aynı iş
+  için farklı araçlarla ilerleyebilir.
+- Personel sabit mesaili veya vardiyalı değildir; coğrafi havuzdan işi gönüllü
+  claim eder ve onaylanan kişi bazlı çalışma süresine göre kazanç elde eder.
+- Vardiya, izin ve klasik fazla mesai yerine sıradaki ürün dilimi kişi bazlı süre,
+  ücret snapshot'ı ve hakediş kaydıdır. Öncelik listesi
+  `devdocs/V0.2_BACKLOG.md` içindedir.
 - Personel işi claim eder, durumunu günceller ve bitirme onayı ister; yetkili yönetici
   işi kapatır.
-- Araç personelde, açıkça bırakılana kadar zimmetli kalır.
+- Araç personelin zimmeti değildir; aktif iş emrine bağlı kaynaktır. Bir işte
+  birden fazla araç olabilir ve bağlayan personel yalnız audit kaydıdır.
+- Yol ücretsizdir; kişi bazlı ücretlendirilebilir süre `on_site` ile
+  `completed_pending_approval` arasında saniye olarak kaydedilir.
 - Eski personel iş grubunda kalabilir; güncel tamamlama hesabına dahil edilmez.
 - İş kapatıldığında RotaChat grubu arşivlenir ve arşiv geçmişi korunur.
 - Mevcut PostgreSQL verileri, kullanıcı kimlikleri ve migration geçmişi korunmalıdır.
@@ -233,16 +244,22 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 Çok personelli iş modeli kod, migration, frontend ve doküman katmanında hazırdır.
 Sıradaki tur:
 
-1. `git diff` kapsamını ve `git diff --check` sonucunu gözden geçir.
-2. Tam workspace test/build doğrulamasını çalıştır; full RotaChat testinde daha
-   önce yalnız yoğun koşuda görülen login timeout'unu ayrıca izle.
-3. Tarayıcıda iki personelli manuel senaryoyu doğrula: ilk kabulde staffing kilidi,
-   ikinci kabulde accepted, staffing sırasında çekilme ve RotaChat ekip mesajları.
+1. Tarayıcıda iki personelli manuel senaryoyu doğrula: ilk kabulde staffing kilidi,
+   ikinci kabulde accepted; birinci personel yola çıktığında ikincinin accepted
+   kalması; iki ayrı aracın aynı işe bağlanması ve son personel çekilince iş
+   araçlarının bırakılması.
+2. Saat ücretinin personel/iş tipi/iş önceliğini ve süre yuvarlama kuralını
+   kullanıcıyla kesinleştir.
+3. Kişi bazlı süre kayıtlarını RotaTakip iş detayında görünür hale getir.
 4. Kullanıcı onayıyla `emir/v0.2` dalında commit/push yap. Doğrudan `main`e merge
    etme.
 
 Uygulanan migration:
 `packages/database/prisma/migrations/20260810150000_add_multi_person_work_orders`.
+Araç-sahipliği ve süre migration'ı:
+`packages/database/prisma/migrations/20260811143000_work_vehicle_and_billable_time`.
+Yeni kişi bazlı ilerleme migration'ı:
+`packages/database/prisma/migrations/20260811100000_add_assignment_progress`.
 Yeni RotaTakip endpoint'i `POST /api/work-orders/:id/withdraw`, RotaChat köprüsü
 `POST /api/operations/work-orders/:workOrderId/withdraw` yoludur. Kalıcı test
 `npm.cmd run test:rotatakip:persistence` ile `6/6` geçti.

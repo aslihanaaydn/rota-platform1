@@ -17,7 +17,7 @@ export interface Vehicle {
   status: VehicleStatus;
   latitude?: number;
   longitude?: number;
-  currentPersonnelId?: string;
+  claimedByPersonnelId?: string;
   currentWorkOrderId?: string;
   assignedAt?: string;
   createdAt: string;
@@ -46,8 +46,7 @@ export interface UpdateVehicleInput {
 }
 
 export interface AssignVehicleInput {
-  personnelId?: string;
-  workOrderId?: string;
+  workOrderId: string;
 }
 
 export interface ReleaseVehicleInput {
@@ -57,8 +56,8 @@ export interface ReleaseVehicleInput {
 export interface VehicleAssignmentAudit {
   id: string;
   vehicleId: string;
-  personnelId: string;
-  personnelName?: string;
+  claimedByPersonnelId: string;
+  claimedByPersonnelName?: string;
   workOrderId: string;
   workOrderCode?: string;
   workOrderTitle?: string;

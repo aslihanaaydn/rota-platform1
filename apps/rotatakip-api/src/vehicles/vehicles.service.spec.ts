@@ -30,33 +30,29 @@ describe('VehiclesService', () => {
 
   it('assigns and releases a vehicle', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, {
-      personnelId: 'personnel_1',
-      workOrderId: 'wo_1',
-    });
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'wo_1' },
+      undefined,
+      'personnel_1',
+    );
     const released = await service.release(vehicle.id);
 
     expect(released.status).toBe('available');
-    expect(released.currentPersonnelId).toBeUndefined();
+    expect(released.claimedByPersonnelId).toBeUndefined();
   });
 
-  it('prevents a person from holding two vehicles', async () => {
+  it('allows a person to attach multiple vehicles to work orders', async () => {
     const first = await service.create(createInput());
     const second = await service.create({
       ...createInput(),
       plate: '34 ABC 124',
     });
-    await service.assign(first.id, {
-      personnelId: 'personnel_1',
-      workOrderId: 'wo_1',
-    });
+    await service.assign(first.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
 
     await expect(
-      service.assign(second.id, {
-        personnelId: 'personnel_1',
-        workOrderId: 'wo_2',
-      }),
-    ).rejects.toThrow(ConflictException);
+      service.assign(second.id, { workOrderId: 'wo_2' }, undefined, 'personnel_1'),
+    ).resolves.toMatchObject({ currentWorkOrderId: 'wo_2' });
   });
 
   it('limits vehicle visibility to the authenticated geographic scope', async () => {
@@ -86,10 +82,7 @@ describe('VehiclesService', () => {
 
   it('prevents personnel from releasing another personnel vehicle', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, {
-      personnelId: 'personnel_1',
-      workOrderId: 'wo_1',
-    });
+    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
 
     await expect(
       service.release(vehicle.id, {
@@ -105,10 +98,7 @@ describe('VehiclesService', () => {
 
   it('lets personnel release their own vehicle and records the audit', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, {
-      personnelId: 'personnel_1',
-      workOrderId: 'wo_1',
-    });
+    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
     const personnel = {
       id: 'personnel_user_1',
       email: 'personnel-1@example.com',
@@ -134,10 +124,7 @@ describe('VehiclesService', () => {
 
   it('requires and records a reason when a manager forces a release', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, {
-      personnelId: 'personnel_1',
-      workOrderId: 'wo_1',
-    });
+    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
     const manager = {
       id: 'manager_1',
       email: 'manager@example.com',
@@ -235,10 +222,12 @@ describe('VehiclesService', () => {
 
     expect(visible).toEqual([ownSite]);
 
-    await service.assign(ownSite.id, {
-      personnelId: 'personnel-1',
-      workOrderId: 'work-1',
-    });
+    await service.assign(
+      ownSite.id,
+      { workOrderId: 'work-1' },
+      undefined,
+      'personnel-1',
+    );
     await expect(
       service.release(ownSite.id, {
         id: 'field-manager',

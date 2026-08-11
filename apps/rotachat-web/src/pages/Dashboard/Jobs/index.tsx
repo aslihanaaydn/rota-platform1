@@ -148,15 +148,16 @@ const Jobs = () => {
     [selectedWorkOrderId, workOrders],
   );
 
-  const assignedVehicle = useMemo(
+  const workVehicles = useMemo(
     () =>
-      vehicles.find(
-        vehicle =>
-          operationsContext?.personnelId &&
-          vehicle.currentPersonnelId === operationsContext.personnelId,
-      ) || null,
-    [operationsContext?.personnelId, vehicles],
+      currentWorkOrder
+        ? vehicles.filter(
+            vehicle => vehicle.currentWorkOrderId === currentWorkOrder.id,
+          )
+        : [],
+    [currentWorkOrder, vehicles],
   );
+  const assignedVehicle = workVehicles[0] || null;
 
   const matchingVehicles = useMemo(() => {
     if (!selectedWorkOrder) {
@@ -165,6 +166,7 @@ const Jobs = () => {
 
     return vehicles.filter(
       vehicle =>
+        vehicle.status === "available" &&
         vehicle.region === selectedWorkOrder.region &&
         (!vehicle.province || vehicle.province === selectedWorkOrder.province),
     );
@@ -175,21 +177,12 @@ const Jobs = () => {
       if (current && matchingVehicles.some(vehicle => vehicle.id === current)) {
         return current;
       }
-      if (
-        !selectedWorkOrder?.vehicleRequired ||
-        selectedWorkOrder.hasActiveVehicle ||
-        !operationsContext?.personnelId
-      ) {
+      if (!selectedWorkOrder?.vehicleRequired) {
         return null;
       }
-      return (
-        matchingVehicles.find(
-          vehicle =>
-            vehicle.currentPersonnelId === operationsContext.personnelId,
-        )?.id || null
-      );
+      return null;
     });
-  }, [matchingVehicles, operationsContext?.personnelId, selectedWorkOrder]);
+  }, [matchingVehicles, selectedWorkOrder]);
 
   const onClaim = async () => {
     if (!selectedWorkOrder || !canClaim) {
@@ -291,11 +284,24 @@ const Jobs = () => {
     }
   };
 
+  const currentAssignment = currentWorkOrder?.assignments?.find(
+    assignment =>
+      !assignment.releasedAt &&
+      assignment.personnelId === operationsContext?.personnelId,
+  );
+  const currentPersonnelStatus =
+    currentWorkOrder?.status === "staffing"
+      ? "staffing"
+      : currentAssignment?.progressStatus || currentWorkOrder?.status;
   const currentStatusActions = currentWorkOrder
-    ? STATUS_ACTIONS[currentWorkOrder.status] || []
+    ? (STATUS_ACTIONS[currentPersonnelStatus || ""] || []).filter(
+        action =>
+          action.status !== "paused" ||
+          (currentWorkOrder.requiredPersonnelCount ?? 1) === 1,
+      )
     : [];
-  const currentWorkflowIndex = currentWorkOrder
-    ? WORKFLOW_STEPS.findIndex(step => step.status === currentWorkOrder.status)
+  const currentWorkflowIndex = currentPersonnelStatus
+    ? WORKFLOW_STEPS.findIndex(step => step.status === currentPersonnelStatus)
     : -1;
 
   return (
@@ -376,7 +382,7 @@ const Jobs = () => {
               <h2 id="current-work-title">{currentWorkOrder.title}</h2>
             </div>
             <Badge color="primary">
-              {t(`jobs.status.${currentWorkOrder.status}`)}
+              {t("jobs.myProgress")}: {t(`jobs.status.${currentPersonnelStatus}`)}
             </Badge>
           </div>
 
@@ -473,6 +479,30 @@ const Jobs = () => {
                     <dd>
                       {currentWorkOrder.assignedPersonnelCount ?? 1}/
                       {currentWorkOrder.requiredPersonnelCount ?? 1}
+                    </dd>
+                  </span>
+                </div>
+                <div className="current-work-team-progress">
+                  <i className="bx bx-list-check" aria-hidden="true" />
+                  <span>
+                    <dt>{t("jobs.teamProgress")}</dt>
+                    <dd>
+                      {(currentWorkOrder.assignments || [])
+                        .filter(assignment => !assignment.releasedAt)
+                        .map(assignment => (
+                          <span
+                            className="team-progress-entry"
+                            key={assignment.personnelId}
+                          >
+                            <strong>
+                              {assignment.personnelName ||
+                                assignment.personnelId}
+                            </strong>
+                            <Badge color="light">
+                              {t(`jobs.status.${assignment.progressStatus}`)}
+                            </Badge>
+                          </span>
+                        ))}
                     </dd>
                   </span>
                 </div>
@@ -668,7 +698,7 @@ const Jobs = () => {
             </div>
 
             <div className="operations-list vehicle-list">
-              {selectedWorkOrder?.hasActiveVehicle ? (
+              {matchingVehicles.length === 0 && selectedWorkOrder?.hasActiveVehicle ? (
                 <div className="operations-empty">
                   <i className="bx bx-check-circle" aria-hidden="true" />
                   <strong>{t("jobs.teamVehicleReady")}</strong>

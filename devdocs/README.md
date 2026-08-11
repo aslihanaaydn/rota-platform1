@@ -5,6 +5,7 @@ durumunu tek yerde tutar.
 
 - [Ürün ve mimari kararları](./PRODUCT_DECISIONS.md)
 - [Güncel geliştirme durumu](./CURRENT_STATUS.md)
+- [v0.2 yapılacaklar ve öncelikler](./V0.2_BACKLOG.md)
 - [Built-in demo kullanıcıları ve verileri](./BUILT_IN_DEMO_DATA.md)
 - [v0.1.0 sabit sürüm doğrulaması](./STABLE_RELEASE_V0.1.md)
 - [v0.1.1 kurulum ve geçici yayın yaması](./STABLE_RELEASE_V0.1.1.md)

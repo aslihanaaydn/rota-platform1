@@ -64,6 +64,13 @@ enum RotaWorkOrderAssignmentReleaseReason {
   reapproval_rejected
 }
 
+enum RotaWorkOrderAssignmentProgressStatus {
+  accepted
+  en_route
+  on_site
+  completed_pending_approval
+}
+
 enum RotaWorkOrderAuditAction {
   created
   updated
@@ -295,7 +302,7 @@ model RotaPersonnelProfile {
   activeWorkOrders   RotaWorkOrder[]                 @relation("RotaWorkOrderCurrentPersonnel")
   workAssignments    RotaWorkOrderAssignment[]
   workDeclines       RotaWorkOrderDecline[]
-  vehicleAssignments RotaVehicleAssignment[]
+  vehicleClaims      RotaVehicleAssignment[]
 
   @@index([regionId, provinceId, availabilityStatus])
   @@map("rota_personnel_profiles")
@@ -384,14 +391,20 @@ model RotaIntegrationEvent {
 }
 
 model RotaWorkOrderAssignment {
-  id            String                                @id @default(uuid()) @db.Uuid
-  workOrderId   String                                @db.Uuid
-  personnelId   String                                @db.Uuid
-  claimedAt     DateTime                              @default(now())
-  releasedAt    DateTime?
-  releaseReason RotaWorkOrderAssignmentReleaseReason?
-  workOrder     RotaWorkOrder                         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  personnel     RotaPersonnelProfile                  @relation(fields: [personnelId], references: [id], onDelete: Restrict)
+  id                   String                                @id @default(uuid()) @db.Uuid
+  workOrderId          String                                @db.Uuid
+  personnelId          String                                @db.Uuid
+  progressStatus       RotaWorkOrderAssignmentProgressStatus @default(accepted)
+  progressUpdatedAt    DateTime                              @default(now())
+  claimedAt            DateTime                              @default(now())
+  enRouteAt            DateTime?
+  onSiteAt             DateTime?
+  completionReportedAt DateTime?
+  billableSeconds      Int?
+  releasedAt           DateTime?
+  releaseReason        RotaWorkOrderAssignmentReleaseReason?
+  workOrder            RotaWorkOrder                         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  personnel            RotaPersonnelProfile                  @relation(fields: [personnelId], references: [id], onDelete: Restrict)
 
   @@index([workOrderId, claimedAt])
   @@index([personnelId, releasedAt])
@@ -427,23 +440,23 @@ model RotaWorkOrderAudit {
 }
 
 model RotaVehicleAssignment {
-  id             String               @id @default(uuid()) @db.Uuid
-  vehicleId      String               @db.Uuid
-  personnelId    String               @db.Uuid
-  workOrderId    String               @db.Uuid
-  assignedAt     DateTime             @default(now())
-  releasedAt     DateTime?
-  releaseReason  String?
-  releaseNote    String?              @db.Text
-  releasedById   String?              @db.Uuid
-  releasedByRole String?
-  vehicle        RotaVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  personnel      RotaPersonnelProfile @relation(fields: [personnelId], references: [id], onDelete: Restrict)
-  workOrder      RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
-  releasedBy     User?                @relation("RotaVehicleAssignmentReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  id                   String               @id @default(uuid()) @db.Uuid
+  vehicleId            String               @db.Uuid
+  claimedByPersonnelId String               @map("personnelId") @db.Uuid
+  workOrderId          String               @db.Uuid
+  assignedAt           DateTime             @default(now())
+  releasedAt           DateTime?
+  releaseReason        String?
+  releaseNote          String?              @db.Text
+  releasedById         String?              @db.Uuid
+  releasedByRole       String?
+  vehicle              RotaVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  claimedByPersonnel   RotaPersonnelProfile @relation(fields: [claimedByPersonnelId], references: [id], onDelete: Restrict)
+  workOrder            RotaWorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  releasedBy           User?                @relation("RotaVehicleAssignmentReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
 
   @@index([vehicleId, releasedAt])
-  @@index([personnelId, releasedAt])
+  @@index([claimedByPersonnelId, releasedAt])
   @@index([workOrderId, assignedAt])
   @@index([releasedById, releasedAt])
   @@map("rota_vehicle_assignments")

@@ -109,7 +109,7 @@ describe("Jobs", () => {
     ).toBeVisible();
   });
 
-  it("automatically reuses the personnel vehicle for required work", async () => {
+  it("does not reuse a vehicle attached to another work", async () => {
     mockedGetVehicles.mockResolvedValue([
       {
         id: "held_vehicle",
@@ -118,7 +118,15 @@ describe("Jobs", () => {
         region: "Marmara",
         province: "İstanbul",
         status: "assigned",
-        currentPersonnelId: "profile_1",
+        currentWorkOrderId: "other_work",
+      },
+      {
+        id: "available_vehicle",
+        plate: "34 RTA 203",
+        model: "Ford Transit",
+        region: "Marmara",
+        province: "İstanbul",
+        status: "available",
       },
     ]);
 
@@ -127,16 +135,35 @@ describe("Jobs", () => {
     const acceptButton = await screen.findByRole("button", {
       name: "Accept job",
     });
-    await waitFor(() => expect(acceptButton).toBeEnabled());
-    expect(screen.getByLabelText(/34 RTA 202/)).toBeChecked();
+    expect(acceptButton).toBeDisabled();
+    expect(screen.queryByLabelText(/34 RTA 202/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/34 RTA 203/));
+    expect(acceptButton).toBeEnabled();
 
     fireEvent.click(acceptButton);
     await waitFor(() => {
-      expect(mockedClaim).toHaveBeenCalledWith("wo_1", "held_vehicle");
+      expect(mockedClaim).toHaveBeenCalledWith("wo_1", "available_vehicle");
     });
   });
 
-  it("shows and releases the personnel vehicle outside the selected job scope", async () => {
+  it("shows and releases a vehicle attached to the current work", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_1",
+      code: "DEMO-WO-001",
+      title: "Active work",
+      description: "Active field work",
+      operator: "turkcell_mobile",
+      workType: "site_inspection",
+      region: "İç Anadolu",
+      province: "Ankara",
+      address: "Ankara",
+      latitude: 39.9,
+      longitude: 32.8,
+      vehicleRequired: true,
+      activePersonnelIds: ["profile_1"],
+      status: "accepted",
+      createdAt: "2026-08-07T08:00:00.000Z",
+    });
     mockedGetVehicles.mockResolvedValue([
       {
         id: "held_vehicle",
@@ -145,7 +172,8 @@ describe("Jobs", () => {
         region: "İç Anadolu",
         province: "Ankara",
         status: "assigned",
-        currentPersonnelId: "profile_1",
+        currentWorkOrderId: "active_1",
+        claimedByPersonnelId: "profile_1",
         assignedAt: "2026-08-07T08:30:00.000Z",
       },
     ]);
@@ -153,11 +181,15 @@ describe("Jobs", () => {
 
     render(<Jobs />);
 
-    expect(await screen.findByText("My assigned vehicle")).toBeVisible();
-    expect(screen.getByText(/06 RTA 303/)).toBeVisible();
+    expect(
+      await screen.findByText("Vehicle attached to this work"),
+    ).toBeVisible();
+    expect(screen.getAllByText(/06 RTA 303/)).toHaveLength(2);
     expect(screen.queryByLabelText(/06 RTA 303/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Release vehicle" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Detach vehicle from work" }),
+    );
 
     await waitFor(() => {
       expect(mockedReleaseVehicle).toHaveBeenCalledWith("held_vehicle");
@@ -254,6 +286,58 @@ describe("Jobs", () => {
 
     await waitFor(() => {
       expect(mockedWithdraw).toHaveBeenCalledWith("staffing_1");
+    });
+  });
+
+  it("uses the current personnel assignment instead of the shared work status", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_team_1",
+      code: "DEMO-WO-TEAM",
+      title: "Two-person field work",
+      description: "Personnel depart independently",
+      operator: "turkcell_mobile",
+      workType: "site_inspection",
+      region: "Marmara",
+      province: "Istanbul",
+      address: "Demo site",
+      latitude: 41,
+      longitude: 29,
+      requiredPersonnelCount: 2,
+      assignedPersonnelCount: 2,
+      activePersonnelIds: ["profile_1", "profile_2"],
+      staffingComplete: true,
+      vehicleRequired: false,
+      status: "accepted",
+      assignments: [
+        {
+          personnelId: "profile_1",
+          personnelName: "Current Person",
+          progressStatus: "en_route",
+          progressUpdatedAt: "2026-08-11T08:00:00.000Z",
+        },
+        {
+          personnelId: "profile_2",
+          personnelName: "Other Person",
+          progressStatus: "accepted",
+          progressUpdatedAt: "2026-08-11T08:00:00.000Z",
+        },
+      ],
+      createdAt: "2026-08-11T07:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    const arrivedButton = await screen.findByRole("button", {
+      name: "Arrived on site",
+    });
+    expect(screen.queryByRole("button", { name: "Start journey" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pause work" })).toBeNull();
+    fireEvent.click(arrivedButton);
+    await waitFor(() => {
+      expect(mockedUpdateStatus).toHaveBeenCalledWith(
+        "active_team_1",
+        "on_site",
+      );
     });
   });
 

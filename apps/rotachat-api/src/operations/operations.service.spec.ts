@@ -241,13 +241,12 @@ describe("OperationsService", () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it("includes the personnel vehicle alongside available claim options", async () => {
+  it("returns available vehicles and excludes vehicles attached to other work", async () => {
     jest.spyOn(global, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify([
           { id: "available", status: "available" },
-          { id: "mine", status: "assigned", currentPersonnelId: user.id },
-          { id: "other", status: "assigned", currentPersonnelId: "other" },
+          { id: "attached", status: "assigned", currentWorkOrderId: "wo-1" },
         ]),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -260,7 +259,6 @@ describe("OperationsService", () => {
 
     await expect(service.findAvailableVehicles(user)).resolves.toEqual([
       { id: "available", status: "available" },
-      { id: "mine", status: "assigned", currentPersonnelId: user.id },
     ]);
   });
 
