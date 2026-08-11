@@ -2,19 +2,18 @@
 
 ## Aktif v0.2 durumu - 11 Ağustos 2026
 
-`emir/v0.2` üzerindeki mevcut commitlenmemiş çalışma; ortak iş ilerlemesi, kişisel
-aday listeleri, uygun araç listeleri, iş başına tek aktif araç, açık global personel
-kapsamı ve personel çalışma özeti içerir. Working tree silinmemelidir.
+`emir/v0.2` üzerindeki mevcut commitlenmemiş çalışma iş emri kontrol listesini
+uçtan uca ekler. Yönetici sıralı madde tanımlar; aktif ekip ortak listeyi günceller;
+zorunlu maddeler bitmeden tamamlama bildirimi kapalıdır. Working tree silinmemelidir.
 
-Tamamlanan kontroller: Prisma şema doğrulaması, RotaTakip API unit testleri `64/64`,
-RotaTakip web testleri `29/29`, `npm.cmd run build:rotatakip`, gerçek PostgreSQL
-kalıcılık testleri `6/6`, veritabanı audit ve tam platform readiness.
+Tamamlanan kontroller: RotaTakip API unit testleri `68/68`, RotaTakip web testleri
+`29/29`, production build, gerçek PostgreSQL migration ve API yaz/oku smoke testi.
 
 Sıradaki işler:
 
-1. Adaylı iş oluşturma -> kabul -> ortak ilerleme -> bitirme bildirimi -> yönetim
-   kapatma akışını manuel olarak farklı rollerle gözden geçir.
-2. Sıradaki ürün dilimi olarak deadline/SLA veya iş kontrol listesi seçimini yap.
+1. Kontrol listeli iş oluşturma -> kabul -> madde tamamlama -> bitirme bildirimi
+   akışını farklı rollerle manuel gözden geçir.
+2. Sonraki ürün dilimi olarak deadline/SLA sistemine geç.
 3. Yalnız kullanıcı istediğinde mevcut çalışma ağacını commit/push yap.
 
 Son güncelleme: 11 Ağustos 2026
@@ -30,10 +29,9 @@ durumunda bu dosyanın **Güncel Git Durumu** bölümü esas alınır.
 - Güncel `main`: `3161540`
 - Aktif geliştirme dalı: `emir/v0.2`
 - `main` Cloudflare DNS doğrulama yaması `emir/v0.2` dalına da alınmıştır.
-- v0.2 ortak ilerleme, kişisel aday listesi, coğrafi kapsam, uygun araç listesi,
-  iş başına tek aktif araç ve `Çalışma özeti` çalışma ağacında tamamlandı; henüz
-  commitlenmedi.
-- Üç yeni migration Docker PostgreSQL'e uygulandı. Demo seed 18 hesap, 84 global
+- v0.2 temel operasyon modeli `5ab3956` commit'iyle pushlandı. Kontrol listesi
+  dilimi çalışma ağacında tamamlandı ve henüz commitlenmedi.
+- Dört yeni migration Docker PostgreSQL'e uygulandı. Demo seed 18 hesap, 84 global
   adaylık, 3 saha kapsamlı yerel adaylık ve 56 uygun araç bağlantısı üretiyor.
 - Eski global `*.personel@rota.demo` UUID'leri `*.superpersonel@rota.demo` kimliğine
   taşınır; yeni `*.personel@rota.demo` hesapları saha kapsamlıdır. Seed bu dönüşümde
@@ -264,13 +262,11 @@ Kesin kararların tam kaynağı `devdocs/PRODUCT_DECISIONS.md` dosyasıdır. Öz
 
 ## Next Work
 
-Ortak çok personelli iş modeli, kişisel adaylar, coğrafi kapsam, tek iş aracı ve
-çalışma özeti uygulanıp gerçek PostgreSQL/Docker üzerinde doğrulandı. Sıradaki tur:
+Ortak çok personelli iş modeli ve iş kontrol listesi gerçek PostgreSQL/Docker
+üzerinde doğrulandı. Sıradaki tur:
 
-1. Farklı yönetici/personel kapsamlarıyla aday atama ve araç seçimi için kısa manuel
-   kabul testi yap.
-2. Sonraki ürün dilimi olarak deadline/SLA veya zorunlu iş kontrol listelerinden
-   birini seç.
+1. Farklı yönetici/personel hesaplarıyla kontrol listeli iş kabul testini yap.
+2. Deadline/SLA diliminin veri modelini ve gecikme kurallarını uygula.
 3. Kullanıcı onayıyla `emir/v0.2` dalında commit/push yap. Doğrudan `main`e merge etme.
 
 Uygulanan migration:
@@ -282,3 +278,6 @@ Yeni kişi bazlı ilerleme migration'ı:
 Yeni RotaTakip endpoint'i `POST /api/work-orders/:id/withdraw`, RotaChat köprüsü
 `POST /api/operations/work-orders/:workOrderId/withdraw` yoludur. Kalıcı test
 `npm.cmd run test:rotatakip:persistence` ile `6/6` geçti.
+
+Kontrol listesi migration'ı:
+`packages/database/prisma/migrations/20260811213000_work_order_checklists`.

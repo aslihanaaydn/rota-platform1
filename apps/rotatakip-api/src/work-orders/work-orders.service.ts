@@ -15,6 +15,7 @@ import type {
   ClaimWorkOrderInput,
   CreateWorkOrderInput,
   RespondToReapprovalInput,
+  UpdateWorkOrderChecklistItemInput,
   UpdateWorkOrderInput,
   UpdateWorkOrderStatusInput,
   WorkOrder,
@@ -73,6 +74,10 @@ const WORK_ORDER_INCLUDE = {
   },
   eligibleVehicles: {
     select: { vehicleId: true },
+  },
+  checklistItems: {
+    orderBy: { position: 'asc' as const },
+    include: { completedBy: { select: { username: true } } },
   },
   declines: true,
   audits: { orderBy: { createdAt: 'asc' as const } },
@@ -181,9 +186,7 @@ export class WorkOrdersService {
       });
       if (!creator)
         throw new BadRequestException('Work order creator was not found.');
-      const candidatePersonnelIds = this.uniqueIds(
-        input.candidatePersonnelIds,
-      );
+      const candidatePersonnelIds = this.uniqueIds(input.candidatePersonnelIds);
       const eligibleVehicleIds = this.uniqueIds(input.eligibleVehicleIds);
       if (
         candidatePersonnelIds.length > 0 &&
@@ -230,6 +233,17 @@ export class WorkOrdersService {
                 create: eligibleVehicleIds.map((vehicleId) => ({
                   vehicleId,
                   addedById: createdById,
+                })),
+              }
+            : undefined,
+          checklistItems: input.checklistItems?.length
+            ? {
+                create: input.checklistItems.map((item, position) => ({
+                  title: item.title.trim(),
+                  description: item.description?.trim() || null,
+                  position,
+                  required: item.required ?? true,
+                  evidenceRequired: item.evidenceRequired ?? false,
                 })),
               }
             : undefined,
@@ -283,6 +297,14 @@ export class WorkOrdersService {
         }),
       ),
       assignments: [],
+      checklistItems: (input.checklistItems ?? []).map((item, position) => ({
+        id: `checklist_${this.sequence}_${position}`,
+        title: item.title.trim(),
+        description: item.description?.trim() || undefined,
+        position,
+        required: item.required ?? true,
+        evidenceRequired: item.evidenceRequired ?? false,
+      })),
       declinedPersonnelIds: [],
       requiresReapproval: false,
       auditTrail: [],
@@ -468,9 +490,7 @@ export class WorkOrdersService {
           await transaction.rotaVehicle.updateMany({
             where: {
               id: {
-                in: workVehicleAssignments.map(
-                  ({ vehicleId }) => vehicleId,
-                ),
+                in: workVehicleAssignments.map(({ vehicleId }) => vehicleId),
               },
             },
             data: { status: 'available' },
@@ -527,7 +547,9 @@ export class WorkOrdersService {
       .map((vehicle) => vehicle.id);
     workOrder.hasActiveVehicle = workOrder.activeVehicleIds.length > 0;
     workOrder.currentPersonnelId = workOrder.activePersonnelIds[0];
-    workOrder.status = workOrder.assignedPersonnelCount ? 'staffing' : 'pending';
+    workOrder.status = workOrder.assignedPersonnelCount
+      ? 'staffing'
+      : 'pending';
     workOrder.updatedAt = now.toISOString();
     this.appendAudit(workOrder, 'withdrawn', actor);
     return workOrder;
@@ -604,6 +626,17 @@ export class WorkOrdersService {
         'Required personnel count cannot change after personnel have joined.',
       );
     }
+    if (
+      input.checklistItems !== undefined &&
+      this.activeAssignments(workOrder).length
+    ) {
+      throw new ConflictException(
+        'The checklist cannot be replaced after personnel have joined.',
+      );
+    }
+    if (input.checklistItems !== undefined) {
+      this.validateChecklistItems(input.checklistItems);
+    }
     const changes: NonNullable<WorkOrderAuditEntry['changes']> = {};
     const editableFields: Array<keyof UpdateWorkOrderInput> = [
       'code',
@@ -643,7 +676,9 @@ export class WorkOrdersService {
         );
       }
       changes.candidatePersonnelIds = {
-        previous: workOrder.candidates.map((candidate) => candidate.personnelId),
+        previous: workOrder.candidates.map(
+          (candidate) => candidate.personnelId,
+        ),
         next: nextIds,
       };
     }
@@ -662,6 +697,12 @@ export class WorkOrdersService {
       changes.eligibleVehicleIds = {
         previous: workOrder.eligibleVehicleIds,
         next: nextIds,
+      };
+    }
+    if (input.checklistItems !== undefined) {
+      changes.checklistItems = {
+        previous: workOrder.checklistItems.map((item) => item.title),
+        next: input.checklistItems.map((item) => item.title.trim()),
       };
     }
 
@@ -687,7 +728,10 @@ export class WorkOrdersService {
         input.eligibleVehicleIds === undefined
           ? undefined
           : this.uniqueIds(input.eligibleVehicleIds);
-      await this.assertCandidatePersonnelScope(candidatePersonnelIds ?? [], scope);
+      await this.assertCandidatePersonnelScope(
+        candidatePersonnelIds ?? [],
+        scope,
+      );
       await this.assertEligibleVehicleScope(eligibleVehicleIds ?? [], scope);
       await this.prisma.rotaWorkOrder.update({
         where: { id },
@@ -726,6 +770,18 @@ export class WorkOrdersService {
                 })),
               }
             : undefined,
+          checklistItems: input.checklistItems
+            ? {
+                deleteMany: {},
+                create: input.checklistItems.map((item, position) => ({
+                  title: item.title.trim(),
+                  description: item.description?.trim() || null,
+                  position,
+                  required: item.required ?? true,
+                  evidenceRequired: item.evidenceRequired ?? false,
+                })),
+              }
+            : undefined,
           audits: {
             create: {
               action: 'updated',
@@ -755,6 +811,16 @@ export class WorkOrdersService {
     }
     if (input.eligibleVehicleIds !== undefined) {
       workOrder.eligibleVehicleIds = this.uniqueIds(input.eligibleVehicleIds);
+    }
+    if (input.checklistItems !== undefined) {
+      workOrder.checklistItems = input.checklistItems.map((item, position) => ({
+        id: `checklist_${workOrder.id}_${position}`,
+        title: item.title.trim(),
+        description: item.description?.trim() || undefined,
+        position,
+        required: item.required ?? true,
+        evidenceRequired: item.evidenceRequired ?? false,
+      }));
     }
     this.appendAudit(workOrder, 'updated', actor, changes);
     return workOrder;
@@ -811,7 +877,9 @@ export class WorkOrdersService {
           if (activeAssignments.length) {
             await transaction.rotaPersonnelProfile.updateMany({
               where: {
-                id: { in: activeAssignments.map(({ personnelId }) => personnelId) },
+                id: {
+                  in: activeAssignments.map(({ personnelId }) => personnelId),
+                },
               },
               data: { availabilityStatus: 'available' },
             });
@@ -954,7 +1022,9 @@ export class WorkOrdersService {
           if (activeAssignments.length) {
             await transaction.rotaPersonnelProfile.updateMany({
               where: {
-                id: { in: activeAssignments.map(({ personnelId }) => personnelId) },
+                id: {
+                  in: activeAssignments.map(({ personnelId }) => personnelId),
+                },
               },
               data: { availabilityStatus: 'available' },
             });
@@ -1040,6 +1110,91 @@ export class WorkOrdersService {
     return workOrder;
   }
 
+  async updateChecklistItem(
+    id: string,
+    itemId: string,
+    input: UpdateWorkOrderChecklistItemInput,
+    actor: AuthenticatedUser,
+  ): Promise<WorkOrder> {
+    if (actor.role !== 'personnel' || !actor.personnelId) {
+      throw new ForbiddenException(
+        'Only active work-order personnel can update the checklist.',
+      );
+    }
+    if (typeof input.completed !== 'boolean') {
+      throw new BadRequestException('completed must be a boolean.');
+    }
+    const workOrder = await this.findOne(id, actor);
+    if (!this.isActiveAssignee(workOrder, actor.personnelId)) {
+      throw new ForbiddenException(
+        'Personnel can only update the checklist of their active work order.',
+      );
+    }
+    if (!['accepted', 'en_route', 'on_site'].includes(workOrder.status)) {
+      throw new ConflictException(
+        'The checklist cannot be changed in the current work-order status.',
+      );
+    }
+    const item = workOrder.checklistItems.find(
+      (checklistItem) => checklistItem.id === itemId,
+    );
+    if (!item) throw new NotFoundException('Checklist item was not found.');
+    const evidenceNote = input.evidenceNote?.trim();
+    if (input.completed && item.evidenceRequired && !evidenceNote) {
+      throw new BadRequestException(
+        'An evidence note is required to complete this checklist item.',
+      );
+    }
+    const now = new Date();
+    if (this.prisma?.enabled) {
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.rotaWorkOrderChecklistItem.update({
+          where: { id: itemId },
+          data: input.completed
+            ? {
+                completedAt: now,
+                completedById: actor.id,
+                evidenceNote: evidenceNote || null,
+              }
+            : {
+                completedAt: null,
+                completedById: null,
+                evidenceNote: null,
+              },
+        });
+        await transaction.rotaWorkOrderAudit.create({
+          data: {
+            workOrderId: id,
+            action: 'checklist_updated',
+            actorId: await this.resolveAuditActorId(actor.id),
+            actorRole: actor.role,
+            changes: {
+              checklistItem: {
+                previous: Boolean(item.completedAt),
+                next: input.completed,
+              },
+              checklistTitle: { previous: item.title, next: item.title },
+            },
+          },
+        });
+      });
+      return this.findOne(id, actor);
+    }
+
+    item.completedAt = input.completed ? now.toISOString() : undefined;
+    item.completedById = input.completed ? actor.id : undefined;
+    item.completedByName = input.completed ? actor.email : undefined;
+    item.evidenceNote = input.completed ? evidenceNote : undefined;
+    workOrder.updatedAt = now.toISOString();
+    this.appendAudit(workOrder, 'checklist_updated', actor, {
+      checklistItem: {
+        previous: !input.completed,
+        next: input.completed,
+      },
+    });
+    return workOrder;
+  }
+
   private async updatePersonnelProgress(
     workOrder: WorkOrder,
     nextStatus: WorkOrderStatus,
@@ -1053,6 +1208,16 @@ export class WorkOrdersService {
     if (!ALLOWED_TRANSITIONS[workOrder.status].includes(nextStatus)) {
       throw new ConflictException(
         'The requested shared work-order transition is not allowed.',
+      );
+    }
+    if (
+      nextStatus === 'completed_pending_approval' &&
+      workOrder.checklistItems.some(
+        (item) => item.required && !item.completedAt,
+      )
+    ) {
+      throw new ConflictException(
+        'All required checklist items must be completed before reporting completion.',
       );
     }
 
@@ -1148,10 +1313,7 @@ export class WorkOrdersService {
     if (nextStatus === 'on_site') workOrder.onSiteAt = now.toISOString();
     for (const assignment of this.activeAssignments(workOrder)) {
       assignment.progressStatus = nextStatus as
-        | 'accepted'
-        | 'en_route'
-        | 'on_site'
-        | 'completed_pending_approval';
+        'accepted' | 'en_route' | 'on_site' | 'completed_pending_approval';
       assignment.progressUpdatedAt = now.toISOString();
       if (nextStatus === 'en_route') assignment.enRouteAt = now.toISOString();
       if (nextStatus === 'on_site') assignment.onSiteAt = now.toISOString();
@@ -1230,7 +1392,9 @@ export class WorkOrdersService {
           if (
             workOrder.assignments.length >= workOrder.requiredPersonnelCount
           ) {
-            throw new ConflictException('Work order personnel capacity is full.');
+            throw new ConflictException(
+              'Work order personnel capacity is full.',
+            );
           }
 
           const activeWorkOrder =
@@ -1548,11 +1712,22 @@ export class WorkOrdersService {
         claimedAt: assignment.claimedAt.toISOString(),
         enRouteAt: assignment.enRouteAt?.toISOString(),
         onSiteAt: assignment.onSiteAt?.toISOString(),
-        completionReportedAt:
-          assignment.completionReportedAt?.toISOString(),
+        completionReportedAt: assignment.completionReportedAt?.toISOString(),
         billableSeconds: assignment.billableSeconds ?? undefined,
         releasedAt: assignment.releasedAt?.toISOString(),
         releaseReason: assignment.releaseReason ?? undefined,
+      })),
+      checklistItems: record.checklistItems.map((item) => ({
+        id: item.id,
+        title: item.title,
+        description: item.description ?? undefined,
+        position: item.position,
+        required: item.required,
+        evidenceRequired: item.evidenceRequired,
+        evidenceNote: item.evidenceNote ?? undefined,
+        completedAt: item.completedAt?.toISOString(),
+        completedById: item.completedById ?? undefined,
+        completedByName: item.completedBy?.username,
       })),
       requiresReapproval: record.requiresReapproval,
       reapprovalRequestedAt: record.reapprovalRequestedAt?.toISOString(),
@@ -1700,7 +1875,9 @@ export class WorkOrdersService {
     if (!Array.isArray(values)) {
       throw new BadRequestException('Identifier lists must be arrays.');
     }
-    return [...new Set(values.map((value) => value?.trim()).filter(Boolean))] as string[];
+    return [
+      ...new Set(values.map((value) => value?.trim()).filter(Boolean)),
+    ] as string[];
   }
 
   private async assertCandidatePersonnelScope(
@@ -1717,7 +1894,9 @@ export class WorkOrdersService {
       },
     });
     if (profiles.length !== personnelIds.length) {
-      throw new BadRequestException('One or more candidate personnel were not found.');
+      throw new BadRequestException(
+        'One or more candidate personnel were not found.',
+      );
     }
     const workScope = await this.prisma.rotaSite.findUniqueOrThrow({
       where: { id: scope.siteId },
@@ -1759,7 +1938,9 @@ export class WorkOrdersService {
       select: { id: true, regionId: true, provinceId: true, siteId: true },
     });
     if (vehicles.length !== vehicleIds.length) {
-      throw new BadRequestException('One or more eligible vehicles were not found.');
+      throw new BadRequestException(
+        'One or more eligible vehicles were not found.',
+      );
     }
     if (
       vehicles.some(
@@ -1799,6 +1980,46 @@ export class WorkOrdersService {
       throw new BadRequestException(
         'requiredPersonnelCount must be an integer between 1 and 20.',
       );
+    this.validateChecklistItems(input.checklistItems ?? []);
+  }
+
+  private validateChecklistItems(
+    items: NonNullable<CreateWorkOrderInput['checklistItems']>,
+  ): void {
+    if (items.length > 50) {
+      throw new BadRequestException(
+        'A work order can contain at most 50 checklist items.',
+      );
+    }
+    items.forEach((item, index) => {
+      const title = this.assertNonEmpty(
+        item.title,
+        `checklistItems[${index}].title`,
+      );
+      if (title.length > 160) {
+        throw new BadRequestException(
+          `checklistItems[${index}].title cannot exceed 160 characters.`,
+        );
+      }
+      if ((item.description?.trim().length ?? 0) > 1000) {
+        throw new BadRequestException(
+          `checklistItems[${index}].description cannot exceed 1000 characters.`,
+        );
+      }
+      if (item.required !== undefined && typeof item.required !== 'boolean') {
+        throw new BadRequestException(
+          `checklistItems[${index}].required must be a boolean.`,
+        );
+      }
+      if (
+        item.evidenceRequired !== undefined &&
+        typeof item.evidenceRequired !== 'boolean'
+      ) {
+        throw new BadRequestException(
+          `checklistItems[${index}].evidenceRequired must be a boolean.`,
+        );
+      }
+    });
   }
 
   private validateUpdateValue(

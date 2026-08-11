@@ -227,11 +227,15 @@ describe('WorkOrdersService', () => {
     });
 
     expect(claimed.activeVehicleIds).toEqual([firstVehicle.id]);
-    await expect(vehiclesService.findOne(firstVehicle.id)).resolves.toMatchObject({
+    await expect(
+      vehiclesService.findOne(firstVehicle.id),
+    ).resolves.toMatchObject({
       claimedByPersonnelId: 'personnel_1',
       currentWorkOrderId: workOrder.id,
     });
-    await expect(vehiclesService.findOne(secondVehicle.id)).resolves.toMatchObject({
+    await expect(
+      vehiclesService.findOne(secondVehicle.id),
+    ).resolves.toMatchObject({
       status: 'available',
     });
   });
@@ -722,5 +726,134 @@ describe('WorkOrdersService', () => {
         },
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('blocks completion until every required checklist item is complete', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [
+        { title: 'Enerji panosunu kontrol et', required: true },
+        { title: 'Saha notunu ekle', required: false },
+      ],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+    await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
+    await service.updateStatus(workOrder.id, { status: 'on_site' }, personnel);
+
+    await expect(
+      service.updateStatus(
+        workOrder.id,
+        { status: 'completed_pending_approval' },
+        personnel,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    const updated = await service.updateChecklistItem(
+      workOrder.id,
+      workOrder.checklistItems[0].id,
+      { completed: true },
+      personnel,
+    );
+    expect(updated.checklistItems[0].completedAt).toEqual(expect.any(String));
+    await expect(
+      service.updateStatus(
+        workOrder.id,
+        { status: 'completed_pending_approval' },
+        personnel,
+      ),
+    ).resolves.toMatchObject({ status: 'completed_pending_approval' });
+  });
+
+  it('requires an evidence note when the checklist item demands it', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [
+        {
+          title: 'Güvenlik kontrolünü doğrula',
+          required: true,
+          evidenceRequired: true,
+        },
+      ],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+
+    await expect(
+      service.updateChecklistItem(
+        workOrder.id,
+        workOrder.checklistItems[0].id,
+        { completed: true },
+        personnel,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.updateChecklistItem(
+        workOrder.id,
+        workOrder.checklistItems[0].id,
+        { completed: true, evidenceNote: 'Pano kapalı ve mühür sağlam.' },
+        personnel,
+      ),
+    ).resolves.toMatchObject({
+      checklistItems: [
+        expect.objectContaining({
+          evidenceNote: 'Pano kapalı ve mühür sağlam.',
+        }),
+      ],
+    });
+  });
+
+  it('does not let personnel outside the active team update the checklist', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [{ title: 'Sahayı kontrol et' }],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+
+    await expect(
+      service.updateChecklistItem(
+        workOrder.id,
+        workOrder.checklistItems[0].id,
+        { completed: true },
+        {
+          id: 'user_2',
+          email: 'other@example.com',
+          role: 'personnel',
+          personnelId: 'personnel_2',
+        },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('freezes checklist structure after personnel have joined', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [{ title: 'İlk kontrol' }],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+
+    await expect(
+      service.update(
+        workOrder.id,
+        { checklistItems: [{ title: 'Değiştirilen kontrol' }] },
+        {
+          id: 'manager_1',
+          email: 'manager@example.com',
+          role: 'province_manager',
+          region: createInput().region,
+          province: createInput().province,
+        },
+      ),
+    ).rejects.toThrow(ConflictException);
   });
 });

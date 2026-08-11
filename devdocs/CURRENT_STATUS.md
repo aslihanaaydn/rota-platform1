@@ -2,6 +2,14 @@
 
 ## v0.2 uygulama güncellemesi - 11 Ağustos 2026
 
+- İş emrine sıralı kontrol listesi eklendi. Maddeler zorunlu/isteğe bağlı ve kanıt
+  notu gerekli olacak şekilde tanımlanabilir; tamamlayan kullanıcı ile zaman damgası
+  PostgreSQL'de saklanır.
+- Aktif ekipteki herhangi bir personel ortak listeyi günceller. Ekip dışındaki
+  kullanıcılar madde değiştiremez ve zorunlu maddeler bitmeden personel tamamlama
+  bildirimi yapamaz.
+- Yeni migration: `20260811213000_work_order_checklists`. API testi `68/68`, web
+  testi `29/29`, production build ve gerçek API yaz/oku smoke testi temizdir.
 - İş ilerlemesi artık iş emri seviyesinde ortaktır. Kabul edilen ekip üyelerinden
   herhangi biri ortak durumu ilerletebilir.
 - Bitirme bildirimi tüm ekibi yeni iş için müsait yapar; iş, araç ve RotaChat grubu
@@ -21,9 +29,9 @@
 - Yeni migration'lar: `20260811180000_shared_work_progress`,
   `20260811190000_work_candidates_and_eligible_vehicles` ve
   `20260811200000_global_personnel_scope`.
-- Prisma şeması, RotaTakip API unit testleri `64/64`, web testleri `29/29`,
+- Prisma şeması, RotaTakip API unit testleri `68/68`, web testleri `29/29`,
   production build ve gerçek PostgreSQL kalıcılık testleri `6/6` temizdir.
-- Docker PostgreSQL üzerinde 27 migration uygulandı; veritabanı denetimi 55 indeks
+- Docker PostgreSQL üzerinde 28 migration uygulandı; veritabanı denetimi 55 indeks
   ve 27 foreign key ile geçti. RotaChat/RotaTakip readiness kontrollerinin tamamı
   başarılıdır.
 
@@ -873,7 +881,7 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
   isteyen ekip üyesi aynı iş için ayrı araç seçebilir. Araç atamaları personel
   bazında korunur.
 - Her aktif ekip üyesinin `accepted -> en_route -> on_site ->
-  completed_pending_approval` ilerlemesi bağımsız tutulur. Genel iş durumu
+completed_pending_approval` ilerlemesi bağımsız tutulur. Genel iş durumu
   ekipteki en gerideki aktif aşamadan türetilir; bir kişinin yola çıkması diğerini
   otomatik yola çıkmış göstermez. Çok personelli işte bireysel ara verme kapalıdır.
 - Ürün modeli sabit mesai/vardiya yerine coğrafi kapsamlı kişisel aday listesinden

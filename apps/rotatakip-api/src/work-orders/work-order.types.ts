@@ -77,11 +77,37 @@ export interface WorkOrderAuditEntry {
     | 'withdrawn'
     | 'reapproval_accepted'
     | 'reapproval_rejected'
-    | 'status_changed';
+    | 'status_changed'
+    | 'checklist_updated';
   actorId: string;
   actorRole: string;
   createdAt: string;
   changes?: Record<string, { previous: unknown; next: unknown }>;
+}
+
+export interface WorkOrderChecklistItem {
+  id: string;
+  title: string;
+  description?: string;
+  position: number;
+  required: boolean;
+  evidenceRequired: boolean;
+  evidenceNote?: string;
+  completedAt?: string;
+  completedById?: string;
+  completedByName?: string;
+}
+
+export interface CreateWorkOrderChecklistItemInput {
+  title: string;
+  description?: string;
+  required?: boolean;
+  evidenceRequired?: boolean;
+}
+
+export interface UpdateWorkOrderChecklistItemInput {
+  completed: boolean;
+  evidenceNote?: string;
 }
 
 export interface WorkOrder {
@@ -122,6 +148,7 @@ export interface WorkOrder {
   requiresReapproval: boolean;
   reapprovalRequestedAt?: string;
   auditTrail: WorkOrderAuditEntry[];
+  checklistItems: WorkOrderChecklistItem[];
   createdAt: string;
   updatedAt: string;
 }
@@ -143,6 +170,7 @@ export interface CreateWorkOrderInput {
   vehicleRequired?: boolean;
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
+  checklistItems?: CreateWorkOrderChecklistItemInput[];
   createdBy: string;
 }
 
@@ -170,6 +198,7 @@ export interface UpdateWorkOrderInput {
   vehicleRequired?: boolean;
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
+  checklistItems?: CreateWorkOrderChecklistItemInput[];
 }
 
 export interface RespondToReapprovalInput {

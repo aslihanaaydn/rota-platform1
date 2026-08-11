@@ -19,6 +19,7 @@ import type {
   CreateWorkOrderInput,
   RespondToReapprovalInput,
   UpdateWorkOrderInput,
+  UpdateWorkOrderChecklistItemInput,
   UpdateWorkOrderStatusInput,
   WorkOrderStatus,
 } from './work-order.types';
@@ -152,5 +153,17 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.workOrdersService.updateStatus(id, input, user);
+  }
+
+  @Patch(':id/checklist/:itemId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  updateChecklistItem(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() input: UpdateWorkOrderChecklistItemInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.updateChecklistItem(id, itemId, input, user);
   }
 }

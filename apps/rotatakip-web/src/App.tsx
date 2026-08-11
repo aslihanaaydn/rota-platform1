@@ -12,6 +12,7 @@ import {
   EyeOff,
   LockKeyhole,
   Languages,
+  ListChecks,
   LogOut,
   MapPin,
   Menu,
@@ -25,6 +26,7 @@ import {
   Search,
   Sun,
   Timer,
+  Trash2,
   Users,
   Workflow,
   X,
@@ -130,7 +132,8 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
       if (!response.ok || !("accessToken" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("Giriş yapılamadı.", "Could not sign in."))
+            ? (result.message ??
+                text("Giriş yapılamadı.", "Could not sign in."))
             : text("Giriş yapılamadı.", "Could not sign in."),
         );
       sessionStorage.setItem("rotatakip:session", JSON.stringify(result));
@@ -239,12 +242,7 @@ function LoginScreen({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 }
 
 type WorkStatus =
-  | "waiting"
-  | "staffing"
-  | "active"
-  | "approval"
-  | "completed"
-  | "cancelled";
+  "waiting" | "staffing" | "active" | "approval" | "completed" | "cancelled";
 
 type WorkOrder = {
   id: string;
@@ -293,6 +291,28 @@ type WorkOrder = {
   vehicleRequired: boolean;
   requiresReapproval: boolean;
   auditTrail: WorkOrderAuditEntry[];
+  checklistItems: WorkOrderChecklistItem[];
+};
+
+type WorkOrderChecklistItem = {
+  id: string;
+  title: string;
+  description?: string;
+  position: number;
+  required: boolean;
+  evidenceRequired: boolean;
+  evidenceNote?: string;
+  completedAt?: string;
+  completedById?: string;
+  completedByName?: string;
+};
+
+type DraftChecklistItem = {
+  id: string;
+  title: string;
+  description: string;
+  required: boolean;
+  evidenceRequired: boolean;
 };
 
 type WorkOrderAuditEntry = {
@@ -348,6 +368,7 @@ type ApiWorkOrder = {
   vehicleRequired: boolean;
   requiresReapproval: boolean;
   auditTrail?: WorkOrderAuditEntry[];
+  checklistItems?: WorkOrderChecklistItem[];
   createdAt: string;
   updatedAt: string;
 };
@@ -389,7 +410,9 @@ const getLocalizedWorkOrderStatus = (
   text: UiText,
 ) => {
   const label = workOrderStatusLabels[status ?? "pending"];
-  return label ? text(label[0], label[1]) : status || text("Bekliyor", "Pending");
+  return label
+    ? text(label[0], label[1])
+    : status || text("Bekliyor", "Pending");
 };
 
 const operatorLabels: Record<string, string> = {
@@ -465,6 +488,7 @@ function toUiWorkOrder(
     vehicleRequired: workOrder.vehicleRequired,
     requiresReapproval: workOrder.requiresReapproval,
     auditTrail: workOrder.auditTrail ?? [],
+    checklistItems: workOrder.checklistItems ?? [],
   };
 }
 
@@ -537,7 +561,8 @@ function WorkOrderChatDialog({
               ),
             );
           throw new Error(
-            message || text("İş sohbeti yüklenemedi.", "Work chat could not be loaded."),
+            message ||
+              text("İş sohbeti yüklenemedi.", "Work chat could not be loaded."),
           );
         }
 
@@ -592,7 +617,10 @@ function WorkOrderChatDialog({
             <button
               className="icon-button"
               type="button"
-              aria-label={text("Sohbet bağlantısını yenile", "Refresh chat connection")}
+              aria-label={text(
+                "Sohbet bağlantısını yenile",
+                "Refresh chat connection",
+              )}
               title={text("Sohbeti yenile", "Refresh chat")}
               disabled={isLoading}
               onClick={() => setReloadKey((current) => current + 1)}
@@ -615,16 +643,23 @@ function WorkOrderChatDialog({
           {isLoading && (
             <div className="chat-dialog-state" role="status">
               <RefreshCw className="spin" size={28} />
-              <strong>{text("İş sohbeti açılıyor", "Opening work chat")}</strong>
+              <strong>
+                {text("İş sohbeti açılıyor", "Opening work chat")}
+              </strong>
               <span>
-                {text("Güvenli bağlantı hazırlanıyor.", "Preparing a secure connection.")}
+                {text(
+                  "Güvenli bağlantı hazırlanıyor.",
+                  "Preparing a secure connection.",
+                )}
               </span>
             </div>
           )}
           {!isLoading && error && (
             <div className="chat-dialog-state chat-dialog-error" role="alert">
               <XCircle size={30} />
-              <strong>{text("Sohbet açılamadı", "Chat could not be opened")}</strong>
+              <strong>
+                {text("Sohbet açılamadı", "Chat could not be opened")}
+              </strong>
               <span>{error}</span>
               <button
                 className="secondary-button"
@@ -667,6 +702,7 @@ function WorkOrderDetailDialog({
   sites,
   accessToken,
   canEdit,
+  canUpdateChecklist,
   onClose,
   onOpenChat,
   onSaved,
@@ -675,6 +711,7 @@ function WorkOrderDetailDialog({
   sites: SiteRecord[];
   accessToken: string;
   canEdit: boolean;
+  canUpdateChecklist: boolean;
   onClose: () => void;
   onOpenChat: () => void;
   onSaved: (workOrder: ApiWorkOrder) => void;
@@ -684,6 +721,75 @@ function WorkOrderDetailDialog({
   const [siteId, setSiteId] = useState(workOrder.siteId);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [updatingChecklistItemId, setUpdatingChecklistItemId] = useState<
+    string | null
+  >(null);
+  const [evidenceNotes, setEvidenceNotes] = useState<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        workOrder.checklistItems.map((item) => [
+          item.id,
+          item.evidenceNote ?? "",
+        ]),
+      ),
+  );
+
+  const updateChecklistItem = async (
+    item: WorkOrderChecklistItem,
+    completed: boolean,
+  ) => {
+    const evidenceNote = evidenceNotes[item.id]?.trim();
+    if (completed && item.evidenceRequired && !evidenceNote) {
+      setError(
+        text(
+          "Bu maddeyi tamamlamak için kanıt notu yazın.",
+          "Enter an evidence note before completing this item.",
+        ),
+      );
+      return;
+    }
+    setError("");
+    setUpdatingChecklistItemId(item.id);
+    try {
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrder.id}/checklist/${item.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ completed, evidenceNote }),
+        },
+      );
+      const result = (await response.json()) as
+        ApiWorkOrder | { message?: string | string[] };
+      if (!response.ok || !("id" in result)) {
+        const message = "message" in result ? result.message : null;
+        throw new Error(
+          Array.isArray(message)
+            ? message.join(" ")
+            : message ||
+                text(
+                  "Kontrol listesi güncellenemedi.",
+                  "Checklist could not be updated.",
+                ),
+        );
+      }
+      onSaved(result);
+    } catch (updateError) {
+      setError(
+        updateError instanceof Error
+          ? updateError.message
+          : text(
+              "Kontrol listesi güncellenemedi.",
+              "Checklist could not be updated.",
+            ),
+      );
+    } finally {
+      setUpdatingChecklistItemId(null);
+    }
+  };
 
   const saveChanges = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -693,30 +799,8 @@ function WorkOrderDetailDialog({
       setError(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
-    const candidatePersonnelIds = form
-      .getAll("candidatePersonnelIds")
-      .map(String);
-    const eligibleVehicleIds = form.getAll("eligibleVehicleIds").map(String);
     const requiredPersonnelCount = Number(form.get("personnelCount"));
     const vehicleRequired = form.get("vehicleRequired") === "on";
-    if (candidatePersonnelIds.length < requiredPersonnelCount) {
-      window.alert(
-        text(
-          "Gerekli ekip sayÄ±sÄ± kadar aday personel seÃ§in.",
-          "Select at least as many candidates as the required team size.",
-        ),
-      );
-      return;
-    }
-    if (vehicleRequired && eligibleVehicleIds.length === 0) {
-      window.alert(
-        text(
-          "AraÃ§ zorunlu iÅŸ iÃ§in en az bir uygun araÃ§ seÃ§in.",
-          "Select at least one eligible vehicle for a vehicle-required work order.",
-        ),
-      );
-      return;
-    }
 
     setError("");
     setIsSaving(true);
@@ -739,8 +823,6 @@ function WorkOrderDetailDialog({
           longitude: site.longitude,
           requiredPersonnelCount,
           vehicleRequired,
-          candidatePersonnelIds,
-          eligibleVehicleIds,
         }),
       });
       const result = (await response.json()) as
@@ -750,7 +832,11 @@ function WorkOrderDetailDialog({
         throw new Error(
           Array.isArray(message)
             ? message.join(" ")
-            : message || text("İş emri güncellenemedi.", "Work order could not be updated."),
+            : message ||
+                text(
+                  "İş emri güncellenemedi.",
+                  "Work order could not be updated.",
+                ),
         );
       }
       onSaved(result);
@@ -847,7 +933,10 @@ function WorkOrderDetailDialog({
                   type="checkbox"
                   defaultChecked={workOrder.vehicleRequired}
                 />{" "}
-                {text("Bu iş için araç zorunlu", "A vehicle is required for this work")}
+                {text(
+                  "Bu iş için araç zorunlu",
+                  "A vehicle is required for this work",
+                )}
               </span>
             </label>
             {error && (
@@ -883,7 +972,9 @@ function WorkOrderDetailDialog({
             <div className="work-detail-grid">
               <div>
                 <span>{text("Durum", "Status")}</span>
-                <strong>{getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}</strong>
+                <strong>
+                  {getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}
+                </strong>
               </div>
               <div>
                 <span>{text("Operatör", "Operator")}</span>
@@ -908,7 +999,8 @@ function WorkOrderDetailDialog({
               <div>
                 <span>{text("Gerekli personel", "Required personnel")}</span>
                 <strong>
-                  {workOrder.assignedPersonnelCount}/{workOrder.requiredPersonnelCount}
+                  {workOrder.assignedPersonnelCount}/
+                  {workOrder.requiredPersonnelCount}
                 </strong>
               </div>
               <div>
@@ -924,6 +1016,84 @@ function WorkOrderDetailDialog({
               <span>{text("Açıklama", "Description")}</span>
               <p>{workOrder.description}</p>
             </div>
+            {workOrder.checklistItems.length > 0 && (
+              <section className="work-checklist-section">
+                <div className="work-checklist-heading">
+                  <div>
+                    <ListChecks size={20} />
+                    <h3>{text("Saha kontrol listesi", "Field checklist")}</h3>
+                  </div>
+                  <span>
+                    {
+                      workOrder.checklistItems.filter(
+                        (item) => item.completedAt,
+                      ).length
+                    }
+                    /{workOrder.checklistItems.length}
+                  </span>
+                </div>
+                <ol className="work-checklist-list">
+                  {workOrder.checklistItems.map((item) => (
+                    <li
+                      key={item.id}
+                      className={item.completedAt ? "completed" : ""}
+                    >
+                      <label className="work-checklist-main">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(item.completedAt)}
+                          disabled={
+                            !canUpdateChecklist ||
+                            updatingChecklistItemId === item.id
+                          }
+                          onChange={(event) =>
+                            void updateChecklistItem(item, event.target.checked)
+                          }
+                        />
+                        <span>
+                          <strong>{item.title}</strong>
+                          {item.description && (
+                            <small>{item.description}</small>
+                          )}
+                        </span>
+                        {item.required && (
+                          <em>{text("Zorunlu", "Required")}</em>
+                        )}
+                      </label>
+                      {item.evidenceRequired &&
+                        !item.completedAt &&
+                        canUpdateChecklist && (
+                          <label className="work-checklist-evidence">
+                            <span>{text("Kanıt notu", "Evidence note")}</span>
+                            <input
+                              value={evidenceNotes[item.id] ?? ""}
+                              maxLength={500}
+                              onChange={(event) =>
+                                setEvidenceNotes((current) => ({
+                                  ...current,
+                                  [item.id]: event.target.value,
+                                }))
+                              }
+                              placeholder={text(
+                                "Yapılan kontrolü kısaca açıklayın",
+                                "Briefly describe the completed check",
+                              )}
+                            />
+                          </label>
+                        )}
+                      {item.completedAt && (
+                        <small className="work-checklist-meta">
+                          {item.completedByName ??
+                            text("Personel", "Personnel")}{" "}
+                          · {formatDate(item.completedAt)}
+                          {item.evidenceNote ? ` · ${item.evidenceNote}` : ""}
+                        </small>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
             {workOrder.requiresReapproval && (
               <div className="work-detail-warning">
                 {text(
@@ -952,11 +1122,14 @@ function WorkOrderDetailDialog({
                       <span className="audit-dot" />
                       <div>
                         <strong>
-                          {localizedLabel(auditActionLabels, entry.action, text)}
+                          {localizedLabel(
+                            auditActionLabels,
+                            entry.action,
+                            text,
+                          )}
                         </strong>
                         <p>
-                          {entry.actorRole} ·{" "}
-                          {formatDate(entry.createdAt)}
+                          {entry.actorRole} · {formatDate(entry.createdAt)}
                         </p>
                         {entry.changes && (
                           <small>
@@ -980,7 +1153,8 @@ function WorkOrderDetailDialog({
                 type="button"
                 onClick={onOpenChat}
               >
-                <MessageSquareText size={17} /> {text("Sohbeti aç", "Open chat")}
+                <MessageSquareText size={17} />{" "}
+                {text("Sohbeti aç", "Open chat")}
               </button>
               {canEdit && (
                 <button
@@ -1100,9 +1274,21 @@ type OutboxResponse = {
 };
 
 const navItems = [
-  { label: ["Genel Bakış", "Overview"] as const, icon: LayoutDashboard, active: true },
-  { label: ["Bekleyen İşler", "Pending Work"] as const, icon: Clock3, badge: "0" },
-  { label: ["Aktif İşler", "Active Work"] as const, icon: BriefcaseBusiness, badge: "0" },
+  {
+    label: ["Genel Bakış", "Overview"] as const,
+    icon: LayoutDashboard,
+    active: true,
+  },
+  {
+    label: ["Bekleyen İşler", "Pending Work"] as const,
+    icon: Clock3,
+    badge: "0",
+  },
+  {
+    label: ["Aktif İşler", "Active Work"] as const,
+    icon: BriefcaseBusiness,
+    badge: "0",
+  },
   { label: ["Personel", "Personnel"] as const, icon: Users },
   { label: ["Araçlar", "Vehicles"] as const, icon: CarFront },
 ];
@@ -1192,7 +1378,12 @@ function PendingOrdersScreen({
         <div className="page-heading">
           <div>
             <h1>{text("Bekleyen işler", "Pending work")}</h1>
-            <p>{text("İşleri incele ve yanıtını ver.", "Review work and respond.")}</p>
+            <p>
+              {text(
+                "İşleri incele ve yanıtını ver.",
+                "Review work and respond.",
+              )}
+            </p>
           </div>
           <span className="assignment-count">
             {text("0 bekleyen iş", "0 pending work orders")}
@@ -1222,7 +1413,9 @@ function PendingOrdersScreen({
       <div className="page-heading">
         <div>
           <h1>{text("Bekleyen işler", "Pending work")}</h1>
-          <p>{text("İşleri incele ve yanıtını ver.", "Review work and respond.")}</p>
+          <p>
+            {text("İşleri incele ve yanıtını ver.", "Review work and respond.")}
+          </p>
         </div>
         <span className="assignment-count">
           {text("{{count}} bekleyen iş", "{{count}} pending work orders", {
@@ -1287,9 +1480,16 @@ function PendingOrdersScreen({
                 <>
                   <label className="field">
                     <span>
-                      {selectedOrder.vehicleRequired && !selectedOrder.hasActiveVehicle
-                        ? text("Araç seçimi (zorunlu)", "Vehicle selection (required)")
-                        : text("Araç seçimi (isteğe bağlı)", "Vehicle selection (optional)")}
+                      {selectedOrder.vehicleRequired &&
+                      !selectedOrder.hasActiveVehicle
+                        ? text(
+                            "Araç seçimi (zorunlu)",
+                            "Vehicle selection (required)",
+                          )
+                        : text(
+                            "Araç seçimi (isteğe bağlı)",
+                            "Vehicle selection (optional)",
+                          )}
                     </span>
                     <select
                       value={selectedVehicleId}
@@ -1298,9 +1498,13 @@ function PendingOrdersScreen({
                       }
                     >
                       <option value="">
-                        {selectedOrder.vehicleRequired && !selectedOrder.hasActiveVehicle
+                        {selectedOrder.vehicleRequired &&
+                        !selectedOrder.hasActiveVehicle
                           ? text("Araç seçin", "Select a vehicle")
-                          : text("Araç kullanmadan devam et", "Continue without a vehicle")}
+                          : text(
+                              "Araç kullanmadan devam et",
+                              "Continue without a vehicle",
+                            )}
                       </option>
                       {eligibleVehicles.map((vehicle) => (
                         <option key={vehicle.id} value={vehicle.id}>
@@ -1377,7 +1581,12 @@ function PendingOrdersScreen({
               ) : (
                 <div className="assignment-empty">
                   <Users size={30} />
-                  <strong>{text("Personel kabulü bekleniyor", "Waiting for personnel")}</strong>
+                  <strong>
+                    {text(
+                      "Personel kabulü bekleniyor",
+                      "Waiting for personnel",
+                    )}
+                  </strong>
                   <span>
                     {text(
                       "Bu iş, uygun saha personeli tarafından havuzdan alınır.",
@@ -1423,6 +1632,7 @@ function ActiveOrdersScreen({
   onWithdraw,
   onReapproval,
   onOpenChat,
+  onOpenDetail,
 }: {
   workOrders: WorkOrder[];
   canUpdate: boolean;
@@ -1432,6 +1642,7 @@ function ActiveOrdersScreen({
   onWithdraw: (workOrderId: string) => Promise<string | null>;
   onReapproval: (workOrderId: string, approved: boolean) => void;
   onOpenChat: (workOrder: WorkOrder) => void;
+  onOpenDetail: (workOrderId: string) => void;
 }) {
   const { text } = useUiPreferences();
   const [progressFeedback, setProgressFeedback] = useState<{
@@ -1449,7 +1660,7 @@ function ActiveOrdersScreen({
           (!canUpdate ||
             Boolean(
               currentPersonnelId &&
-                workOrder.activePersonnelIds.includes(currentPersonnelId),
+              workOrder.activePersonnelIds.includes(currentPersonnelId),
             ))) ||
         workOrder.status === "active" ||
         workOrder.status === "approval",
@@ -1490,7 +1701,12 @@ function ActiveOrdersScreen({
         <div className="assignment-no-orders">
           <BriefcaseBusiness size={34} />
           <h2>{text("Aktif iş bulunmuyor", "No active work")}</h2>
-          <p>{text("Onaylanan işler burada listelenecek.", "Accepted work will appear here.")}</p>
+          <p>
+            {text(
+              "Onaylanan işler burada listelenecek.",
+              "Accepted work will appear here.",
+            )}
+          </p>
         </div>
       ) : (
         <div className="active-orders-list">
@@ -1498,229 +1714,257 @@ function ActiveOrdersScreen({
             const personnelStatus = order.apiStatus;
 
             return (
-            <article key={order.id} className="active-order-card">
-              {progressFeedback?.workOrderId === order.id && (
-                <div
-                  className={`assignment-feedback ${progressFeedback.type}`}
-                  role="status"
-                >
-                  {progressFeedback.message}
-                </div>
-              )}
-              <span className={`status-badge status-${order.status}`}>
-                {getLocalizedWorkOrderStatus(
-                  canUpdate ? personnelStatus : order.apiStatus,
-                  text,
+              <article key={order.id} className="active-order-card">
+                {progressFeedback?.workOrderId === order.id && (
+                  <div
+                    className={`assignment-feedback ${progressFeedback.type}`}
+                    role="status"
+                  >
+                    {progressFeedback.message}
+                  </div>
                 )}
-              </span>
-              <div>
-                <strong>{order.code}</strong>
-                <h2>{order.title}</h2>
-                <p>
-                  <MapPin size={15} /> {order.location}
-                  {order.region ? ` · ${order.region}` : ""}
-                </p>
-              </div>
-              <div className="active-order-personnel">
-                <span>{text("Ekip", "Team")}</span>
-                <strong>
-                  {order.assignedPersonnelCount}/{order.requiredPersonnelCount}
-                  {order.personnel ? ` · ${order.personnel}` : ""}
-                </strong>
-                {order.assignments
-                  ?.filter(
-                    (assignment, index, assignments) =>
-                      assignments.findIndex(
-                        (candidate) =>
-                          candidate.personnelId === assignment.personnelId,
-                      ) === index,
-                  )
-                  .map((assignment) => (
-                    <div
-                      className="active-order-member-progress"
-                      key={assignment.personnelId}
+                <span className={`status-badge status-${order.status}`}>
+                  {getLocalizedWorkOrderStatus(
+                    canUpdate ? personnelStatus : order.apiStatus,
+                    text,
+                  )}
+                </span>
+                <div>
+                  <strong>{order.code}</strong>
+                  <h2>{order.title}</h2>
+                  <p>
+                    <MapPin size={15} /> {order.location}
+                    {order.region ? ` · ${order.region}` : ""}
+                  </p>
+                </div>
+                <div className="active-order-personnel">
+                  <span>{text("Ekip", "Team")}</span>
+                  <strong>
+                    {order.assignedPersonnelCount}/
+                    {order.requiredPersonnelCount}
+                    {order.personnel ? ` · ${order.personnel}` : ""}
+                  </strong>
+                  {order.assignments
+                    ?.filter(
+                      (assignment, index, assignments) =>
+                        assignments.findIndex(
+                          (candidate) =>
+                            candidate.personnelId === assignment.personnelId,
+                        ) === index,
+                    )
+                    .map((assignment) => (
+                      <div
+                        className="active-order-member-progress"
+                        key={assignment.personnelId}
+                      >
+                        <span>
+                          {assignment.personnelName ?? assignment.personnelId}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+                <div className="work-progress-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => onOpenChat(order)}
+                  >
+                    <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
+                  </button>
+                  {order.checklistItems.length > 0 && (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => onOpenDetail(order.id)}
                     >
-                      <span>
-                        {assignment.personnelName ?? assignment.personnelId}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-              <div className="work-progress-actions">
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => onOpenChat(order)}
-                >
-                  <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
-                </button>
-                {canUpdate && order.requiresReapproval && (
-                  <>
+                      <ClipboardCheck size={17} />
+                      {text("Kontrol listesi", "Checklist")}
+                    </button>
+                  )}
+                  {canUpdate && order.requiresReapproval && (
+                    <>
+                      <button
+                        className="secondary-button reject-button"
+                        type="button"
+                        onClick={() => onReapproval(order.id, false)}
+                      >
+                        {text("Değişikliği reddet", "Reject changes")}
+                      </button>
+                      <button
+                        className="primary-button"
+                        type="button"
+                        onClick={() => onReapproval(order.id, true)}
+                      >
+                        {text("Değişikliği onayla", "Approve changes")}
+                      </button>
+                    </>
+                  )}
+                  {canUpdate && !order.requiresReapproval && (
+                    <>
+                      {order.apiStatus === "staffing" && (
+                        <>
+                          <span className="staffing-lock-note">
+                            {text(
+                              "Gerekli ekip tamamlanmadan saha süreci başlatılamaz.",
+                              "Field progress is locked until the required team is complete.",
+                            )}
+                          </span>
+                          <button
+                            className="secondary-button reject-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={async () => {
+                              setUpdatingWorkOrderId(order.id);
+                              const error = await onWithdraw(order.id);
+                              setUpdatingWorkOrderId(null);
+                              setProgressFeedback({
+                                workOrderId: order.id,
+                                type: error ? "error" : "success",
+                                message:
+                                  error ??
+                                  text(
+                                    "İşten geri çekildin.",
+                                    "You withdrew from the work order.",
+                                  ),
+                              });
+                            }}
+                          >
+                            {text("Katılımı geri çek", "Withdraw")}
+                          </button>
+                        </>
+                      )}
+                      {personnelStatus === "accepted" && (
+                        <>
+                          {order.requiredPersonnelCount === 1 && (
+                            <button
+                              className="secondary-button"
+                              type="button"
+                              disabled={updatingWorkOrderId === order.id}
+                              onClick={() =>
+                                void submitProgress(order.id, "paused")
+                              }
+                            >
+                              {text("Ara ver", "Pause")}
+                            </button>
+                          )}
+                          <button
+                            className="primary-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={() =>
+                              void submitProgress(order.id, "en_route")
+                            }
+                          >
+                            {text("Yola çık", "Start route")}
+                          </button>
+                        </>
+                      )}
+                      {personnelStatus === "en_route" && (
+                        <>
+                          {order.requiredPersonnelCount === 1 && (
+                            <button
+                              className="secondary-button"
+                              type="button"
+                              disabled={updatingWorkOrderId === order.id}
+                              onClick={() =>
+                                void submitProgress(order.id, "paused")
+                              }
+                            >
+                              {text("Ara ver", "Pause")}
+                            </button>
+                          )}
+                          <button
+                            className="primary-button"
+                            type="button"
+                            disabled={
+                              updatingWorkOrderId === order.id ||
+                              order.checklistItems.some(
+                                (item) => item.required && !item.completedAt,
+                              )
+                            }
+                            title={
+                              order.checklistItems.some(
+                                (item) => item.required && !item.completedAt,
+                              )
+                                ? text(
+                                    "Önce zorunlu kontrol maddelerini tamamlayın.",
+                                    "Complete the required checklist items first.",
+                                  )
+                                : undefined
+                            }
+                            onClick={() =>
+                              void submitProgress(order.id, "on_site")
+                            }
+                          >
+                            {text("Sahaya ulaştım", "Arrived on site")}
+                          </button>
+                        </>
+                      )}
+                      {personnelStatus === "on_site" && (
+                        <>
+                          {order.requiredPersonnelCount === 1 && (
+                            <button
+                              className="secondary-button"
+                              type="button"
+                              disabled={updatingWorkOrderId === order.id}
+                              onClick={() =>
+                                void submitProgress(order.id, "paused")
+                              }
+                            >
+                              {text("Ara ver", "Pause")}
+                            </button>
+                          )}
+                          <button
+                            className="primary-button"
+                            type="button"
+                            disabled={updatingWorkOrderId === order.id}
+                            onClick={() =>
+                              void submitProgress(
+                                order.id,
+                                "completed_pending_approval",
+                              )
+                            }
+                          >
+                            {text("Bitirdiğimi bildir", "Report completion")}
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {canClose &&
+                    order.apiStatus === "completed_pending_approval" && (
+                      <button
+                        className="primary-button"
+                        type="button"
+                        disabled={updatingWorkOrderId === order.id}
+                        onClick={() =>
+                          void submitProgress(order.id, "completed")
+                        }
+                      >
+                        {text("Onayla ve kapat", "Approve and close")}
+                      </button>
+                    )}
+                  {canClose && (
                     <button
                       className="secondary-button reject-button"
                       type="button"
-                      onClick={() => onReapproval(order.id, false)}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            text(
+                              "Bu iş emrini iptal etmek istediğinize emin misiniz?",
+                              "Are you sure you want to cancel this work order?",
+                            ),
+                          )
+                        )
+                          void submitProgress(order.id, "cancelled");
+                      }}
                     >
-                      {text("Değişikliği reddet", "Reject changes")}
-                    </button>
-                    <button
-                      className="primary-button"
-                      type="button"
-                      onClick={() => onReapproval(order.id, true)}
-                    >
-                      {text("Değişikliği onayla", "Approve changes")}
-                    </button>
-                  </>
-                )}
-                {canUpdate && !order.requiresReapproval && (
-                  <>
-                    {order.apiStatus === "staffing" && (
-                      <>
-                        <span className="staffing-lock-note">
-                          {text(
-                            "Gerekli ekip tamamlanmadan saha süreci başlatılamaz.",
-                            "Field progress is locked until the required team is complete.",
-                          )}
-                        </span>
-                        <button
-                          className="secondary-button reject-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={async () => {
-                            setUpdatingWorkOrderId(order.id);
-                            const error = await onWithdraw(order.id);
-                            setUpdatingWorkOrderId(null);
-                            setProgressFeedback({
-                              workOrderId: order.id,
-                              type: error ? "error" : "success",
-                              message:
-                                error ??
-                                text(
-                                  "İşten geri çekildin.",
-                                  "You withdrew from the work order.",
-                                ),
-                            });
-                          }}
-                        >
-                          {text("Katılımı geri çek", "Withdraw")}
-                        </button>
-                      </>
-                    )}
-                    {personnelStatus === "accepted" && (
-                      <>
-                        {order.requiredPersonnelCount === 1 && (
-                          <button
-                            className="secondary-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={() =>
-                              void submitProgress(order.id, "paused")
-                            }
-                          >
-                            {text("Ara ver", "Pause")}
-                          </button>
-                        )}
-                        <button
-                          className="primary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(order.id, "en_route")
-                          }
-                        >
-                          {text("Yola çık", "Start route")}
-                        </button>
-                      </>
-                    )}
-                    {personnelStatus === "en_route" && (
-                      <>
-                        {order.requiredPersonnelCount === 1 && (
-                          <button
-                            className="secondary-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={() =>
-                              void submitProgress(order.id, "paused")
-                            }
-                          >
-                            {text("Ara ver", "Pause")}
-                          </button>
-                        )}
-                        <button
-                          className="primary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(order.id, "on_site")
-                          }
-                        >
-                          {text("Sahaya ulaştım", "Arrived on site")}
-                        </button>
-                      </>
-                    )}
-                    {personnelStatus === "on_site" && (
-                      <>
-                        {order.requiredPersonnelCount === 1 && (
-                          <button
-                            className="secondary-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={() =>
-                              void submitProgress(order.id, "paused")
-                            }
-                          >
-                            {text("Ara ver", "Pause")}
-                          </button>
-                        )}
-                        <button
-                          className="primary-button"
-                          type="button"
-                          disabled={updatingWorkOrderId === order.id}
-                          onClick={() =>
-                            void submitProgress(
-                              order.id,
-                              "completed_pending_approval",
-                            )
-                          }
-                        >
-                          {text("Bitirdiğimi bildir", "Report completion")}
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
-                {canClose &&
-                  order.apiStatus === "completed_pending_approval" && (
-                    <button
-                      className="primary-button"
-                      type="button"
-                      disabled={updatingWorkOrderId === order.id}
-                      onClick={() => void submitProgress(order.id, "completed")}
-                    >
-                      {text("Onayla ve kapat", "Approve and close")}
+                      {text("İşi iptal et", "Cancel work")}
                     </button>
                   )}
-                {canClose && (
-                  <button
-                    className="secondary-button reject-button"
-                    type="button"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          text(
-                            "Bu iş emrini iptal etmek istediğinize emin misiniz?",
-                            "Are you sure you want to cancel this work order?",
-                          ),
-                        )
-                      )
-                        void submitProgress(order.id, "cancelled");
-                    }}
-                  >
-                    {text("İşi iptal et", "Cancel work")}
-                  </button>
-                )}
-              </div>
-            </article>
+                </div>
+              </article>
             );
           })}
         </div>
@@ -1903,10 +2147,7 @@ function WorkSummaryScreen({
                 <div>
                   <dt>{text("Saha süresi", "Field time")}</dt>
                   <dd>
-                    {formatDuration(
-                      assignment.billableSeconds ?? 0,
-                      language,
-                    )}
+                    {formatDuration(assignment.billableSeconds ?? 0, language)}
                   </dd>
                 </div>
                 <div>
@@ -1990,8 +2231,8 @@ function PersonnelScreen({
               <div>
                 <h2>{person.name}</h2>
                 <p>
-                  {localizedLabel(roleLabels, person.role, text)} · {person.email} ·{" "}
-                  {person.province ?? person.region}
+                  {localizedLabel(roleLabels, person.role, text)} ·{" "}
+                  {person.email} · {person.province ?? person.region}
                 </p>
               </div>
               <span className="status-badge status-active">
@@ -2069,7 +2310,10 @@ function VehiclesScreen({
         [vehicleId]:
           historyError instanceof Error
             ? historyError.message
-            : text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."),
+            : text(
+                "Araç geçmişi yüklenemedi.",
+                "Vehicle history could not be loaded.",
+              ),
       }));
     } finally {
       setHistoryLoadingId((current) =>
@@ -2207,9 +2451,9 @@ function VehiclesScreen({
                     (canRelease ||
                       Boolean(
                         currentPersonnelId &&
-                          activeWorkOrder?.activePersonnelIds.includes(
-                            currentPersonnelId,
-                          ),
+                        activeWorkOrder?.activePersonnelIds.includes(
+                          currentPersonnelId,
+                        ),
                       )) && (
                       <button
                         className="secondary-button"
@@ -2293,32 +2537,47 @@ function VehiclesScreen({
                               </strong>
                               <span>
                                 {assignment.workOrderTitle ??
-                                  text("İş başlığı bulunamadı", "Work title unavailable")}
+                                  text(
+                                    "İş başlığı bulunamadı",
+                                    "Work title unavailable",
+                                  )}
                               </span>
                               <small>
-                                {text("Bağlayan:", "Attached by:")} {" "}
+                                {text("Bağlayan:", "Attached by:")}{" "}
                                 {assignment.claimedByPersonnelName ??
                                   assignment.claimedByPersonnelId}
                               </small>
                             </div>
                             <div className="vehicle-history-dates">
                               <span>
-                                {text("Alındı:", "Assigned:")} {formatDate(assignment.assignedAt)}
+                                {text("Alındı:", "Assigned:")}{" "}
+                                {formatDate(assignment.assignedAt)}
                               </span>
                               <span>
                                 {assignment.releasedAt
-                                  ? text("Bırakıldı: {{date}}", "Released: {{date}}", {
-                                      date: formatDate(assignment.releasedAt),
-                                    })
-                                  : text("Halen zimmetli", "Currently assigned")}
+                                  ? text(
+                                      "Bırakıldı: {{date}}",
+                                      "Released: {{date}}",
+                                      {
+                                        date: formatDate(assignment.releasedAt),
+                                      },
+                                    )
+                                  : text(
+                                      "Halen zimmetli",
+                                      "Currently assigned",
+                                    )}
                               </span>
                               {assignment.releasedByName && (
                                 <small>
-                                  {text("Bırakan:", "Released by:")} {assignment.releasedByName}
+                                  {text("Bırakan:", "Released by:")}{" "}
+                                  {assignment.releasedByName}
                                 </small>
                               )}
                               {assignment.releaseNote && (
-                                <small>{text("Not:", "Note:")} {assignment.releaseNote}</small>
+                                <small>
+                                  {text("Not:", "Note:")}{" "}
+                                  {assignment.releaseNote}
+                                </small>
                               )}
                             </div>
                           </li>
@@ -2398,7 +2657,10 @@ function SitesScreen({
                 <button
                   className="icon-button"
                   type="button"
-                  aria-label={text(`${site.name} kaydını düzenle`, `Edit ${site.name}`)}
+                  aria-label={text(
+                    `${site.name} kaydını düzenle`,
+                    `Edit ${site.name}`,
+                  )}
                   title={text("Düzenle", "Edit")}
                   onClick={() => onEdit(site)}
                 >
@@ -2544,7 +2806,8 @@ function ManagementResourceDialog({
         throw new Error(
           Array.isArray(message)
             ? message.join(" ")
-            : message || text("Kayıt oluşturulamadı.", "Record could not be saved."),
+            : message ||
+                text("Kayıt oluşturulamadı.", "Record could not be saved."),
         );
       }
       onSaved(resource, result, isEditing);
@@ -2611,11 +2874,21 @@ function ManagementResourceDialog({
                     defaultValue={personnelRecord?.role ?? "personnel"}
                     required
                   >
-                    <option value="personnel">{text("Saha personeli", "Field personnel")}</option>
-                    <option value="field_manager">{text("Saha sorumlusu", "Site manager")}</option>
-                    <option value="province_manager">{text("İl sorumlusu", "Province manager")}</option>
-                    <option value="region_manager">{text("Bölge sorumlusu", "Region manager")}</option>
-                    <option value="superadmin">{text("Süperadmin", "Superadmin")}</option>
+                    <option value="personnel">
+                      {text("Saha personeli", "Field personnel")}
+                    </option>
+                    <option value="field_manager">
+                      {text("Saha sorumlusu", "Site manager")}
+                    </option>
+                    <option value="province_manager">
+                      {text("İl sorumlusu", "Province manager")}
+                    </option>
+                    <option value="region_manager">
+                      {text("Bölge sorumlusu", "Region manager")}
+                    </option>
+                    <option value="superadmin">
+                      {text("Süperadmin", "Superadmin")}
+                    </option>
                   </select>
                 </label>
                 {!isEditing && (
@@ -2814,13 +3087,17 @@ const outboxStatusLabels: Record<OutboxStatus, readonly [string, string]> = {
   failed: ["Başarısız", "Failed"],
 };
 
-const outboxTypeLabels: Record<OutboxEvent["type"], readonly [string, string]> = {
-  work_order_created: ["Grup oluşturma", "Group creation"],
-  work_order_claimed: ["Personel eşitleme", "Personnel sync"],
-  work_order_updated: ["İş emri güncelleme", "Work order update"],
-  work_order_reapproval_responded: ["Yeniden onay eşitleme", "Reapproval sync"],
-  work_order_status_changed: ["Durum eşitleme", "Status sync"],
-};
+const outboxTypeLabels: Record<OutboxEvent["type"], readonly [string, string]> =
+  {
+    work_order_created: ["Grup oluşturma", "Group creation"],
+    work_order_claimed: ["Personel eşitleme", "Personnel sync"],
+    work_order_updated: ["İş emri güncelleme", "Work order update"],
+    work_order_reapproval_responded: [
+      "Yeniden onay eşitleme",
+      "Reapproval sync",
+    ],
+    work_order_status_changed: ["Durum eşitleme", "Status sync"],
+  };
 
 function IntegrationScreen({ accessToken }: { accessToken: string }) {
   const { text, formatDate } = useUiPreferences();
@@ -2847,8 +3124,15 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
         if (!response.ok || !result || !("items" in result)) {
           throw new Error(
             result && "message" in result
-              ? (result.message ?? text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."))
-              : text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."),
+              ? (result.message ??
+                  text(
+                    "Entegrasyon kayıtları alınamadı.",
+                    "Integration records could not be loaded.",
+                  ))
+              : text(
+                  "Entegrasyon kayıtları alınamadı.",
+                  "Integration records could not be loaded.",
+                ),
           );
         }
         if (active) {
@@ -2860,7 +3144,10 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
           setError(
             loadError instanceof Error
               ? loadError.message
-              : text("Entegrasyon kayıtları alınamadı.", "Integration records could not be loaded."),
+              : text(
+                  "Entegrasyon kayıtları alınamadı.",
+                  "Integration records could not be loaded.",
+                ),
           );
       } finally {
         if (active) setIsLoading(false);
@@ -2895,14 +3182,20 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
       if (!response.ok)
         throw new Error(
           result?.message ??
-            text("Event yeniden kuyruğa alınamadı.", "Event could not be requeued."),
+            text(
+              "Event yeniden kuyruğa alınamadı.",
+              "Event could not be requeued.",
+            ),
         );
       setReloadKey((current) => current + 1);
     } catch (retryError) {
       setError(
         retryError instanceof Error
           ? retryError.message
-          : text("Event yeniden kuyruğa alınamadı.", "Event could not be requeued."),
+          : text(
+              "Event yeniden kuyruğa alınamadı.",
+              "Event could not be requeued.",
+            ),
       );
     } finally {
       setRetryingId(null);
@@ -3103,7 +3396,10 @@ function IntegrationScreen({ accessToken }: { accessToken: string }) {
             <div className="empty-state">
               <Workflow size={25} />
               <strong>
-                {text("Bu durumda olay bulunmuyor", "No events with this status")}
+                {text(
+                  "Bu durumda olay bulunmuyor",
+                  "No events with this status",
+                )}
               </strong>
               <span>
                 {text(
@@ -3162,7 +3458,9 @@ function toProfileInfo(
     .filter(Boolean)
     .map(
       (part) =>
-        part.charAt(0).toLocaleUpperCase(language === "tr" ? "tr-TR" : "en-GB") +
+        part
+          .charAt(0)
+          .toLocaleUpperCase(language === "tr" ? "tr-TR" : "en-GB") +
         part.slice(1),
     )
     .join(" ");
@@ -3239,7 +3537,10 @@ function ProfileScreen({
             <dd>{profile.region}</dd>
           </div>
         </dl>
-        <section className="profile-preferences" aria-labelledby="profile-preferences-title">
+        <section
+          className="profile-preferences"
+          aria-labelledby="profile-preferences-title"
+        >
           <div>
             <h3 id="profile-preferences-title">
               {text("Görünüm ve dil", "Appearance and language")}
@@ -3323,6 +3624,9 @@ function App() {
   const [managementRecord, setManagementRecord] =
     useState<ManagementRecord | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState("");
+  const [draftChecklist, setDraftChecklist] = useState<DraftChecklistItem[]>(
+    [],
+  );
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activePage, setActivePage] = useState<
     | "overview"
@@ -3354,9 +3658,7 @@ function App() {
         if (!response.ok) return;
         const result = (await response.json()) as ApiWorkOrder[];
         setWorkOrders(
-          result.map((workOrder) =>
-            toUiWorkOrder(workOrder, text, formatDate),
-          ),
+          result.map((workOrder) => toUiWorkOrder(workOrder, text, formatDate)),
         );
       } catch {
         // Backend geçici olarak kapalıysa mevcut ekran açık kalır.
@@ -3452,7 +3754,7 @@ function App() {
       (workOrder.status === "staffing" &&
         Boolean(
           session?.user.personnelId &&
-            workOrder.activePersonnelIds.includes(session.user.personnelId),
+          workOrder.activePersonnelIds.includes(session.user.personnelId),
         )),
   ).length;
   const personnelJobsView = getPersonnelJobsView(activeCount);
@@ -3523,8 +3825,15 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("İş emri güncellenemedi.", "Work order could not be updated."))
-            : text("İş emri güncellenemedi.", "Work order could not be updated."),
+            ? (result.message ??
+                text(
+                  "İş emri güncellenemedi.",
+                  "Work order could not be updated.",
+                ))
+            : text(
+                "İş emri güncellenemedi.",
+                "Work order could not be updated.",
+              ),
         );
       setWorkOrders((current) =>
         action === "decline"
@@ -3568,8 +3877,15 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("İş süreci güncellenemedi.", "Work progress could not be updated."))
-            : text("İş süreci güncellenemedi.", "Work progress could not be updated."),
+            ? (result.message ??
+                text(
+                  "İş süreci güncellenemedi.",
+                  "Work progress could not be updated.",
+                ))
+            : text(
+                "İş süreci güncellenemedi.",
+                "Work progress could not be updated.",
+              ),
         );
       setWorkOrders((current) =>
         current.map((workOrder) =>
@@ -3582,7 +3898,10 @@ function App() {
     } catch (progressError) {
       return progressError instanceof Error
         ? progressError.message
-        : text("İş süreci güncellenemedi.", "Work progress could not be updated.");
+        : text(
+            "İş süreci güncellenemedi.",
+            "Work progress could not be updated.",
+          );
     }
   };
 
@@ -3598,12 +3917,12 @@ function App() {
         },
       );
       const result = (await response.json()) as
-        | ApiWorkOrder
-        | { message?: string };
+        ApiWorkOrder | { message?: string };
       if (!response.ok || !("id" in result)) {
         throw new Error(
           "message" in result
-            ? (result.message ?? text("Katılım geri çekilemedi.", "Could not withdraw."))
+            ? (result.message ??
+                text("Katılım geri çekilemedi.", "Could not withdraw."))
             : text("Katılım geri çekilemedi.", "Could not withdraw."),
         );
       }
@@ -3643,8 +3962,15 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."))
-            : text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."),
+            ? (result.message ??
+                text(
+                  "Değişiklik yanıtı kaydedilemedi.",
+                  "The change response could not be saved.",
+                ))
+            : text(
+                "Değişiklik yanıtı kaydedilemedi.",
+                "The change response could not be saved.",
+              ),
         );
       setWorkOrders((current) =>
         current.map((workOrder) =>
@@ -3657,7 +3983,10 @@ function App() {
       window.alert(
         responseError instanceof Error
           ? responseError.message
-          : text("Değişiklik yanıtı kaydedilemedi.", "The change response could not be saved."),
+          : text(
+              "Değişiklik yanıtı kaydedilemedi.",
+              "The change response could not be saved.",
+            ),
       );
     }
   };
@@ -3696,7 +4025,8 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("Araç bırakılamadı.", "Vehicle could not be released."))
+            ? (result.message ??
+                text("Araç bırakılamadı.", "Vehicle could not be released."))
             : text("Araç bırakılamadı.", "Vehicle could not be released."),
         );
       setVehicles((current) =>
@@ -3725,8 +4055,15 @@ function App() {
     if (!response.ok || !Array.isArray(result)) {
       throw new Error(
         !Array.isArray(result)
-          ? (result.message ?? text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."))
-          : text("Araç geçmişi yüklenemedi.", "Vehicle history could not be loaded."),
+          ? (result.message ??
+              text(
+                "Araç geçmişi yüklenemedi.",
+                "Vehicle history could not be loaded.",
+              ))
+          : text(
+              "Araç geçmişi yüklenemedi.",
+              "Vehicle history could not be loaded.",
+            ),
       );
     }
     return result;
@@ -3740,6 +4077,30 @@ function App() {
     );
     if (!site) {
       window.alert(text("Geçerli bir saha seçin.", "Select a valid site."));
+      return;
+    }
+    const requiredPersonnelCount = Number(form.get("personnelCount"));
+    const candidatePersonnelIds = form
+      .getAll("candidatePersonnelIds")
+      .map(String);
+    const eligibleVehicleIds = form.getAll("eligibleVehicleIds").map(String);
+    const vehicleRequired = form.get("vehicleRequired") === "on";
+    if (candidatePersonnelIds.length < requiredPersonnelCount) {
+      window.alert(
+        text(
+          "Gerekli ekip sayısı kadar aday personel seçin.",
+          "Select at least as many candidates as the required team size.",
+        ),
+      );
+      return;
+    }
+    if (vehicleRequired && eligibleVehicleIds.length === 0) {
+      window.alert(
+        text(
+          "Araç zorunlu iş için en az bir uygun araç seçin.",
+          "Select at least one eligible vehicle for a vehicle-required work order.",
+        ),
+      );
       return;
     }
 
@@ -3763,8 +4124,16 @@ function App() {
           address: site.address,
           latitude: site.latitude,
           longitude: site.longitude,
-          requiredPersonnelCount: Number(form.get("personnelCount")),
-          vehicleRequired: form.get("vehicleRequired") === "on",
+          requiredPersonnelCount,
+          vehicleRequired,
+          candidatePersonnelIds,
+          eligibleVehicleIds,
+          checklistItems: draftChecklist.map((item) => ({
+            title: item.title.trim(),
+            description: item.description.trim() || undefined,
+            required: item.required,
+            evidenceRequired: item.evidenceRequired,
+          })),
           createdBy: session.user.id,
         }),
       });
@@ -3773,8 +4142,15 @@ function App() {
       if (!response.ok || !("id" in result))
         throw new Error(
           "message" in result
-            ? (result.message ?? text("İş emri oluşturulamadı.", "Work order could not be created."))
-            : text("İş emri oluşturulamadı.", "Work order could not be created."),
+            ? (result.message ??
+                text(
+                  "İş emri oluşturulamadı.",
+                  "Work order could not be created.",
+                ))
+            : text(
+                "İş emri oluşturulamadı.",
+                "Work order could not be created.",
+              ),
         );
       setWorkOrders((current) => [
         toUiWorkOrder(result, text, formatDate),
@@ -3782,6 +4158,7 @@ function App() {
       ]);
       setIsModalOpen(false);
       setSelectedSiteId("");
+      setDraftChecklist([]);
     } catch (createError) {
       window.alert(
         createError instanceof Error
@@ -3827,7 +4204,10 @@ function App() {
             )
           : [...current, value as ApiVehicle]
         ).sort((left, right) =>
-          left.plate.localeCompare(right.plate, language === "tr" ? "tr" : "en"),
+          left.plate.localeCompare(
+            right.plate,
+            language === "tr" ? "tr" : "en",
+          ),
         ),
       );
     }
@@ -4049,6 +4429,7 @@ function App() {
                 void respondToReapproval(workOrderId, approved);
               }}
               onOpenChat={setChatWorkOrder}
+              onOpenDetail={setDetailWorkOrderId}
             />
           ) : (
             <PendingOrdersScreen
@@ -4088,6 +4469,7 @@ function App() {
               void respondToReapproval(workOrderId, approved);
             }}
             onOpenChat={setChatWorkOrder}
+            onOpenDetail={setDetailWorkOrderId}
           />
         )}
         {activePage === "archive" && (
@@ -4096,13 +4478,12 @@ function App() {
             onOpenChat={setChatWorkOrder}
           />
         )}
-        {activePage === "workSummary" &&
-          session.user.role === "personnel" && (
-            <WorkSummaryScreen
-              workOrders={workOrders}
-              currentPersonnelId={session.user.personnelId}
-            />
-          )}
+        {activePage === "workSummary" && session.user.role === "personnel" && (
+          <WorkSummaryScreen
+            workOrders={workOrders}
+            currentPersonnelId={session.user.personnelId}
+          />
+        )}
         {activePage === "personnel" && (
           <PersonnelScreen
             personnel={personnel}
@@ -4191,9 +4572,7 @@ function App() {
           <section className="page-heading">
             <div>
               <h1>{text("Operasyon özeti", "Operations overview")}</h1>
-              <p>
-                {formatDate(new Date(), { dateStyle: "full" })}
-              </p>
+              <p>{formatDate(new Date(), { dateStyle: "full" })}</p>
             </div>
             {canCreateWorkOrder && (
               <button
@@ -4294,9 +4673,13 @@ function App() {
                 <div>
                   <h2>{text("İş emirleri", "Work orders")}</h2>
                   <span>
-                    {text("{{count}} kayıt gösteriliyor", "Showing {{count}} records", {
-                      count: filteredWorkOrders.length,
-                    })}
+                    {text(
+                      "{{count}} kayıt gösteriliyor",
+                      "Showing {{count}} records",
+                      {
+                        count: filteredWorkOrders.length,
+                      },
+                    )}
                   </span>
                 </div>
               </div>
@@ -4337,7 +4720,9 @@ function App() {
                       <th>{text("Personel", "Personnel")}</th>
                       <th>{text("Oluşturma", "Created")}</th>
                       <th>
-                        <span className="sr-only">{text("İşlemler", "Actions")}</span>
+                        <span className="sr-only">
+                          {text("İşlemler", "Actions")}
+                        </span>
                       </th>
                     </tr>
                   </thead>
@@ -4361,7 +4746,10 @@ function App() {
                           <span
                             className={`status-badge status-${workOrder.status}`}
                           >
-                            {getLocalizedWorkOrderStatus(workOrder.apiStatus, text)}
+                            {getLocalizedWorkOrderStatus(
+                              workOrder.apiStatus,
+                              text,
+                            )}
                           </span>
                         </td>
                         <td>{workOrder.personnel}</td>
@@ -4388,7 +4776,10 @@ function App() {
                   <div className="empty-state">
                     <Search size={24} />
                     <strong>
-                      {text("Eşleşen iş emri bulunamadı", "No matching work orders")}
+                      {text(
+                        "Eşleşen iş emri bulunamadı",
+                        "No matching work orders",
+                      )}
                     </strong>
                     <span>
                       {text(
@@ -4418,6 +4809,16 @@ function App() {
           sites={sites}
           accessToken={session.accessToken}
           canEdit={canEditDetailWorkOrder}
+          canUpdateChecklist={Boolean(
+            session.user.role === "personnel" &&
+            session.user.personnelId &&
+            detailWorkOrder.activePersonnelIds.includes(
+              session.user.personnelId,
+            ) &&
+            ["accepted", "en_route", "on_site"].includes(
+              detailWorkOrder.apiStatus ?? "",
+            ),
+          )}
           onClose={() => setDetailWorkOrderId(null)}
           onOpenChat={() => {
             setChatWorkOrder(detailWorkOrder);
@@ -4460,7 +4861,9 @@ function App() {
             <div className="modal-header">
               <div>
                 <span>{text("İŞ EMRİ", "WORK ORDER")}</span>
-                <h2 id="new-work-title">{text("Yeni iş oluştur", "Create work order")}</h2>
+                <h2 id="new-work-title">
+                  {text("Yeni iş oluştur", "Create work order")}
+                </h2>
               </div>
               <button
                 className="icon-button"
@@ -4512,15 +4915,19 @@ function App() {
                 </label>
                 <label className="field">
                   <span>{text("İş tipi", "Work type")}</span>
-                  <select
-                    name="jobType"
-                    defaultValue="fault_response"
-                    required
-                  >
-                    <option value="fault_response">{text("Arıza müdahalesi", "Fault response")}</option>
-                    <option value="fuel_supply">{text("Yakıt takviyesi", "Fuel supply")}</option>
-                    <option value="periodic_maintenance">{text("Periyodik bakım", "Periodic maintenance")}</option>
-                    <option value="site_inspection">{text("Saha kontrolü", "Site inspection")}</option>
+                  <select name="jobType" defaultValue="fault_response" required>
+                    <option value="fault_response">
+                      {text("Arıza müdahalesi", "Fault response")}
+                    </option>
+                    <option value="fuel_supply">
+                      {text("Yakıt takviyesi", "Fuel supply")}
+                    </option>
+                    <option value="periodic_maintenance">
+                      {text("Periyodik bakım", "Periodic maintenance")}
+                    </option>
+                    <option value="site_inspection">
+                      {text("Saha kontrolü", "Site inspection")}
+                    </option>
                   </select>
                 </label>
                 <label className="field">
@@ -4574,7 +4981,8 @@ function App() {
                           (person.region === selectedSite.region &&
                             (!person.province ||
                               person.province === selectedSite.province) &&
-                            (!person.siteId || person.siteId === selectedSite.id))
+                            (!person.siteId ||
+                              person.siteId === selectedSite.id))
                         );
                       })
                       .map((person) => (
@@ -4585,13 +4993,15 @@ function App() {
                   </select>
                   <small>
                     {text(
-                      "Birden fazla seÃ§im iÃ§in Ctrl tuÅŸunu kullanÄ±n.",
+                      "Birden fazla seçim için Ctrl tuşunu kullanın.",
                       "Hold Ctrl to select multiple people.",
                     )}
                   </small>
                 </label>
                 <label className="field">
-                  <span>{text("KullanÄ±labilecek araÃ§lar", "Eligible vehicles")}</span>
+                  <span>
+                    {text("Kullanılabilecek araçlar", "Eligible vehicles")}
+                  </span>
                   <select name="eligibleVehicleIds" multiple size={5}>
                     {vehicles
                       .filter((vehicle) => {
@@ -4600,10 +5010,11 @@ function App() {
                         );
                         return Boolean(
                           selectedSite &&
-                            vehicle.region === selectedSite.region &&
-                            (!vehicle.province ||
-                              vehicle.province === selectedSite.province) &&
-                            (!vehicle.siteId || vehicle.siteId === selectedSite.id),
+                          vehicle.region === selectedSite.region &&
+                          (!vehicle.province ||
+                            vehicle.province === selectedSite.province) &&
+                          (!vehicle.siteId ||
+                            vehicle.siteId === selectedSite.id),
                         );
                       })
                       .map((vehicle) => (
@@ -4614,7 +5025,7 @@ function App() {
                   </select>
                   <small>
                     {text(
-                      "Personel bu listeden en fazla bir araÃ§ seÃ§ebilir.",
+                      "Personel bu listeden en fazla bir araç seçebilir.",
                       "Personnel can select at most one vehicle from this list.",
                     )}
                   </small>
@@ -4633,11 +5044,178 @@ function App() {
                   </small>
                 </div>
               )}
+              <section
+                className="checklist-editor"
+                aria-labelledby="new-work-checklist-title"
+              >
+                <div className="checklist-editor-heading">
+                  <div>
+                    <ListChecks size={19} />
+                    <span id="new-work-checklist-title">
+                      {text("Saha kontrol listesi", "Field checklist")}
+                    </span>
+                  </div>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title={text("Madde ekle", "Add item")}
+                    aria-label={text(
+                      "Kontrol listesine madde ekle",
+                      "Add checklist item",
+                    )}
+                    onClick={() =>
+                      setDraftChecklist((current) => [
+                        ...current,
+                        {
+                          id: crypto.randomUUID(),
+                          title: "",
+                          description: "",
+                          required: true,
+                          evidenceRequired: false,
+                        },
+                      ])
+                    }
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
+                {draftChecklist.length === 0 ? (
+                  <p className="checklist-editor-empty">
+                    {text(
+                      "Bu iş için henüz kontrol maddesi eklenmedi.",
+                      "No checklist items have been added for this work.",
+                    )}
+                  </p>
+                ) : (
+                  <div className="checklist-editor-list">
+                    {draftChecklist.map((item, index) => (
+                      <div className="checklist-editor-row" key={item.id}>
+                        <span className="checklist-editor-index">
+                          {index + 1}
+                        </span>
+                        <div className="checklist-editor-fields">
+                          <input
+                            value={item.title}
+                            maxLength={160}
+                            required
+                            placeholder={text(
+                              "Kontrol maddesi",
+                              "Checklist item",
+                            )}
+                            aria-label={text(
+                              `Kontrol maddesi ${index + 1}`,
+                              `Checklist item ${index + 1}`,
+                            )}
+                            onChange={(event) =>
+                              setDraftChecklist((current) =>
+                                current.map((candidate) =>
+                                  candidate.id === item.id
+                                    ? {
+                                        ...candidate,
+                                        title: event.target.value,
+                                      }
+                                    : candidate,
+                                ),
+                              )
+                            }
+                          />
+                          <input
+                            value={item.description}
+                            maxLength={1000}
+                            placeholder={text(
+                              "Kısa açıklama (isteğe bağlı)",
+                              "Short description (optional)",
+                            )}
+                            aria-label={text(
+                              "Madde açıklaması",
+                              "Item description",
+                            )}
+                            onChange={(event) =>
+                              setDraftChecklist((current) =>
+                                current.map((candidate) =>
+                                  candidate.id === item.id
+                                    ? {
+                                        ...candidate,
+                                        description: event.target.value,
+                                      }
+                                    : candidate,
+                                ),
+                              )
+                            }
+                          />
+                          <div className="checklist-editor-options">
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={item.required}
+                                onChange={(event) =>
+                                  setDraftChecklist((current) =>
+                                    current.map((candidate) =>
+                                      candidate.id === item.id
+                                        ? {
+                                            ...candidate,
+                                            required: event.target.checked,
+                                          }
+                                        : candidate,
+                                    ),
+                                  )
+                                }
+                              />
+                              {text("Zorunlu", "Required")}
+                            </label>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={item.evidenceRequired}
+                                onChange={(event) =>
+                                  setDraftChecklist((current) =>
+                                    current.map((candidate) =>
+                                      candidate.id === item.id
+                                        ? {
+                                            ...candidate,
+                                            evidenceRequired:
+                                              event.target.checked,
+                                          }
+                                        : candidate,
+                                    ),
+                                  )
+                                }
+                              />
+                              {text("Kanıt notu iste", "Require evidence note")}
+                            </label>
+                          </div>
+                        </div>
+                        <button
+                          className="icon-button checklist-remove"
+                          type="button"
+                          title={text("Maddeyi sil", "Remove item")}
+                          aria-label={text(
+                            "Kontrol maddesini sil",
+                            "Remove checklist item",
+                          )}
+                          onClick={() =>
+                            setDraftChecklist((current) =>
+                              current.filter(
+                                (candidate) => candidate.id !== item.id,
+                              ),
+                            )
+                          }
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
               <label className="field vehicle-required-field">
                 <span>{text("Araç gereksinimi", "Vehicle requirement")}</span>
                 <span className="checkbox-line">
                   <input name="vehicleRequired" type="checkbox" />{" "}
-                  {text("Bu iş için araç zorunlu", "A vehicle is required for this work")}
+                  {text(
+                    "Bu iş için araç zorunlu",
+                    "A vehicle is required for this work",
+                  )}
                 </span>
               </label>
               <div className="modal-actions">
