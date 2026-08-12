@@ -827,6 +827,83 @@ describe('WorkOrdersService', () => {
     ).resolves.toMatchObject({ status: 'completed_pending_approval' });
   });
 
+  it('blocks site entry until required pre-start safety checks are complete', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      checklistItems: [
+        {
+          title: 'Kisisel koruyucu ekipmani kontrol et',
+          required: true,
+          stage: 'pre_start_safety',
+        },
+      ],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+
+    await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'on_site' }, personnel),
+    ).rejects.toThrow(ConflictException);
+
+    await service.updateChecklistItem(
+      workOrder.id,
+      workOrder.checklistItems[0].id,
+      { completed: true },
+      personnel,
+    );
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'on_site' }, personnel),
+    ).resolves.toMatchObject({
+      status: 'on_site',
+      safetyApprovedAt: expect.any(String),
+      safetyApprovedById: personnel.id,
+    });
+  });
+
+  it('requires customer approval evidence before management closes the work order', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      customerApprovalRequired: true,
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const personnel = {
+      id: 'user_1',
+      email: 'personnel@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+    };
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: 'Marmara',
+      province: createInput().province,
+    };
+
+    await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
+    await service.updateStatus(workOrder.id, { status: 'on_site' }, personnel);
+    await service.updateStatus(
+      workOrder.id,
+      { status: 'completed_pending_approval' },
+      personnel,
+    );
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'completed' }, manager),
+    ).rejects.toThrow(ConflictException);
+
+    workOrder.customerApprovalName = 'Saha yetkilisi';
+    workOrder.customerApprovalAt = new Date().toISOString();
+    await expect(
+      service.updateStatus(workOrder.id, { status: 'completed' }, manager),
+    ).resolves.toMatchObject({ status: 'completed' });
+  });
+
   it('requires an evidence note when the checklist item demands it', async () => {
     const workOrder = await service.create({
       ...createInput(),
