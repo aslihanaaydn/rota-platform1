@@ -146,19 +146,14 @@ const Conversation = ({
 
   const ref = useRef<any>();
   const scrollElement = useCallback(() => {
-    if (ref && ref.current) {
-      const listEle = document.getElementById("chat-conversation-list");
-      let offsetHeight = 0;
-      if (listEle) {
-        offsetHeight = listEle.scrollHeight - window.innerHeight + 250;
-      }
-      if (offsetHeight) {
-        ref.current
-          .getScrollElement()
-          .scrollTo({ top: offsetHeight, behavior: "smooth" });
-      }
+    const scrollContainer = ref.current?.getScrollElement?.();
+    if (scrollContainer) {
+      scrollContainer.scrollTo({
+        top: scrollContainer.scrollHeight,
+        behavior: "smooth",
+      });
     }
-  }, [ref]);
+  }, []);
 
   useEffect(() => {
     if (ref && ref.current) {

@@ -2259,7 +2259,11 @@ test("locked members cannot see the private manager chat", async ({
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(user2Page.locator("#chat-input")).toHaveCount(0);
+    await expect(user2Page.locator("#chat-input")).toBeVisible();
+    await user2Page.locator("#chat-input").fill("normal message is blocked");
+    await expect(
+      user2Page.getByRole("button", { name: "Send message" }),
+    ).toBeDisabled();
     await expect(
       user2Page.getByRole("button", { name: "Manager Chat", exact: true }),
     ).toHaveCount(0);
@@ -2764,7 +2768,11 @@ test("group management actions are visible, authorized, and realtime", async ({
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(user2Page.locator("#chat-input")).toHaveCount(0);
+    await expect(user2Page.locator("#chat-input")).toBeVisible();
+    await user2Page.locator("#chat-input").fill("normal message is blocked");
+    await expect(
+      user2Page.getByRole("button", { name: "Send message" }),
+    ).toBeDisabled();
 
     await admin.page.getByLabel("Members can message").check();
     await expect(

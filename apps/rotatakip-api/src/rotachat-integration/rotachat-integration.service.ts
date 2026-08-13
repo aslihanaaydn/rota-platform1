@@ -252,6 +252,9 @@ export class RotaChatIntegrationService
       case 'work_order_claimed':
         await this.synchronizeClaim(event);
         return;
+      case 'work_order_assignment_withdrawn':
+        await this.synchronizeWithdrawal(event);
+        return;
       case 'work_order_updated':
         await this.synchronizeUpdate(event);
         return;
@@ -299,9 +302,14 @@ export class RotaChatIntegrationService
     }
 
     const managerIds = await this.findManagerIds(workOrder);
-    const assignedUserIds = workOrder.assignments.map(
-      (assignment) => assignment.personnel.userId,
-    );
+    const assignedUserIds = workOrder.assignments
+      .filter(
+        (assignment) =>
+          status === 'archived' ||
+          !assignment.releasedAt ||
+          assignment.releaseReason === 'completion_reported',
+      )
+      .map((assignment) => assignment.personnel.userId);
     const participantIds = [...new Set([...managerIds, ...assignedUserIds])];
     const result = await this.client.syncWorkOrderGroup({
       workOrderId: workOrder.id,
@@ -383,9 +391,34 @@ export class RotaChatIntegrationService
     ]);
     if (!personnel) throw new Error('Claimed personnel no longer exists.');
     if (!synchronized.canSendMessages) return;
+    const assignedPersonnelCount = payload.assignedPersonnelCount;
+    const requiredPersonnelCount = payload.requiredPersonnelCount;
+    const staffingDetail =
+      typeof assignedPersonnelCount === 'number' &&
+      typeof requiredPersonnelCount === 'number'
+        ? ` Ekip: ${assignedPersonnelCount}/${requiredPersonnelCount}.`
+        : '';
     const vehicleDetail = vehicle ? ` Arac: ${vehicle.plate}.` : '';
     await this.client.sendMessage(synchronized.conversation.id, {
-      content: `${personnel.fullName} isi kabul etti.${vehicleDetail}`,
+      content: `${personnel.fullName} isi kabul etti ve ekibe katildi.${staffingDetail}${vehicleDetail}`,
+      clientMessageId: event.id,
+    });
+  }
+
+  private async synchronizeWithdrawal(event: RotaIntegrationEvent) {
+    if (!this.client) throw new Error('RotaChat client is unavailable.');
+    const payload = this.asPayload(event.payload);
+    const personnelId = this.requiredPayloadString(payload, 'personnelId');
+    const [synchronized, personnel] = await Promise.all([
+      this.synchronizeWorkOrderGroup(event, 'active'),
+      this.prisma.rotaPersonnelProfile.findUnique({
+        where: { id: personnelId },
+        select: { fullName: true },
+      }),
+    ]);
+    if (!personnel || !synchronized.canSendMessages) return;
+    await this.client.sendMessage(synchronized.conversation.id, {
+      content: `${personnel.fullName} ekip tamamlanmadan isten cekildi.`,
       clientMessageId: event.id,
     });
   }

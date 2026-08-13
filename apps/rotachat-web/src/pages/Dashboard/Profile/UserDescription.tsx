@@ -33,6 +33,17 @@ const ProfileField = ({
 
 const UserDescription = ({ basicDetails }: UserDescriptionProps) => {
   const { t } = useTranslation();
+  const operationalScope = basicDetails?.globalScope
+    ? t("profile.globalScope")
+    : [basicDetails?.region, basicDetails?.province, basicDetails?.siteId]
+        .filter(Boolean)
+        .join(" / ") || t("profile.assignedScope");
+  const platformRole = basicDetails?.platformRole
+    ? t(`profile.roles.${basicDetails.platformRole}`)
+    : undefined;
+  const chatRole = basicDetails?.chatRole
+    ? t(`profile.chatRoles.${basicDetails.chatRole}`)
+    : undefined;
 
   return (
     <>
@@ -57,6 +68,45 @@ const UserDescription = ({ basicDetails }: UserDescriptionProps) => {
         label={t("profile.location")}
         value={basicDetails?.location}
       />
+      <div className="profile-operational-heading">
+        {t("profile.operationalDetails")}
+      </div>
+      <ProfileField
+        icon="bx bx-shield-quarter"
+        label={t("profile.platformRole")}
+        value={platformRole}
+      />
+      <ProfileField
+        icon="bx bx-message-rounded-dots"
+        label={t("profile.chatRole")}
+        value={chatRole}
+      />
+      <ProfileField
+        icon="bx bx-map-pin"
+        label={t("profile.operationalScope")}
+        value={operationalScope}
+      />
+      <ProfileField
+        icon="bx bx-briefcase"
+        label={t("profile.fieldAccess")}
+        value={
+          basicDetails?.canClaim
+            ? t("profile.canClaimWork")
+            : t("profile.managementAccess")
+        }
+      />
+      <ProfileField
+        icon="bx bx-id-card"
+        label={t("profile.accountId")}
+        value={basicDetails?.accountId}
+      />
+      {basicDetails?.personnelId && (
+        <ProfileField
+          icon="bx bx-badge-check"
+          label={t("profile.personnelId")}
+          value={basicDetails.personnelId}
+        />
+      )}
     </>
   );
 };

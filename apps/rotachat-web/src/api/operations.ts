@@ -14,9 +14,36 @@ export interface RotaWorkOrder {
   address: string;
   latitude: number;
   longitude: number;
+  requiredPersonnelCount?: number;
   vehicleRequired: boolean;
   status: string;
   currentPersonnelId?: string;
+  activePersonnelIds?: string[];
+  assignedPersonnelCount?: number;
+  staffingComplete?: boolean;
+  hasActiveVehicle?: boolean;
+  activeVehicleIds?: string[];
+  eligibleVehicleIds?: string[];
+  assignments?: Array<{
+    personnelId: string;
+    personnelName?: string;
+    progressStatus:
+      "accepted" | "en_route" | "on_site" | "completed_pending_approval";
+    progressUpdatedAt: string;
+    enRouteAt?: string;
+    onSiteAt?: string;
+    completionReportedAt?: string;
+    billableSeconds?: number;
+    releasedAt?: string;
+  }>;
+  auditTrail?: Array<{
+    id: string;
+    action: string;
+    actorId: string;
+    actorName?: string;
+    actorRole: string;
+    createdAt: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
 }
@@ -30,7 +57,7 @@ export interface RotaVehicle {
   status: string;
   latitude?: number;
   longitude?: number;
-  currentPersonnelId?: string;
+  claimedByPersonnelId?: string;
   currentWorkOrderId?: string;
   assignedAt?: string;
 }
@@ -47,10 +74,58 @@ export interface RotaOperationsContext {
   region?: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
+}
+
+export interface RotaSlashCommand {
+  name: string;
+  aliases?: string[];
+  description: string;
+  usage: string;
+  category:
+    | "navigation"
+    | "conversation"
+    | "read"
+    | "personnel"
+    | "management"
+    | "advanced";
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
+}
+
+export interface RotaSlashCommandResult {
+  command: string;
+  title: string;
+  message: string;
+  lines?: string[];
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
 }
 
 const getOperationsContext = () =>
   api.get("/operations/context") as unknown as Promise<RotaOperationsContext>;
+
+const getSlashCommands = () =>
+  api.get("/operations/commands") as unknown as Promise<RotaSlashCommand[]>;
+
+const executeSlashCommand = (command: string) =>
+  api.create("/operations/commands/execute", {
+    command,
+  }) as unknown as Promise<RotaSlashCommandResult>;
 
 const getPendingWorkOrders = () =>
   api.get("/operations/work-orders/pending") as unknown as Promise<
@@ -78,6 +153,12 @@ const claimWorkOrder = (workOrderId: string, vehicleId?: string) =>
     vehicleId,
   }) as unknown as Promise<RotaWorkOrder>;
 
+const withdrawFromWorkOrder = (workOrderId: string) =>
+  api.create(
+    `/operations/work-orders/${workOrderId}/withdraw`,
+    {},
+  ) as unknown as Promise<RotaWorkOrder>;
+
 export type RotaPersonnelWorkOrderStatus =
   "en_route" | "on_site" | "paused" | "completed_pending_approval";
 
@@ -94,7 +175,10 @@ export {
   getAvailableVehicles,
   getCurrentWorkOrder,
   getOperationsContext,
+  getSlashCommands,
+  executeSlashCommand,
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,
+  withdrawFromWorkOrder,
 };

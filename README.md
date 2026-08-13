@@ -200,6 +200,18 @@ npm.cmd run test:rotatakip:persistence
 Bu komut calisan RotaTakip API'yi kontrollu olarak durdurur, izole test
 kayitlarini olusturup temizler ve API'yi yeniden saglikli duruma getirir.
 
+v0.2 saha operasyon paketini gerçek PostgreSQL ve RotaChat üzerinde baştan sona
+doğrulamak için:
+
+```powershell
+npm.cmd run test:v0.2-operations
+```
+
+Komut platformu build edip başlatır; iş bağımlılığı, yetkinlik, güvenlik kontrolü,
+malzeme kullanımı, personel devri, müşteri onayı, sohbet arşivleme ve API restart
+sonrası kalıcılığı `10/10` senaryoyla denetler. Benzersiz `V02-*` test kayıtları
+denetim izi olarak veritabanında kalır.
+
 Repoya eklenen `.env.docker.dev` yalnizca acik ve sahte gelistirme degerleri
 icerir; production deploy'unda kullanilmaz. Makinede kok `.env` varsa baslatma
 scripti mevcut volume uyumlulugunu korumak icin onu tercih eder. Yoksa paylasilan

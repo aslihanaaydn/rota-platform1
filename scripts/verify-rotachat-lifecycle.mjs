@@ -5,9 +5,9 @@ import process from "node:process";
 
 const envFile = process.env.ROTAPLATFORM_ENV_FILE
   ? resolve(process.env.ROTAPLATFORM_ENV_FILE)
-  : existsSync(resolve(".env"))
-    ? resolve(".env")
-    : resolve(".env.docker.dev");
+  : existsSync(resolve(".env.docker.dev"))
+    ? resolve(".env.docker.dev")
+    : resolve(".env");
 
 loadEnvironment(envFile);
 
@@ -43,6 +43,7 @@ async function run() {
   assert.equal(admin.user.role, "superadmin");
   assert.equal(personnel.user.role, "personnel");
   assert.ok(personnel.user.personnelId, "Personnel profile is not linked.");
+  await cleanupStaleSmokeOrders(personnel.user.personnelId, admin.accessToken);
 
   const personnelContext = await apiRequest(
     rotaChatApi,
@@ -93,6 +94,8 @@ async function run() {
       longitude: vehicle.longitude ?? 28.9784,
       requiredPersonnelCount: 1,
       vehicleRequired: true,
+      candidatePersonnelIds: [personnel.user.personnelId],
+      eligibleVehicleIds: [vehicle.id],
       createdBy: admin.user.id,
     },
   });
@@ -179,8 +182,8 @@ async function run() {
   const retainedVehicle = vehiclesWhilePaused.find(
     (candidate) => candidate.id === vehicle.id,
   );
-  assert.equal(retainedVehicle?.status, "assigned");
-  assert.equal(retainedVehicle?.currentPersonnelId, personnel.user.personnelId);
+  assert.equal(retainedVehicle?.status, "available");
+  assert.equal(retainedVehicle?.currentPersonnelId ?? null, null);
   const pausedPool = await apiRequest(
     rotaChatApi,
     "/operations/work-orders/pending",
@@ -200,7 +203,7 @@ async function run() {
     },
   );
   console.log(
-    "3/9 Personnel claimed, paused and reclaimed work while retaining the vehicle.",
+    "3/9 Personnel paused work, released its vehicle and reclaimed both from the pool.",
   );
 
   await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}`, {
@@ -236,13 +239,19 @@ async function run() {
   );
   console.log("5/9 Personnel approved the changed work order.");
 
-  for (const status of ["en_route", "on_site", "completed_pending_approval"]) {
+  for (const status of ["en_route", "on_site"]) {
     await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
       method: "PATCH",
       token: personnel.accessToken,
       body: { status },
     });
   }
+  await uploadCompletionReport(workOrder.id, personnel.accessToken);
+  await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
+    method: "PATCH",
+    token: personnel.accessToken,
+    body: { status: "completed_pending_approval" },
+  });
   await expectStatus(
     () =>
       apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
@@ -368,11 +377,6 @@ async function run() {
     "8/9 Group roles, messages, archived embed, status and list placement verified.",
   );
 
-  await apiRequest(rotaTakipApi, `/vehicles/${vehicle.id}/release`, {
-    method: "POST",
-    token: personnel.accessToken,
-    body: { reason: "smoke_test_completed" },
-  });
   const releasedVehicles = await apiRequest(rotaTakipApi, "/vehicles", {
     token: personnel.accessToken,
   });
@@ -381,7 +385,7 @@ async function run() {
     "available",
   );
   console.log(
-    "9/9 Vehicle ownership was released explicitly after completion.",
+    "9/9 Work vehicle was released automatically after completion was reported.",
   );
   console.log(`PASS ${code} (${initialEmbed.conversationId})`);
 }
@@ -418,6 +422,52 @@ async function apiRequest(baseUrl, path, options = {}) {
     throw new HttpError(response.status, parsed);
   }
   return parsed?.success === true && "data" in parsed ? parsed.data : parsed;
+}
+
+async function uploadCompletionReport(workOrderId, token) {
+  const form = new FormData();
+  form.set("kind", "completion_report");
+  form.set("title", "Automated lifecycle completion report");
+  form.set(
+    "file",
+    new Blob(["automated lifecycle completion report"], {
+      type: "application/pdf",
+    }),
+    "completion-report.pdf",
+  );
+  const response = await fetch(
+    `${rotaTakipApi}/work-orders/${workOrderId}/artifacts`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      body: form,
+    },
+  );
+  const text = await response.text();
+  const parsed = text ? JSON.parse(text) : undefined;
+  if (!response.ok) throw new HttpError(response.status, parsed);
+  return parsed?.success === true && "data" in parsed ? parsed.data : parsed;
+}
+
+async function cleanupStaleSmokeOrders(personnelId, token) {
+  const workOrders = await apiRequest(rotaTakipApi, "/work-orders", { token });
+  const stale = workOrders.filter(
+    (workOrder) =>
+      workOrder.code?.startsWith("SMOKE-") &&
+      !["completed", "cancelled"].includes(workOrder.status) &&
+      workOrder.activePersonnelIds?.includes(personnelId),
+  );
+  for (const workOrder of stale) {
+    await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {
+      method: "PATCH",
+      token,
+      body: {
+        status: "cancelled",
+        reason: "Automated lifecycle test cleanup",
+        category: "automated_test_cleanup",
+      },
+    });
+  }
 }
 
 async function expectStatus(operation, expectedStatus) {

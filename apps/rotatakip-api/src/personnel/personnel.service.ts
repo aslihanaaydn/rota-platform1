@@ -73,7 +73,12 @@ export class PersonnelService implements OnModuleInit {
           province: filters?.province ? { name: filters.province } : undefined,
           availabilityStatus: filters?.availabilityStatus,
         },
-        include: { user: true, region: true, province: true },
+        include: {
+          user: true,
+          region: true,
+          province: true,
+          qualifications: true,
+        },
         orderBy: { fullName: 'asc' },
       });
       return records
@@ -99,7 +104,12 @@ export class PersonnelService implements OnModuleInit {
     if (this.prisma?.enabled) {
       const record = await this.prisma.rotaPersonnelProfile.findUnique({
         where: { id },
-        include: { user: true, region: true, province: true },
+        include: {
+          user: true,
+          region: true,
+          province: true,
+          qualifications: true,
+        },
       });
       if (!record) throw new NotFoundException('Personnel was not found.');
       const person = this.toPersonnel(record);
@@ -291,12 +301,19 @@ export class PersonnelService implements OnModuleInit {
     fullName: string;
     phone: string | null;
     availabilityStatus: string;
+    isGlobalScope: boolean;
     createdAt: Date;
     updatedAt: Date;
     user: { email: string; role: string };
     region: { name: string };
     province: { name: string } | null;
     siteId: string | null;
+    qualifications?: Array<{
+      code: string;
+      title: string;
+      expiresAt: Date | null;
+      verifiedAt: Date | null;
+    }>;
   }): Personnel {
     const role: PersonnelRole =
       record.user.role === 'user'
@@ -314,8 +331,15 @@ export class PersonnelService implements OnModuleInit {
       region: record.region.name,
       province: record.province?.name,
       siteId: record.siteId ?? undefined,
+      globalScope: record.isGlobalScope,
       availabilityStatus:
         record.availabilityStatus as PersonnelAvailabilityStatus,
+      qualifications: record.qualifications?.map((qualification) => ({
+        code: qualification.code,
+        title: qualification.title,
+        expiresAt: qualification.expiresAt?.toISOString(),
+        verifiedAt: qualification.verifiedAt?.toISOString(),
+      })),
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };

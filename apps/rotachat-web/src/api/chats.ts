@@ -340,8 +340,8 @@ const toggleFavouriteContact = async (id?: string | number) => {
 
   const response: any = await api.patch(`/conversations/${id}/bookmark`);
   return response?.isBookmarked
-    ? "Conversation bookmarked"
-    : "Conversation bookmark removed";
+    ? "Sohbet kaydedildi"
+    : "Sohbet kaydedilenlerden çıkarıldı";
 };
 
 export type ArchivedConversationPage = {
@@ -397,8 +397,8 @@ const toggleArchiveContact = async (id?: string | number) => {
 
   const response: any = await api.patch(`/conversations/${id}/archive`);
   return response?.isArchived
-    ? "Conversation archived"
-    : "Conversation restored";
+    ? "Sohbet arşivlendi"
+    : "Sohbet arşivden çıkarıldı";
 };
 
 const readConversation = async (id: string | number) => {

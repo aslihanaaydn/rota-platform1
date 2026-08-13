@@ -10,17 +10,22 @@ const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "rota1234";
 
 const members = ["emir", "sima", "asli"];
 const roles = [
-  { slug: "admin", expectedTakipRole: "superadmin" },
-  { slug: "bolge", expectedTakipRole: "region_manager" },
-  { slug: "il", expectedTakipRole: "province_manager" },
-  { slug: "saha", expectedTakipRole: "field_manager" },
-  { slug: "personel", expectedTakipRole: "personnel" },
+  { slug: "admin", expectedTakipRole: "superadmin", globalScope: false },
+  { slug: "bolge", expectedTakipRole: "region_manager", globalScope: false },
+  { slug: "superbolge", expectedTakipRole: "region_manager", globalScope: true },
+  { slug: "il", expectedTakipRole: "province_manager", globalScope: false },
+  { slug: "superil", expectedTakipRole: "province_manager", globalScope: true },
+  { slug: "saha", expectedTakipRole: "field_manager", globalScope: false },
+  { slug: "supersaha", expectedTakipRole: "field_manager", globalScope: true },
+  { slug: "personel", expectedTakipRole: "personnel", globalScope: false },
+  { slug: "superpersonel", expectedTakipRole: "personnel", globalScope: true },
 ];
 
 const accounts = members.flatMap((member) =>
   roles.map((role) => ({
     email: `${member}.${role.slug}@rota.demo`,
     expectedTakipRole: role.expectedTakipRole,
+    globalScope: role.globalScope,
   })),
 );
 
@@ -28,6 +33,7 @@ for (const account of accounts) {
   const takip = await login(rotaTakipApi, account.email);
   assert.equal(takip.user.email, account.email);
   assert.equal(takip.user.role, account.expectedTakipRole);
+  assert.equal(takip.user.globalScope, account.globalScope);
   assert.ok(takip.accessToken);
 }
 
@@ -51,7 +57,7 @@ await expectRejected(
   "legacy email",
 );
 
-console.log("PASS 15/15 simplified demo accounts on both applications.");
+console.log("PASS 27/27 scoped demo accounts on both applications.");
 
 async function login(baseUrl, email, options = {}) {
   for (let attempt = 0; attempt < 4; attempt += 1) {

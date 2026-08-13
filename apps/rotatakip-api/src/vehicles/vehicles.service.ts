@@ -27,6 +27,7 @@ export class VehiclesService {
     string,
     VehicleAssignmentAudit[]
   >();
+  private readonly manualReleaseLockedWorkOrders = new Set<string>();
   private sequence = 0;
   private assignmentSequence = 0;
 
@@ -105,7 +106,7 @@ export class VehiclesService {
       const assignments = await this.prisma.rotaVehicleAssignment.findMany({
         where: { vehicleId: id },
         include: {
-          personnel: { select: { fullName: true } },
+          claimedByPersonnel: { select: { fullName: true } },
           workOrder: { select: { code: true, title: true } },
           releasedBy: { select: { username: true, email: true } },
         },
@@ -114,8 +115,8 @@ export class VehiclesService {
       return assignments.map((assignment) => ({
         id: assignment.id,
         vehicleId: assignment.vehicleId,
-        personnelId: assignment.personnelId,
-        personnelName: assignment.personnel.fullName,
+        claimedByPersonnelId: assignment.claimedByPersonnelId,
+        claimedByPersonnelName: assignment.claimedByPersonnel.fullName,
         workOrderId: assignment.workOrderId,
         workOrderCode: assignment.workOrder.code,
         workOrderTitle: assignment.workOrder.title,
@@ -203,7 +204,7 @@ export class VehiclesService {
     }
     if (
       input.status &&
-      vehicle.currentPersonnelId &&
+      vehicle.currentWorkOrderId &&
       input.status !== 'assigned'
     ) {
       throw new ConflictException('Atanmış araç önce serbest bırakılmalıdır.');
@@ -301,29 +302,32 @@ export class VehiclesService {
     id: string,
     input: AssignVehicleInput,
     actor?: AuthenticatedUser,
+    internalClaimedByPersonnelId?: string,
+    lockManualRelease = false,
   ): Promise<Vehicle> {
-    const personnelId = input.personnelId?.trim();
-    const workOrderId = this.requiredText(
-      input.workOrderId ?? '',
-      'workOrderId',
-    );
-    const vehicle = await this.assertAssignable(id, personnelId, actor);
+    const workOrderId = this.requiredText(input.workOrderId, 'workOrderId');
+    const vehicle = await this.assertAssignable(id, actor);
 
     if (this.prisma?.enabled) {
-      if (!personnelId)
-        throw new BadRequestException('personnelId zorunludur.');
+      const claimedByPersonnelId =
+        actor?.personnelId ??
+        internalClaimedByPersonnelId ??
+        (
+          await this.prisma.rotaWorkOrderAssignment.findFirst({
+            where: { workOrderId, releasedAt: null },
+            orderBy: { claimedAt: 'asc' },
+            select: { personnelId: true },
+          })
+        )?.personnelId;
+      if (!claimedByPersonnelId) {
+        throw new ConflictException(
+          'Araç bağlanmadan önce iş emrine en az bir personel katılmalıdır.',
+        );
+      }
       try {
         await this.prisma.$transaction(async (transaction) => {
-          const activeVehicle =
-            await transaction.rotaVehicleAssignment.findFirst({
-              where: { personnelId, releasedAt: null },
-            });
-          if (activeVehicle)
-            throw new ConflictException(
-              'Personelin halihazırda atanmış bir aracı var.',
-            );
           await transaction.rotaVehicleAssignment.create({
-            data: { vehicleId: id, personnelId, workOrderId },
+            data: { vehicleId: id, claimedByPersonnelId, workOrderId },
           });
           await transaction.rotaVehicle.update({
             where: { id },
@@ -346,16 +350,26 @@ export class VehiclesService {
       return this.findOne(id);
     }
 
+    const claimedByPersonnelId =
+      actor?.personnelId ?? internalClaimedByPersonnelId;
+    if (!claimedByPersonnelId) {
+      throw new ConflictException(
+        'Bellek modunda araç bağlayan personel bilgisi zorunludur.',
+      );
+    }
     vehicle.status = 'assigned';
-    vehicle.currentPersonnelId = personnelId || undefined;
+    vehicle.claimedByPersonnelId = claimedByPersonnelId;
     vehicle.currentWorkOrderId = workOrderId;
     vehicle.assignedAt = new Date().toISOString();
     vehicle.updatedAt = vehicle.assignedAt;
+    if (lockManualRelease) {
+      this.manualReleaseLockedWorkOrders.add(workOrderId);
+    }
     const history = this.assignmentHistory.get(id) ?? [];
     history.push({
       id: `vehicle_assignment_${++this.assignmentSequence}`,
       vehicleId: id,
-      personnelId: personnelId ?? '',
+      claimedByPersonnelId,
       workOrderId,
       assignedAt: vehicle.assignedAt,
     });
@@ -365,7 +379,6 @@ export class VehiclesService {
 
   async assertAssignable(
     id: string,
-    personnelId?: string,
     actor?: AuthenticatedUser,
   ): Promise<Vehicle> {
     const vehicle = await this.findOne(id, actor);
@@ -375,23 +388,6 @@ export class VehiclesService {
         'Yalnızca uygun durumdaki araçlar atanabilir.',
       );
     }
-    if (
-      personnelId &&
-      (this.prisma?.enabled
-        ? Boolean(
-            await this.prisma.rotaVehicleAssignment.findFirst({
-              where: { personnelId, releasedAt: null },
-            }),
-          )
-        : [...this.vehicles.values()].some(
-            (candidate) => candidate.currentPersonnelId === personnelId,
-          ))
-    ) {
-      throw new ConflictException(
-        'Personelin halihazırda atanmış bir aracı var.',
-      );
-    }
-
     return vehicle;
   }
 
@@ -406,17 +402,36 @@ export class VehiclesService {
       );
     }
     const vehicle = await this.findOne(id, actor);
-    if (
-      actor?.role === 'personnel' &&
-      actor.personnelId !== vehicle.currentPersonnelId
-    ) {
-      throw new ForbiddenException(
-        'Personnel can only release their own assigned vehicle.',
-      );
+    if (actor?.role === 'personnel') {
+      const isWorkParticipant = this.prisma?.enabled
+        ? Boolean(
+            await this.prisma.rotaWorkOrderAssignment.findFirst({
+              where: {
+                workOrderId: vehicle.currentWorkOrderId,
+                personnelId: actor.personnelId,
+                releasedAt: null,
+              },
+            }),
+          )
+        : actor.personnelId === vehicle.claimedByPersonnelId;
+      if (!isWorkParticipant) {
+        throw new ForbiddenException(
+          'Personnel can only release a vehicle attached to their active work order.',
+        );
+      }
     }
-    if (!vehicle.currentPersonnelId && !vehicle.currentWorkOrderId) {
+    if (!vehicle.currentWorkOrderId) {
       throw new ConflictException(
         'Araçta aktif bir iş emri ataması bulunmuyor.',
+      );
+    }
+    const workOrderId = vehicle.currentWorkOrderId;
+    if (
+      actor?.role === 'personnel' &&
+      (await this.isManualReleaseLocked(workOrderId))
+    ) {
+      throw new ConflictException(
+        'Araç zorunlu iş emri tamamlanmadan araç bırakılamaz.',
       );
     }
     const forced = Boolean(actor && actor.role !== 'personnel');
@@ -460,6 +475,7 @@ export class VehiclesService {
           data: { status: 'available' },
         });
       });
+      this.manualReleaseLockedWorkOrders.delete(workOrderId);
       return this.findOne(id);
     }
 
@@ -474,11 +490,28 @@ export class VehiclesService {
       activeAssignment.releasedByRole = actor?.role ?? 'system';
     }
     vehicle.status = 'available';
-    vehicle.currentPersonnelId = undefined;
+    vehicle.claimedByPersonnelId = undefined;
     vehicle.currentWorkOrderId = undefined;
     vehicle.assignedAt = undefined;
     vehicle.updatedAt = new Date().toISOString();
+    this.manualReleaseLockedWorkOrders.delete(workOrderId);
     return vehicle;
+  }
+
+  private async isManualReleaseLocked(workOrderId: string): Promise<boolean> {
+    if (this.prisma?.enabled) {
+      const workOrder = await this.prisma.rotaWorkOrder.findUnique({
+        where: { id: workOrderId },
+        select: { vehicleRequired: true, status: true },
+      });
+      return Boolean(
+        workOrder?.vehicleRequired &&
+          workOrder.status !== 'completed' &&
+          workOrder.status !== 'cancelled',
+      );
+    }
+
+    return this.manualReleaseLockedWorkOrders.has(workOrderId);
   }
 
   private validateCreateInput(input: CreateVehicleInput): void {
@@ -586,7 +619,7 @@ export class VehiclesService {
     province: { name: string } | null;
     site: { id: string } | null;
     assignments: Array<{
-      personnelId: string;
+      claimedByPersonnelId: string;
       workOrderId: string;
       assignedAt: Date;
     }>;
@@ -602,7 +635,7 @@ export class VehiclesService {
       status: record.status as VehicleStatus,
       latitude: record.latitude?.toNumber(),
       longitude: record.longitude?.toNumber(),
-      currentPersonnelId: assignment?.personnelId,
+      claimedByPersonnelId: assignment?.claimedByPersonnelId,
       currentWorkOrderId: assignment?.workOrderId,
       assignedAt: assignment?.assignedAt.toISOString(),
       createdAt: record.createdAt.toISOString(),

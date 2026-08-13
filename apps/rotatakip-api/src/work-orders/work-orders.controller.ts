@@ -7,8 +7,14 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -19,7 +25,9 @@ import type {
   CreateWorkOrderInput,
   RespondToReapprovalInput,
   UpdateWorkOrderInput,
+  UpdateWorkOrderChecklistItemInput,
   UpdateWorkOrderStatusInput,
+  UploadedChecklistEvidenceFile,
   WorkOrderStatus,
 } from './work-order.types';
 import { WorkOrdersService } from './work-orders.service';
@@ -97,6 +105,13 @@ export class WorkOrdersController {
     );
   }
 
+  @Post(':id/withdraw')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  withdraw(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workOrdersService.withdraw(id, user);
+  }
+
   @Post(':id/decline')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('personnel')
@@ -145,5 +160,59 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.workOrdersService.updateStatus(id, input, user);
+  }
+
+  @Patch(':id/checklist/:itemId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  updateChecklistItem(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() input: UpdateWorkOrderChecklistItemInput,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.updateChecklistItem(id, itemId, input, user);
+  }
+
+  @Post(':id/checklist/:itemId/evidence')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  uploadChecklistEvidence(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @UploadedFile() file: UploadedChecklistEvidenceFile | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.workOrdersService.uploadChecklistEvidence(
+      id,
+      itemId,
+      file,
+      user,
+    );
+  }
+
+  @Get(':id/checklist/:itemId/evidence')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('personnel')
+  async downloadChecklistEvidence(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const evidence = await this.workOrdersService.downloadChecklistEvidence(
+      id,
+      itemId,
+      user,
+    );
+    response.setHeader('Content-Type', evidence.mimeType);
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(evidence.fileName)}`,
+    );
+    return new StreamableFile(evidence.data);
   }
 }

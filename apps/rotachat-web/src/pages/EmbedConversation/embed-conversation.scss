@@ -284,6 +284,14 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 
+  .message-link {
+    color: var(--embed-green);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   small {
     margin-left: 8px;
     color: var(--embed-muted);

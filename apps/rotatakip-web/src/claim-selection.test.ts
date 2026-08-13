@@ -8,6 +8,7 @@ const requiredWork = {
   region: "Marmara",
   province: "İstanbul",
   vehicleRequired: true,
+  eligibleVehicleIds: ["available"],
 };
 
 const vehicles = [
@@ -16,7 +17,7 @@ const vehicles = [
     region: "Marmara",
     province: "İstanbul",
     status: "assigned",
-    currentPersonnelId: "personnel-1",
+    currentWorkOrderId: "work-1",
   },
   {
     id: "available",
@@ -35,20 +36,20 @@ const vehicles = [
     region: "Marmara",
     province: "İstanbul",
     status: "assigned",
-    currentPersonnelId: "personnel-2",
+    currentWorkOrderId: "work-2",
   },
 ];
 
 describe("work-order claim vehicle selection", () => {
-  it("offers available vehicles and the current personnel vehicle in scope", () => {
+  it("offers only available vehicles in the work scope", () => {
     expect(
       getEligibleClaimVehicles(requiredWork, vehicles, "personnel-1").map(
         (vehicle) => vehicle.id,
       ),
-    ).toEqual(["held", "available"]);
+    ).toEqual(["available"]);
   });
 
-  it("automatically reuses the held vehicle for a vehicle-required work", () => {
+  it("does not automatically reuse a vehicle attached to another work", () => {
     const eligible = getEligibleClaimVehicles(
       requiredWork,
       vehicles,
@@ -56,10 +57,20 @@ describe("work-order claim vehicle selection", () => {
     );
     expect(
       getInitialClaimVehicleId(requiredWork, eligible, "personnel-1"),
-    ).toBe("held");
+    ).toBe("");
   });
 
-  it("does not automatically attach a held vehicle to optional work", () => {
+  it("does not offer vehicles that were not selected for the work", () => {
+    expect(
+      getEligibleClaimVehicles(
+        { ...requiredWork, eligibleVehicleIds: [] },
+        vehicles,
+        "personnel-1",
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not automatically attach a vehicle to optional work", () => {
     const optionalWork = { ...requiredWork, vehicleRequired: false };
     expect(
       getInitialClaimVehicleId(optionalWork, vehicles, "personnel-1"),

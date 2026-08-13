@@ -1,5 +1,6 @@
 const workOrderStatusLabels: Record<string, string> = {
   pending: "Bekliyor",
+  staffing: "Personel bekleniyor",
   accepted: "İş alındı",
   en_route: "Yolda",
   on_site: "Sahada",

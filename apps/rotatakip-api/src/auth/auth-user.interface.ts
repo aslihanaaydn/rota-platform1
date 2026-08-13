@@ -9,6 +9,7 @@ export interface AuthenticatedUser {
   region?: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
 }
 
 export interface LoginInput {

@@ -1,6 +1,128 @@
 # Rota Platform Güncel Geliştirme Durumu
 
-Son güncelleme: 10 Ağustos 2026
+## v0.2 uygulama güncellemesi - 11 Ağustos 2026
+
+- V0.2 saha operasyon paketi tamamlandı. Personel sertifikaları iş kabulünde doğrulanır;
+  zorunlu iş güvenliği maddeleri sahaya geçişi, zorunlu genel maddeler bitirme bildirimini
+  engeller.
+- İş emrinde malzeme planı/kullanımı, eksik malzeme notu, teknik dosya, hasar fotoğrafı,
+  müşteri imzası ve teslim fotoğrafı tutulur. Müşteri onayı zorunlu seçilen iş kanıt
+  yüklenmeden yönetim tarafından kapatılamaz.
+- İş devri yönetici onaylıdır; atama geçmişi korunur. İş bağımlılıkları kabulü bloke eder;
+  gecikme, erteleme ve escalation bilgileri kalıcı ve denetlenebilirdir.
+- İş emri şablonları, çevrimdışı oluşturma kuyruğu, CSV export, yazdır/PDF ve açıklamalı
+  iptal akışı eklendi. Personel sertifikaları yönetim ekranından doğrulanabilir.
+- `20260811234500_field_operations_pack` gerçek Docker PostgreSQL'e uygulandı. API
+  `76/76`, web `29/29`, iki production build, 31 migration ve veritabanı audit'i geçti;
+  yeni rotalar gerçek superadmin tokenıyla smoke test edildi.
+
+- Opsiyonel AI, bildirim/escalation ve harici takvim entegrasyonları dışındaki v0.2
+  backlog tamamlandı. RotaTakip ana menüsüne hedef bitişleri öncelik/SLA bilgisiyle
+  gösteren responsive operasyon ajandası eklendi.
+- Yeni iş arayüzünde planlanan başlangıç kaldırıldı; deadline seçilirse servis teknik
+  başlangıcı oluşturma anı olarak saklıyor. Personel ve araç adayları arama, toplu
+  seçim, rastgele adet, aktif iş filtresi ve iş yükü sıralaması sunan tam ekran seçim
+  yüzeylerinde yönetiliyor.
+- RotaChat metin, ek ve görsel mesaj menülerinden RotaTakip yeni iş formuna kaynak
+  mesaj kimliği/bağlantısı ve açıklamasıyla taslak aktarılır. Öncelik kalıcı iş emri
+  alanıdır; oluşturma ve düzenleme ekranlarında yönetilir.
+- Checklist kanıtı artık gerçek JPEG/PNG/WebP/PDF/metin dosyası olabilir. 10 MB sınırı,
+  MIME doğrulaması, rol/aktif ekip kontrolü ve korumalı indirme endpointi bulunur.
+- Bitirme bildirimi personeli yeni işe uygun hale getirirken RotaChat iş grubundaki
+  üyeliğini korur. Grup yalnız yetkili yönetimin `completed` kararıyla arşivlenir.
+- Yeni migration `20260811233000_checklist_evidence_files` gerçek PostgreSQL'e
+  uygulandı. Prisma doğrulaması, RotaTakip API `76/76`, web `29/29`, kalıcılık
+  `6/6`, RotaChat API `89/89`, web `70/70`, production/Docker buildleri,
+  veritabanı audit'i ve platform readiness geçti.
+
+- RotaChat mesaj alanına rol duyarlı slash komut paleti eklendi. Sohbet ekranları ve
+  sohbet işlemleri ile RotaTakip iş/araç/saha/personel akışları `/` komutlarıyla
+  çalıştırılabilir.
+- Komut önerisine tıklamak veya `Tab` tuşuna basmak baloncukta gösterilen tam kullanım
+  örneğini mesaj alanına doldurur. Komut açıklamaları, sonuçları, rol/durum adları ve
+  kullanıcıya gösterilen hata metinleri Türkçedir; yönetim durum komutları Türkçe durum
+  adlarını da kabul eder.
+- Komut yanıtları sohbet geçmişine yazılmaz. RotaTakip işlemleri ortak veritabanı
+  kimliğinden üretilen kısa ömürlü token ile hedef API'ye iletilir; global kapsam dahil
+  rol ve coğrafi yetki denetimi hedef serviste korunur.
+- Salt-okunur gruplarda mesaj gönderimi kapalı kalırken komut alanı kullanılabilir.
+  RotaChat API `89/89`, web `70/70`, iki production build, Docker image buildleri ve
+  tam platform readiness temizdir. Personel/il sorumlusu/global personel API smoke
+  testi ile masaüstü ve 390 px tarayıcı görünümü doğrulandı.
+
+- İş emrine planlanan başlangıç ve hedef bitiş zamanı eklendi. Başlangıç gecikmesi,
+  yaklaşan hedef, SLA ihlali ve zamanında tamamlanma API tarafından canlı hesaplanır.
+- Yönetim genel bakışında SLA dikkat sayacı, durum rozeti ve bölge/il/saha/iş tipi
+  filtreleri; iş detayında plan ve hedef zamanları bulunur.
+- Yeni migration: `20260811223000_work_order_sla`. API testi `75/75`, production
+  build, gerçek PostgreSQL migration ve platform readiness temizdir.
+- İş emrine sıralı kontrol listesi eklendi. Maddeler zorunlu/isteğe bağlı ve kanıt
+  notu gerekli olacak şekilde tanımlanabilir; tamamlayan kullanıcı ile zaman damgası
+  PostgreSQL'de saklanır.
+- Aktif ekipteki herhangi bir personel ortak listeyi günceller. Ekip dışındaki
+  kullanıcılar madde değiştiremez ve zorunlu maddeler bitmeden personel tamamlama
+  bildirimi yapamaz.
+- Yeni migration: `20260811213000_work_order_checklists`. API testi `68/68`, web
+  testi `29/29`, production build ve gerçek API yaz/oku smoke testi temizdir.
+- İş ilerlemesi artık iş emri seviyesinde ortaktır. Kabul edilen ekip üyelerinden
+  herhangi biri ortak durumu ilerletebilir. RotaChat iş detayında yinelenen kişisel/ekip
+  ilerleme alanları kaldırıldı; ortak adım çubuğu ile son durum güncellemesini yapan kişi
+  ve zaman korunur.
+- Bitirme bildirimi tüm ekibi yeni iş için müsait yapar; iş, araç ve RotaChat grubu
+  yönetim onayına kadar açık kalır.
+- Bilinen P0 sapma: mevcut uygulamada `completed_pending_approval` geçişinde assignment
+  kayıtları serbest bırakıldığı için RotaChat üye senkronizasyonu personeli gruptan
+  çıkarabiliyor. Doğru hedef davranış, personelin grupta kalması ve grubun yalnız
+  yetkili yönetici işi `completed` yaptığında arşivlenmesidir. Düzeltme
+  `devdocs/V0.2_BACKLOG.md` dosyasına alınmıştır.
+- Kalıcı kişisel aday listeleri ve uygun araç listeleri eklendi. Ekip dolduğunda
+  bekleyen diğer adaylıklar transaction içinde sona erer.
+- Yeni iş ekranı aday personelleri ve kullanılabilecek araçları seçtirir. Araçsız iş
+  desteklenir; araç gereken işte uygun araç zorunludur ve iş başına en fazla bir
+  aktif araç veritabanı indeksiyle korunur.
+- Coğrafi erişim demo e-postalarından çıkarılıp kalıcı kapsam verisine taşındı.
+  Normal roller bölge/il/saha kapsamıyla sınırlıdır; `isGlobalScope` taşıyan yönetici
+  veya personel hesabı rol yetkilerini koruyarak tüm haritayı görebilir.
+- Demo seed 27 Rota hesabı üretir: üç admin ve her admin dışı rol için normal/global
+  çiftler. Admin doğrudan globaldir; `superbolge`, `superil`, `supersaha` ve
+  `superpersonel` hesapları tüm demo coğrafyasını görür.
+- Eski global `*.personel@rota.demo` UUID'leri ve ilişkileri `superpersonel`
+  kimliğine taşınır. Yeni normal personeller yalnız kendi sahalarındaki işlere
+  adaydır; yöneticiler bölge, il veya saha yetki alanları dışındaki veriyi göremez.
+- Yeni migration'lar: `20260811180000_shared_work_progress`,
+  `20260811190000_work_candidates_and_eligible_vehicles` ve
+  `20260811200000_global_personnel_scope`.
+- Prisma şeması, RotaTakip API unit testleri `68/68`, web testleri `29/29`,
+  production build ve gerçek PostgreSQL kalıcılık testleri `6/6` temizdir.
+- Docker PostgreSQL üzerinde 29 migration uygulandı; veritabanı denetimi 55 indeks
+  ve 27 foreign key ile geçti. RotaChat/RotaTakip readiness kontrollerinin tamamı
+  başarılıdır.
+
+Son güncelleme: 11 Ağustos 2026
+
+## v0.2 çalışma özeti ve atama modeli
+
+- Personel hesabına özel `Çalışma özeti` görünümü eklendi. Personelin katıldığı
+  işler ortak saha süresi ve yol süresiyle listelenir.
+- Ödeme ve hakediş platform kapsamından çıkarıldı. Ekran para veya tarife göstermez;
+  operasyonel süreler saniye hassasiyetinde korunur.
+- Masaüstü ve 390 px mobil görünüm tarayıcıda doğrulandı; RotaTakip web testleri
+  `29/29` ve production build geçti.
+- Genel havuz yerine kalıcı kişisel aday listesi uygulanır. Yönetici birden fazla
+  coğrafi olarak uygun personeli aday gösterir; kabul ve ret yalnız adaydan gelir.
+- İş, personel ve araç görünürlüğü bölge/il/saha kapsamına göre servis katmanında
+  doğrulanır. Üç global süperpersonel hesabı bütün haritayı görebilir.
+
+## v0.2 iş bazlı araç ve süre modeli
+
+- Araç atamaları personel zimmeti olmaktan çıkarılıp iş emri kaynağı haline
+  getirildi. Yönetici uygun araç listesini belirler; işte en fazla bir aktif araç
+  bulunur ve araç aynı anda yalnız bir aktif işe bağlanabilir.
+- Araç bağlayan personel yalnız denetim geçmişinde tutulur. Araç yönetim onaylı
+  tamamlama veya iptal sonrasında yeniden müsait olur.
+- `enRouteAt`, `onSiteAt` ve bitirme bildirimi iş emri seviyesinde ortak saklanır.
+  Saha süresi `on_site` ile `completed_pending_approval` arasında saniye olarak
+  hesaplanır. Yol ve saha süreleri yalnız operasyonel raporlama içindir.
 
 ## Güncel Patch: v0.1.1
 
@@ -803,3 +925,90 @@ Test tünelleri kapatıldı ve `.runtime` yayın durumu temizlendi. Local altı 
   `platform:*` komutlarına taşındı.
 - `codex/mvp-completion` kapsamı `main` teslimatı için test edilmiş tek paket
   olarak hazırlandı; `output/` klasörüne dokunulmadı.
+
+### v0.2 çok personelli iş modeli (10 Ağustos 2026)
+
+- İş emirleri artık `requiredPersonnelCount` ile 1-20 personel isteyebilir. Ekip
+  lideri yoktur; aktif atamalardaki personeller eşit yetkiye sahiptir.
+- Yeni `staffing` durumu eklendi. İlk kabul personeli rezerve eder, gerekli sayı
+  tamamlanana kadar yola çıkma/saha/tamamlama adımlarını kilitler; son kabul işi
+  `accepted` durumuna geçirir.
+- Personel yalnız ekip tamamlanmadan `POST /api/work-orders/:id/withdraw` ile
+  çekilebilir. RotaChat operasyon köprüsünde aynı davranış
+  `POST /api/operations/work-orders/:workOrderId/withdraw` yoluyla sunulur.
+- PostgreSQL kısmi unique indexleri bir personelin aynı anda yalnızca tek aktif
+  işte olmasını ve aynı işte yinelenen aktif atamayı veri tabanı seviyesinde
+  engeller. Claim transaction'ı yarış hatalarını kontrollü conflict yanıtına
+  çevirir.
+- Çok personelli işte en fazla tek aktif ekip aracı bulunur. İlk katılan personel
+  aracı seçtiğinde sonraki ekip üyeleri aynı araçla işe katılır; ikinci araç
+  seçemez. Araç ataması iş emri kaynağı olarak tutulur.
+- Ekip tamamlandıktan sonra `accepted -> en_route -> on_site ->
+completed_pending_approval` ilerlemesi iş emri seviyesinde ortaktır. Aktif ekip
+  üyelerinden birinin yaptığı güncelleme tüm iş emrine uygulanır ve güncelleyen kişi
+  audit kaydında saklanır. Çok personelli işte ara verme kapalıdır.
+- Ürün modeli sabit mesai/vardiya yerine coğrafi kapsamlı kişisel aday listesinden
+  iş kabul etme ve operasyonel süre takibi olarak kesinleştirildi.
+  Vardiya, izin, klasik fazla mesai ve ödeme/hakediş backlogdan çıkarıldı; SLA,
+  kontrol listesi ve chat mesajından iş taslağı öncelikleri
+  `devdocs/V0.2_BACKLOG.md` içinde sıralandı.
+- RotaTakip ve RotaChat arayüzleri ekip doluluğunu, güvenlik kilidini ve çekilme
+  komutunu gösterir. RotaChat sistem mesajları Türkçe/İngilizce yeni staffing ve
+  çekilme metinlerini tanır.
+- Coğrafi kapsam oluşturma normalize edilmiş bölge/il kodunu esas alacak şekilde
+  düzeltildi; `İstanbul/Istanbul` gibi yazım farkları unique çakışması üretmez.
+  Arşivlenen RotaChat iş grubunda geçmiş ekip üyeleri korunur.
+- Doğrulama: tam RotaTakip paketi istemci `3/3`, API `64` geçiş ve web `27/27`;
+  RotaChat İşler hedef testi `10/10` geçti. Gerçek PostgreSQL
+  persistence senaryoları `6/6` sonuçlandı. İki web ve iki API production build'i
+  geçti; `platform:start` beş readiness kontrolünü başarıyla tamamladı.
+
+### Excel, özel şablon ve ekip aracı açıklığı (12 Ağustos 2026)
+
+- RotaTakip dışa aktarma akışı CSV metni yerine gerçek `.xlsx` çalışma kitabı
+  üretir. Başlık bandı, özet metrikleri, filtreli kolonlar, sabit başlık satırı,
+  tarih biçimleri, durum renkleri ve yazdırma ayarları bulunur. Ekrandaki filtreler
+  Excel çıktısına da uygulanır.
+- Türkçe karakterlerin bozulmadığı, üretilen dosyanın ExcelJS ile yeniden
+  okunmasıyla otomatik testte doğrulandı. Excel paketi yalnız dışa aktarma
+  tıklandığında dinamik yüklenir.
+- İş emri şablonları oluşturan yöneticiye özeldir. Aynı şablon adı farklı
+  yöneticilerce kullanılabilir; `Şablonlarım` alanı boşken de görünür ve seçilen
+  şablon React state'ine bağlı ekip sayısı, kontrol listesi ve onay ayarlarını da
+  uygular.
+- Çok personelli işte bir ekip üyesi araç seçmişse sonraki personel kabul
+  ekranında aracın plaka ve modelini görür. İkinci araç seçimi sunulmaz; eşzamanlı
+  seçim çakışması anlaşılır bir yenileme mesajına çevrilir.
+- Migration `20260812140000_private_work_order_templates` çalışan PostgreSQL'e
+  uygulandı. RotaTakip web `30/30`, API `83/83` test ve iki production build geçti.
+
+### Yetkinlik ve İSG atama kuralları (12 Ağustos 2026)
+
+- İş emri yetkinlikleri iki kapsama ayrıldı: `every_member` her ekip üyesinin,
+  `at_least_one` ise ekipte en az bir kişinin şartı karşılamasını gerektirir.
+- Tüm işlerde temel İSG yetkinliği otomatik zorunludur. Araç gereken işlerde ekipten
+  en az bir kişide B sınıfı ehliyet bulunmalıdır; çok kişili işlerde her personelin
+  ehliyetli olması gerekmez.
+- Arıza müdahalesi, yakıt ikmali ve periyodik bakım iş tipleri kendi teknik/güvenlik
+  yetkinliklerini otomatik ekler. Yönetici ayrıca iş oluştururken manuel yetkinlik,
+  başlık ve kapsam ekleyebilir.
+- Aday seçimi, işi kabul etme, ekibin tamamlanması ve personel devri aynı kurallarla
+  API tarafında doğrulanır. Arayüz uygun olmayan personeli gerekçesiyle pasif gösterir
+  ve ekip seviyesindeki eksikleri iş emri kaydedilmeden bildirir.
+- `20260812170000_qualification_requirement_scope` migration'ı yerel PostgreSQL'e
+  uygulandı. Prisma doğrulaması, RotaTakip API `84` ve web `30` testi, production
+  build'leri ve platform readiness kontrolü başarıyla tamamlandı.
+- Personel atama merkezi işin tüm yetkinlik şartlarını kapsam bilgisiyle üstte;
+  adayın geçerli, işle eşleşen ve eksik zorunlu yetkinliklerini kendi satırında
+  gösterir. Her personelde zorunlu şartı eksik aday seçilemez; ekip kapsamlı
+  şartlarda bir uygun ekip üyesi yeterlidir.
+- RotaChat'e otomatik tamamlanan `/yetkinliklerim` (`/yetkinlik`) komutu eklendi.
+  Komut yalnız çağıran hesaba bağlı profili okur, doğrulanmamış veya süresi dolmuş
+  kayıtları ayıklar.
+- Demo seed tekrar çalıştırıldı. Üç normal personel farklı yetkinlik setlerini
+  korurken üç `superpersonel` hesabının her biri standart beş yetkinliğin tamamına
+  sahip olacak şekilde PostgreSQL üzerinde doğrulandı.
+- Son doğrulamada RotaChat API `90`, web `70`; RotaTakip istemci `3`, API `84` ve
+  web `30` test geçti. Typecheck, lint, iki production build ve Prisma validation
+  başarılıdır. Kalan çıktılar eski Sass API deprecation ve lazy Excel chunk boyutu
+  uyarılarıdır.

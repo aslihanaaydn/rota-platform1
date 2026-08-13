@@ -10,9 +10,44 @@ export interface RotaWorkOrder {
   address: string;
   latitude: number;
   longitude: number;
+  requiredPersonnelCount: number;
   vehicleRequired: boolean;
   status: string;
   currentPersonnelId?: string;
+  activePersonnelIds?: string[];
+  assignedPersonnelCount?: number;
+  staffingComplete?: boolean;
+  hasActiveVehicle?: boolean;
+  activeVehicleIds?: string[];
+  eligibleVehicleIds?: string[];
+  assignments?: Array<{
+    personnelId: string;
+    personnelName?: string;
+    progressStatus: RotaPersonnelWorkOrderStatus | "accepted";
+    progressUpdatedAt: string;
+    enRouteAt?: string;
+    onSiteAt?: string;
+    completionReportedAt?: string;
+    billableSeconds?: number;
+    releasedAt?: string;
+  }>;
+  auditTrail?: Array<{
+    id: string;
+    action: string;
+    actorId: string;
+    actorName?: string;
+    actorRole: string;
+    createdAt: string;
+  }>;
+  checklistItems?: Array<{
+    id: string;
+    position: number;
+    title: string;
+    required: boolean;
+    evidenceRequired: boolean;
+    completedAt?: string;
+    evidenceNote?: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
 }
@@ -26,9 +61,23 @@ export interface RotaVehicle {
   status: string;
   latitude?: number;
   longitude?: number;
-  currentPersonnelId?: string;
+  claimedByPersonnelId?: string;
   currentWorkOrderId?: string;
   assignedAt?: string;
+}
+
+export interface RotaPersonnelQualification {
+  code: string;
+  title: string;
+  expiresAt?: string;
+  verifiedAt?: string;
+}
+
+export interface RotaPersonnel {
+  id: string;
+  fullName: string;
+  email: string;
+  qualifications?: RotaPersonnelQualification[];
 }
 
 export interface ClaimRotaWorkOrder {
@@ -56,4 +105,48 @@ export interface RotaOperationsContext {
   region?: string;
   province?: string;
   siteId?: string;
+  globalScope?: boolean;
+}
+
+export interface RotaSlashCommand {
+  name: string;
+  aliases?: string[];
+  description: string;
+  usage: string;
+  category:
+    | "navigation"
+    | "conversation"
+    | "read"
+    | "personnel"
+    | "management"
+    | "advanced";
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
+}
+
+export interface ExecuteRotaSlashCommand {
+  command: string;
+}
+
+export interface RotaSlashCommandResult {
+  command: string;
+  title: string;
+  message: string;
+  lines?: string[];
+  navigationTarget?: string;
+  clientAction?:
+    | "archive"
+    | "mute"
+    | "bookmark"
+    | "leave"
+    | "search"
+    | "catchup"
+    | "details";
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -66,8 +66,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     const vehicle = await vehiclesService.create({
       plate: 'PERSIST-34-001',
       model: 'Persistence Test Vehicle',
-      region: 'Marmara',
-      province: 'İstanbul',
+      region: personnel.region,
+      province: personnel.province,
     });
     const workOrder = await workOrdersService.create(
       {
@@ -76,8 +76,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         description: 'PostgreSQL restart-style persistence verification.',
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
-        region: 'Marmara',
-        province: 'Istanbul',
+        region: personnel.region,
+        province: personnel.province,
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-001',
         address: 'Istanbul',
@@ -85,6 +85,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         longitude: 28.9784,
         requiredPersonnelCount: 1,
         vehicleRequired: true,
+        candidatePersonnelIds: [personnel.id],
+        eligibleVehicleIds: [vehicle.id],
         createdBy: admin.user.id,
       },
       admin.user,
@@ -111,7 +113,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
     expect(persistedWorkOrder.auditTrail[0]?.action).toBe('created');
     expect(persistedVehicle).toMatchObject({
       status: 'assigned',
-      currentPersonnelId: personnel.id,
+      claimedByPersonnelId: personnel.id,
       currentWorkOrderId: workOrder.id,
     });
     expect(
@@ -126,6 +128,9 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
       email: 'persistence-admin@example.com',
       password: 'Persistence-admin-123!',
     });
+    const candidate = await personnelService.findOne(
+      personnelSession.user.personnelId!,
+    );
     const workOrder = await workOrdersService.create(
       {
         code: 'PERSIST-WO-DECLINE',
@@ -133,8 +138,8 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         description: 'Persist and return a personnel decline without a 403.',
         operator: 'turkcell_mobile',
         workType: 'site_inspection',
-        region: 'Marmara',
-        province: 'Istanbul',
+        region: candidate.region,
+        province: candidate.province,
         siteId: 'PERSIST-SITE-001',
         mapPinCode: 'PERSIST-PIN-DECLINE',
         address: 'Istanbul',
@@ -142,6 +147,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         longitude: 28.9784,
         requiredPersonnelCount: 1,
         vehicleRequired: false,
+        candidatePersonnelIds: [candidate.id],
         createdBy: admin.user.id,
       },
       admin.user,
@@ -202,6 +208,99 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         managerSession.user,
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('persists shared multi-person progress after staffing is complete', async () => {
+    const admin = await authService.login({
+      email: 'persistence-admin@example.com',
+      password: 'Persistence-admin-123!',
+    });
+    const first = await personnelService.create({
+      fullName: 'Persistence Team One',
+      email: 'persistence-team-one@example.com',
+      initialPassword: 'Persistence-team-one-123!',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const second = await personnelService.create({
+      fullName: 'Persistence Team Two',
+      email: 'persistence-team-two@example.com',
+      initialPassword: 'Persistence-team-two-123!',
+      role: 'personnel',
+      region: 'Marmara',
+      province: 'Istanbul',
+    });
+    const workOrder = await workOrdersService.create(
+      {
+        code: 'PERSIST-WO-TEAM',
+        title: 'Two-person safety work',
+        description: 'The field workflow must wait for both personnel.',
+        operator: 'turkcell_mobile',
+        workType: 'site_inspection',
+        region: first.region,
+        province: first.province,
+        siteId: 'PERSIST-SITE-001',
+        mapPinCode: 'PERSIST-PIN-TEAM',
+        address: 'Istanbul',
+        latitude: 41.0082,
+        longitude: 28.9784,
+        requiredPersonnelCount: 2,
+        candidatePersonnelIds: [first.id, second.id],
+        createdBy: admin.user.id,
+      },
+      admin.user,
+    );
+
+    await expect(
+      workOrdersService.claim(workOrder.id, { personnelId: first.id }),
+    ).resolves.toMatchObject({
+      status: 'staffing',
+      assignedPersonnelCount: 1,
+      staffingComplete: false,
+    });
+    await expect(
+      workOrdersService.claim(workOrder.id, { personnelId: second.id }),
+    ).resolves.toMatchObject({
+      status: 'accepted',
+      assignedPersonnelCount: 2,
+      staffingComplete: true,
+      activePersonnelIds: expect.arrayContaining([first.id, second.id]),
+    });
+
+    const firstSession = await authService.login({
+      email: 'persistence-team-one@example.com',
+      password: 'Persistence-team-one-123!',
+    });
+    const secondSession = await authService.login({
+      email: 'persistence-team-two@example.com',
+      password: 'Persistence-team-two-123!',
+    });
+    const firstDeparted = await workOrdersService.updateStatus(
+      workOrder.id,
+      { status: 'en_route' },
+      firstSession.user,
+    );
+    expect(firstDeparted).toMatchObject({
+      status: 'en_route',
+      assignments: expect.arrayContaining([
+        expect.objectContaining({
+          personnelId: first.id,
+          progressStatus: 'en_route',
+        }),
+        expect.objectContaining({
+          personnelId: second.id,
+          progressStatus: 'en_route',
+        }),
+      ]),
+    });
+    await expect(
+      workOrdersService.updateStatus(
+        workOrder.id,
+        { status: 'on_site' },
+        secondSession.user,
+      ),
+    ).resolves.toMatchObject({ status: 'on_site' });
   });
 
   it('creates and updates a site in the shared geographic hierarchy', async () => {
@@ -370,12 +469,36 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         );
       }
       await expect(
+        prisma.rotaPersonnelProfile.findUniqueOrThrow({
+          where: { id: personnelSession.user.personnelId! },
+          select: { availabilityStatus: true },
+        }),
+      ).resolves.toEqual({ availabilityStatus: 'available' });
+      await expect(
+        prisma.rotaVehicleAssignment.count({
+          where: { workOrderId: persistedWorkOrderId, releasedAt: null },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.rotaWorkOrderAssignment.count({
+          where: { workOrderId: persistedWorkOrderId, releasedAt: null },
+        }),
+      ).resolves.toBe(0);
+      await expect(
         workOrdersService.updateStatus(
           persistedWorkOrderId,
           { status: 'completed' },
           personnelSession.user,
         ),
       ).rejects.toThrow(ForbiddenException);
+      await integration.processPendingEvents();
+      const awaitingApprovalGroup = groups.get(
+        `rotatakip:work-order:${persistedWorkOrderId}`,
+      );
+      expect(awaitingApprovalGroup).toMatchObject({ status: 'active' });
+      expect(awaitingApprovalGroup?.participantIds).toContain(
+        personnelSession.user.id,
+      );
       const managerSession = await authService.login({
         email: 'persistence-manager@example.com',
         password: 'Persistence-manager-123!',
@@ -422,23 +545,15 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         ]),
       );
       expect(await vehiclesService.findOne(persistedVehicleId)).toMatchObject({
-        status: 'assigned',
-        currentPersonnelId: personnelSession.user.personnelId,
-        currentWorkOrderId: persistedWorkOrderId,
-      });
-      await expect(
-        vehiclesService.release(persistedVehicleId, adminSession.user),
-      ).rejects.toThrow(BadRequestException);
-      await vehiclesService.release(persistedVehicleId, adminSession.user, {
-        reason: 'Persistence test manager release.',
+        status: 'available',
+        currentWorkOrderId: undefined,
       });
       const releaseAudit = await prisma.rotaVehicleAssignment.findFirstOrThrow({
         where: { vehicleId: persistedVehicleId },
         orderBy: { assignedAt: 'desc' },
       });
       expect(releaseAudit).toMatchObject({
-        releaseReason: 'forced',
-        releaseNote: 'Persistence test manager release.',
+        releaseReason: 'completed',
         releasedById: adminSession.user.id,
         releasedByRole: 'superadmin',
       });
@@ -450,7 +565,7 @@ describePersistence('RotaTakip PostgreSQL persistence', () => {
         ),
       ).resolves.toEqual([
         expect.objectContaining({
-          personnelName: expect.any(String),
+          claimedByPersonnelName: expect.any(String),
           workOrderCode: expect.any(String),
           workOrderTitle: 'Persistence test updated',
           releasedByName: expect.any(String),

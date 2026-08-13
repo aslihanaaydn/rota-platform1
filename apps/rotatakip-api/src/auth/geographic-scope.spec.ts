@@ -22,17 +22,18 @@ describe('canAccessGeographicScope', () => {
     ).toBe(true);
   });
 
-  it.each(['emir', 'sima', 'asli'])(
-    'allows the built-in %s personnel account to access every demo region',
-    (member) => {
-      const demoPersonnel = {
-        ...user('personnel'),
-        email: `${member}.personel@rota.demo`,
-      };
+  it.each([
+    'region_manager',
+    'province_manager',
+    'field_manager',
+    'personnel',
+  ] as const)(
+    'allows %s with explicit global scope to access every region',
+    (role) => {
       expect(
         canAccessGeographicScope(
-          demoPersonnel,
-          'Doğu Anadolu',
+          { ...user(role), globalScope: true },
+          'Eastern Anatolia',
           'Erzurum',
           'site-99',
         ),
@@ -40,42 +41,52 @@ describe('canAccessGeographicScope', () => {
     },
   );
 
-  it('does not grant global scope to arbitrary demo-domain personnel', () => {
-    const regularPersonnel = {
-      ...user('personnel'),
-      email: 'another.personel@rota.demo',
-    };
-    expect(canAccessGeographicScope(regularPersonnel, 'Ege', 'İzmir')).toBe(
-      false,
-    );
+  it('does not infer global scope from a demo email address', () => {
+    expect(
+      canAccessGeographicScope(
+        { ...user('personnel'), email: 'emir.personel@rota.demo' },
+        'Aegean',
+        'Izmir',
+      ),
+    ).toBe(false);
   });
 
-  it.each(['region_manager', 'personnel'] as const)(
-    'limits %s to their region',
-    (role) => {
-      expect(canAccessGeographicScope(user(role), 'Marmara', 'Kocaeli')).toBe(
-        true,
-      );
-      expect(canAccessGeographicScope(user(role), 'Aegean', 'Izmir')).toBe(
-        false,
-      );
-    },
-  );
+  it('limits region managers to their region', () => {
+    expect(
+      canAccessGeographicScope(user('region_manager'), 'Marmara', 'Kocaeli'),
+    ).toBe(true);
+    expect(
+      canAccessGeographicScope(user('region_manager'), 'Aegean', 'Izmir'),
+    ).toBe(false);
+  });
 
-  it.each(['province_manager'] as const)(
-    'limits %s to their province',
-    (role) => {
-      expect(canAccessGeographicScope(user(role), 'Marmara', 'Istanbul')).toBe(
-        true,
-      );
-      expect(canAccessGeographicScope(user(role), 'Marmara', 'Kocaeli')).toBe(
-        false,
-      );
-      expect(canAccessGeographicScope(user(role), 'Aegean', 'Izmir')).toBe(
-        false,
-      );
-    },
-  );
+  it('limits ordinary personnel to their assigned site', () => {
+    expect(
+      canAccessGeographicScope(
+        user('personnel'),
+        'Marmara',
+        'Istanbul',
+        'site-1',
+      ),
+    ).toBe(true);
+    expect(
+      canAccessGeographicScope(
+        user('personnel'),
+        'Marmara',
+        'Istanbul',
+        'site-2',
+      ),
+    ).toBe(false);
+  });
+
+  it('limits province managers to their province', () => {
+    expect(
+      canAccessGeographicScope(user('province_manager'), 'Marmara', 'Istanbul'),
+    ).toBe(true);
+    expect(
+      canAccessGeographicScope(user('province_manager'), 'Marmara', 'Kocaeli'),
+    ).toBe(false);
+  });
 
   it('limits field managers to their assigned site', () => {
     expect(

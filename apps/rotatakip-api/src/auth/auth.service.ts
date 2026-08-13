@@ -380,25 +380,27 @@ export class AuthService implements OnModuleInit {
   ): Promise<{ regionId: string; provinceId?: string }> {
     if (!this.prisma) throw new Error('Database is unavailable.');
     const normalizedRegion = regionName.trim();
+    const regionCode = this.scopeCode(normalizedRegion);
     const region = await this.prisma.rotaRegion.upsert({
-      where: { name: normalizedRegion },
+      where: { code: regionCode },
       create: {
         name: normalizedRegion,
-        code: this.scopeCode(normalizedRegion),
+        code: regionCode,
       },
       update: {},
     });
     if (!provinceName?.trim()) return { regionId: region.id };
 
     const normalizedProvince = provinceName.trim();
+    const provinceCode = this.scopeCode(normalizedProvince);
     const province = await this.prisma.rotaProvince.upsert({
       where: {
-        regionId_name: { regionId: region.id, name: normalizedProvince },
+        regionId_code: { regionId: region.id, code: provinceCode },
       },
       create: {
         regionId: region.id,
         name: normalizedProvince,
-        code: this.scopeCode(normalizedProvince),
+        code: provinceCode,
       },
       update: {},
     });
@@ -483,6 +485,7 @@ export class AuthService implements OnModuleInit {
       region: { name: string };
       province: null | { name: string };
       siteId: string | null;
+      isGlobalScope: boolean;
     };
   }): AuthenticatedUser {
     const role = this.fromDatabaseRole(user.role);
@@ -497,6 +500,7 @@ export class AuthService implements OnModuleInit {
       region: user.rotaPersonnelProfile?.region.name,
       province: user.rotaPersonnelProfile?.province?.name,
       siteId: user.rotaPersonnelProfile?.siteId ?? undefined,
+      globalScope: user.rotaPersonnelProfile?.isGlobalScope ?? false,
     };
   }
 

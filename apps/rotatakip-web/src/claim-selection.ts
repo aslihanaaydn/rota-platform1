@@ -2,6 +2,7 @@ export type ClaimableWorkOrder = {
   region?: string;
   province?: string;
   vehicleRequired: boolean;
+  eligibleVehicleIds?: string[];
 };
 
 export type ClaimableVehicle = {
@@ -9,13 +10,13 @@ export type ClaimableVehicle = {
   region: string;
   province?: string;
   status: string;
-  currentPersonnelId?: string;
+  currentWorkOrderId?: string;
 };
 
 export function getEligibleClaimVehicles<T extends ClaimableVehicle>(
   workOrder: ClaimableWorkOrder | undefined,
   vehicles: T[],
-  currentPersonnelId?: string,
+  _currentPersonnelId?: string,
 ): T[] {
   if (!workOrder) return [];
 
@@ -25,21 +26,16 @@ export function getEligibleClaimVehicles<T extends ClaimableVehicle>(
       (!workOrder.province ||
         !vehicle.province ||
         vehicle.province === workOrder.province) &&
-      (vehicle.status === "available" ||
-        vehicle.currentPersonnelId === currentPersonnelId),
+      Boolean(workOrder.eligibleVehicleIds?.includes(vehicle.id)) &&
+      vehicle.status === "available",
   );
 }
 
 export function getInitialClaimVehicleId<T extends ClaimableVehicle>(
   workOrder: ClaimableWorkOrder,
-  eligibleVehicles: T[],
-  currentPersonnelId?: string,
+  _eligibleVehicles: T[],
+  _currentPersonnelId?: string,
 ): string {
-  if (!workOrder.vehicleRequired || !currentPersonnelId) return "";
-
-  return (
-    eligibleVehicles.find(
-      (vehicle) => vehicle.currentPersonnelId === currentPersonnelId,
-    )?.id ?? ""
-  );
+  if (!workOrder.vehicleRequired) return "";
+  return "";
 }

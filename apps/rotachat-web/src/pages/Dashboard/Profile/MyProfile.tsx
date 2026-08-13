@@ -11,6 +11,12 @@ const MyProfile = ({ basicDetails }: MyProfileProps) => {
   const { t } = useTranslation();
   const fullName = basicDetails?.fullName || t("profile.user");
   const initials = fullName.slice(0, 2).toUpperCase();
+  const platformRole = basicDetails?.platformRole;
+  const roleLabel = platformRole
+    ? t(`profile.roles.${platformRole}`)
+    : basicDetails?.chatRole === "admin"
+      ? t("profile.chatRoles.admin")
+      : t("profile.chatRoles.user");
 
   return (
     <>
@@ -33,11 +39,11 @@ const MyProfile = ({ basicDetails }: MyProfileProps) => {
           {basicDetails?.avatar ? (
             <img
               src={basicDetails.avatar}
-              className="rounded-circle avatar-lg img-thumbnail"
+              className="rounded-circle avatar-lg img-thumbnail profile-overview-avatar"
               alt={t("profile.profileImage", { name: fullName })}
             />
           ) : (
-            <span className="avatar-lg rounded-circle img-thumbnail avatar-title bg-primary text-white font-size-24">
+            <span className="avatar-lg rounded-circle img-thumbnail avatar-title bg-primary text-white font-size-24 profile-overview-avatar">
               {initials}
             </span>
           )}
@@ -45,7 +51,7 @@ const MyProfile = ({ basicDetails }: MyProfileProps) => {
 
         <h5 className="font-size-16 mb-1 text-truncate">{fullName}</h5>
         <p className="text-muted font-size-14 text-truncate mb-0">
-          {basicDetails?.title || t("profile.member")}
+          {roleLabel}
         </p>
       </div>
     </>

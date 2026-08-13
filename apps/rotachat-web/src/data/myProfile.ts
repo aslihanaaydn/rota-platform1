@@ -5,6 +5,16 @@ import img2 from "../assets/images/small/img-2.jpg";
 import img4 from "../assets/images/small/img-4.jpg";
 
 export interface BasicDetailsTypes {
+  username?: string;
+  chatRole?: string;
+  accountId?: string;
+  platformRole?: string;
+  personnelId?: string;
+  region?: string;
+  province?: string;
+  siteId?: string;
+  globalScope?: boolean;
+  canClaim?: boolean;
   firstName: string;
   lastName: string;
   title: string;

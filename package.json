@@ -19,6 +19,7 @@
     "build:rotatakip": "npm --workspace @rota/rotachat-client run build && npm --workspace rotatakip-api run build && npm --workspace rotatakip-web run build",
     "test:rotatakip": "npm --workspace @rota/rotachat-client test && npm --workspace rotatakip-api test -- --runInBand && npm --workspace rotatakip-web test",
     "test:rotatakip:persistence": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-rotatakip-persistence.ps1",
+    "test:v0.2-operations": "npm run platform:start && node scripts/verify-v02-operations.mjs",
     "test:rotachat-client:integration": "npm --workspace rotachat-api run prisma:generate && npm --workspace rotachat-api run build && npm --workspace @rota/rotachat-client run build && npm --workspace @rota/rotachat-client run test:integration",
     "test:rotachat-lifecycle": "node scripts/verify-rotachat-lifecycle.mjs",
     "test:rotachat-realtime": "node scripts/verify-rotachat-realtime.mjs",
@@ -51,12 +52,15 @@
   "devDependencies": {
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
-    "concurrently": "^10.0.3"
+    "concurrently": "^10.0.3",
+    "typescript": "5.9.3"
   },
   "overrides": {
     "@nestjs/swagger": {
       "js-yaml": "5.2.3"
-    }
+    },
+    "unzipper": "0.12.5",
+    "uuid": "11.1.1"
   },
   "engines": {
     "node": ">=20.11.0",
