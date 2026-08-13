@@ -319,16 +319,17 @@ describe('WorkOrdersService', () => {
   });
 
   it('keeps one shared vehicle on a multi-person work order', async () => {
-    const workOrder = await service.create({
-      ...createInput(),
-      requiredPersonnelCount: 2,
-      vehicleRequired: true,
-    });
     const firstVehicle = await vehiclesService.create({
       plate: '34 RTA 201',
       model: 'Ford Transit',
       region: 'Marmara',
       province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      requiredPersonnelCount: 2,
+      vehicleRequired: true,
+      eligibleVehicleIds: [firstVehicle.id],
     });
     const secondVehicle = await vehiclesService.create({
       plate: '34 RTA 202',
@@ -386,6 +387,27 @@ describe('WorkOrdersService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('rejects vehicle selection when management did not mark it eligible', async () => {
+    const vehicle = await vehiclesService.create({
+      plate: '34 RTA 213',
+      model: 'Fiat Doblo',
+      region: 'Marmara',
+      province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: false,
+      eligibleVehicleIds: [],
+    });
+
+    await expect(
+      service.claim(workOrder.id, {
+        personnelId: 'personnel_1',
+        vehicleId: vehicle.id,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
   it('allows a pending work order to be claimed', async () => {
     const workOrder = await service.create(createInput());
     const claimed = await service.claim(workOrder.id, {
@@ -424,15 +446,16 @@ describe('WorkOrdersService', () => {
   });
 
   it('claims a vehicle together with a vehicle-required work order', async () => {
-    const workOrder = await service.create({
-      ...createInput(),
-      vehicleRequired: true,
-    });
     const vehicle = await vehiclesService.create({
       plate: '34 RTA 101',
       model: 'Ford Transit',
       region: 'Marmara',
       province: 'Ä°stanbul',
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+      eligibleVehicleIds: [vehicle.id],
     });
 
     await service.claim(workOrder.id, {
@@ -513,20 +536,22 @@ describe('WorkOrdersService', () => {
   });
 
   it('releases a work vehicle when the work is completed', async () => {
-    const first = await service.create({
-      ...createInput(),
-      vehicleRequired: true,
-    });
-    const second = await service.create({
-      ...createInput(),
-      code: 'TM-EF-132202',
-      vehicleRequired: true,
-    });
     const vehicle = await vehiclesService.create({
       plate: '34 RTA 102',
       model: 'Renault Master',
       region: 'Marmara',
       province: createInput().province,
+    });
+    const first = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+      eligibleVehicleIds: [vehicle.id],
+    });
+    const second = await service.create({
+      ...createInput(),
+      code: 'TM-EF-132202',
+      vehicleRequired: true,
+      eligibleVehicleIds: [vehicle.id],
     });
     const personnel = {
       id: 'user_1',
@@ -668,6 +693,191 @@ describe('WorkOrdersService', () => {
     expect(resolved.auditTrail.at(-1)?.action).toBe('reapproval_rejected');
   });
 
+  it('edits the candidate and eligible vehicle pools like the create flow', async () => {
+    const firstVehicle = await vehiclesService.create({
+      plate: '34 RTA 301',
+      model: 'Ford Transit',
+      region: createInput().region,
+      province: createInput().province,
+    });
+    const secondVehicle = await vehiclesService.create({
+      plate: '34 RTA 302',
+      model: 'Renault Master',
+      region: createInput().region,
+      province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      candidatePersonnelIds: ['personnel_1', 'personnel_2'],
+      eligibleVehicleIds: [firstVehicle.id],
+    });
+
+    const updated = await service.update(
+      workOrder.id,
+      {
+        operator: 'vodafone_mobile',
+        workType: 'fault_response',
+        candidatePersonnelIds: ['personnel_2', 'personnel_3'],
+        eligibleVehicleIds: [secondVehicle.id],
+      },
+      {
+        id: 'manager_1',
+        email: 'manager@example.com',
+        role: 'province_manager',
+        region: createInput().region,
+        province: createInput().province,
+      },
+    );
+
+    expect(updated).toMatchObject({
+      operator: 'vodafone_mobile',
+      workType: 'fault_response',
+      eligibleVehicleIds: [secondVehicle.id],
+    });
+    expect(updated.candidates.map(({ personnelId }) => personnelId)).toEqual([
+      'personnel_2',
+      'personnel_3',
+    ]);
+    expect(updated.qualificationRequirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'ISG-TEMEL' }),
+        expect.objectContaining({ code: 'ELEKTRIK-GUVENLIK' }),
+      ]),
+    );
+  });
+
+  it('keeps active personnel selected while allowing new candidates', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      requiredPersonnelCount: 2,
+      candidatePersonnelIds: ['personnel_1', 'personnel_2'],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: createInput().region,
+      province: createInput().province,
+    };
+
+    const updated = await service.update(
+      workOrder.id,
+      { candidatePersonnelIds: ['personnel_1', 'personnel_3'] },
+      manager,
+    );
+    expect(updated.candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personnelId: 'personnel_1',
+          status: 'accepted',
+        }),
+        expect.objectContaining({
+          personnelId: 'personnel_3',
+          status: 'pending',
+        }),
+      ]),
+    );
+    await expect(
+      service.update(
+        workOrder.id,
+        { candidatePersonnelIds: ['personnel_2', 'personnel_3'] },
+        manager,
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('moves an active work order into and out of staffing when the team size changes', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      candidatePersonnelIds: ['personnel_1', 'personnel_2'],
+    });
+    await service.claim(workOrder.id, { personnelId: 'personnel_1' });
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: createInput().region,
+      province: createInput().province,
+    };
+
+    await expect(
+      service.update(
+        workOrder.id,
+        {
+          requiredPersonnelCount: 2,
+          candidatePersonnelIds: ['personnel_1', 'personnel_2'],
+        },
+        manager,
+      ),
+    ).resolves.toMatchObject({
+      requiredPersonnelCount: 2,
+      status: 'staffing',
+    });
+
+    await expect(
+      service.update(
+        workOrder.id,
+        {
+          requiredPersonnelCount: 1,
+          candidatePersonnelIds: ['personnel_1'],
+        },
+        manager,
+      ),
+    ).resolves.toMatchObject({
+      requiredPersonnelCount: 1,
+      status: 'accepted',
+    });
+  });
+
+  it('keeps the active vehicle selected while editing eligible vehicles', async () => {
+    const activeVehicle = await vehiclesService.create({
+      plate: '34 RTA 303',
+      model: 'Ford Transit',
+      region: createInput().region,
+      province: createInput().province,
+    });
+    const alternativeVehicle = await vehiclesService.create({
+      plate: '34 RTA 304',
+      model: 'Fiat Doblo',
+      region: createInput().region,
+      province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+      eligibleVehicleIds: [activeVehicle.id],
+    });
+    await service.claim(workOrder.id, {
+      personnelId: 'personnel_1',
+      vehicleId: activeVehicle.id,
+    });
+    const manager = {
+      id: 'manager_1',
+      email: 'manager@example.com',
+      role: 'province_manager' as const,
+      region: createInput().region,
+      province: createInput().province,
+    };
+
+    await expect(
+      service.update(
+        workOrder.id,
+        { eligibleVehicleIds: [activeVehicle.id, alternativeVehicle.id] },
+        manager,
+      ),
+    ).resolves.toMatchObject({
+      eligibleVehicleIds: [activeVehicle.id, alternativeVehicle.id],
+    });
+    await expect(
+      service.update(
+        workOrder.id,
+        { eligibleVehicleIds: [alternativeVehicle.id] },
+        manager,
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
   it('only lets the creator or a higher authority edit and cancel work', async () => {
     const regionManager = {
       id: 'region_manager_1',
@@ -733,15 +943,16 @@ describe('WorkOrdersService', () => {
   });
 
   it('keeps the assigned vehicle when reapproval is rejected', async () => {
-    const workOrder = await service.create({
-      ...createInput(),
-      vehicleRequired: true,
-    });
     const vehicle = await vehiclesService.create({
       plate: '34 RTA 103',
       model: 'Ford Transit',
       region: 'Marmara',
       province: createInput().province,
+    });
+    const workOrder = await service.create({
+      ...createInput(),
+      vehicleRequired: true,
+      eligibleVehicleIds: [vehicle.id],
     });
     const personnel = {
       id: 'user_1',

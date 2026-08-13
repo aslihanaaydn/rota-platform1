@@ -22,6 +22,8 @@ import { Link } from "react-router-dom";
 import LightBox from "../../../components/LightBox";
 import SharedContactCard from "../../../components/SharedContactCard";
 import UserProfileModal from "../../../components/UserProfileModal";
+import LinkedText from "../../../components/LinkedText";
+import LocationMessageCard from "../../../components/LocationMessageCard";
 
 //images
 import imagePlaceholder from "../../../assets/images/users/user-dummy-img.jpg";
@@ -52,6 +54,10 @@ import { MentionMember, tokenizeMentions } from "../../../utils/mentions";
 import { useTranslation } from "react-i18next";
 import { translateKnownSystemMessage } from "../../../utils/systemMessages";
 import config from "../../../config";
+import {
+  buildLocationMapUrl,
+  parseLocationMessage,
+} from "../../../utils/locationMessages";
 
 interface MentionTextProps {
   text: string;
@@ -77,9 +83,7 @@ const MentionText = ({ text, members }: MentionTextProps) => {
             {segment.text}
           </span>
         ) : (
-          <React.Fragment key={`${index}-${segment.text}`}>
-            {segment.text}
-          </React.Fragment>
+          <LinkedText key={`${index}-${segment.text}`} text={segment.text} />
         ),
       )}
     </>
@@ -87,7 +91,8 @@ const MentionText = ({ text, members }: MentionTextProps) => {
 };
 
 interface MenuProps {
-  canModify: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   isBookmarked: boolean;
   bookmarkLoading: boolean;
   onEdit: () => void;
@@ -104,7 +109,8 @@ interface MenuProps {
 }
 
 const Menu = ({
-  canModify,
+  canEdit,
+  canDelete,
   isBookmarked,
   bookmarkLoading,
   onEdit,
@@ -156,7 +162,7 @@ const Menu = ({
           {t("chat.forward")}{" "}
           <i className="bx bx-share-alt ms-2 text-muted"></i>
         </DropdownItem>
-        {canModify && (
+        {canEdit && (
           <DropdownItem
             className="d-flex align-items-center justify-content-between"
             onClick={onEdit}
@@ -206,7 +212,7 @@ const Menu = ({
             {t("chat.report")} <i className="bx bx-flag text-danger ms-2"></i>
           </DropdownItem>
         )}
-        {canModify && (
+        {canDelete && (
           <DropdownItem
             className="d-flex align-items-center justify-content-between delete-item"
             onClick={onDelete}
@@ -820,7 +826,11 @@ const Message = ({
     : (message.messageType === "system" || isBotMessage) && message.text
       ? translateKnownSystemMessage(message.text, t)
       : message.text;
-  const hasText = Boolean(displayText) && !sharedContactUserId;
+  const sharedLocation = message.isDeleted
+    ? null
+    : parseLocationMessage(displayText);
+  const hasText =
+    Boolean(displayText) && !sharedContactUserId && !sharedLocation;
   const isTyping = false;
 
   const chatUserFullName = chatUserDetails.firstName
@@ -921,7 +931,7 @@ const Message = ({
   };
   const onCopyMessage = async () => {
     const content =
-      message.text ||
+      (sharedLocation ? buildLocationMapUrl(sharedLocation) : message.text) ||
       [
         ...(message.image || []).map(image => image.name),
         ...(message.attachments || []).map(attachment => attachment.name),
@@ -943,7 +953,7 @@ const Message = ({
   };
   const onCreateWorkDraft = () => {
     const content =
-      message.text ||
+      (sharedLocation ? buildLocationMapUrl(sharedLocation) : message.text) ||
       [...(message.image || []), ...(message.attachments || [])]
         .map(item => item.name)
         .filter(Boolean)
@@ -1154,6 +1164,8 @@ const Message = ({
                     </form>
                   ) : sharedContactUserId ? (
                     <SharedContactCard userId={sharedContactUserId} />
+                  ) : sharedLocation ? (
+                    <LocationMessageCard location={sharedLocation} />
                   ) : hasText ? (
                     <p className="mb-0 ctext-content">
                       <MentionText
@@ -1174,7 +1186,8 @@ const Message = ({
                   {/* files message end */}
                 </div>
                 <Menu
-                  canModify={canModify}
+                  canEdit={canModify && !sharedLocation}
+                  canDelete={canModify}
                   onEdit={onStartEdit}
                   onForward={onForwardMessage}
                   onDelete={() => setIsDeleteConfirmOpen(true)}

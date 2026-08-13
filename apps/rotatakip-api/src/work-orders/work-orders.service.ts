@@ -571,10 +571,7 @@ export class WorkOrdersService {
       );
     }
     if (vehicleId && vehicleId !== existingWorkVehicle?.id) {
-      if (
-        workOrder.eligibleVehicleIds.length &&
-        !workOrder.eligibleVehicleIds.includes(vehicleId)
-      ) {
+      if (!workOrder.eligibleVehicleIds.includes(vehicleId)) {
         throw new ForbiddenException(
           'The selected vehicle is not eligible for this work order.',
         );
@@ -613,6 +610,7 @@ export class WorkOrdersService {
         { workOrderId: workOrder.id },
         undefined,
         personnelId,
+        workOrder.vehicleRequired,
       );
     }
     if (vehicleId && !workOrder.activeVehicleIds.includes(vehicleId)) {
@@ -793,26 +791,26 @@ export class WorkOrdersService {
       throw new ForbiddenException(
         'Personnel and field managers cannot edit a work order.',
       );
-    const rawInput = input as Record<string, unknown>;
-    if ('operator' in rawInput || 'workType' in rawInput) {
-      throw new BadRequestException(
-        'Operator and work type cannot be changed after creation.',
-      );
-    }
 
     const workOrder = await this.findOne(id, actor);
     this.assertCreatorOrHigherAuthority(workOrder, actor, 'edit');
     this.validateSchedule(
-      input.plannedStartAt ?? workOrder.plannedStartAt,
-      input.targetCompletionAt ?? workOrder.targetCompletionAt,
+      input.plannedStartAt === null
+        ? undefined
+        : (input.plannedStartAt ?? workOrder.plannedStartAt),
+      input.targetCompletionAt === null
+        ? undefined
+        : (input.targetCompletionAt ?? workOrder.targetCompletionAt),
     );
-    if (
-      input.requiredPersonnelCount !== undefined &&
-      input.requiredPersonnelCount !== workOrder.requiredPersonnelCount &&
-      this.activeAssignments(workOrder).length
-    ) {
+    const activePersonnelIds = this.activeAssignments(workOrder).map(
+      ({ personnelId }) => personnelId,
+    );
+    const previousRequiredPersonnelCount = workOrder.requiredPersonnelCount;
+    const nextRequiredPersonnelCount =
+      input.requiredPersonnelCount ?? workOrder.requiredPersonnelCount;
+    if (nextRequiredPersonnelCount < activePersonnelIds.length) {
       throw new ConflictException(
-        'Required personnel count cannot change after personnel have joined.',
+        'Required personnel count cannot be lower than the active team size.',
       );
     }
     if (
@@ -831,6 +829,8 @@ export class WorkOrdersService {
       'code',
       'title',
       'description',
+      'operator',
+      'workType',
       'region',
       'province',
       'siteId',
@@ -857,15 +857,18 @@ export class WorkOrdersService {
     }
 
     if (input.candidatePersonnelIds !== undefined) {
-      if (this.activeAssignments(workOrder).length) {
-        throw new ConflictException(
-          'Candidate personnel cannot be replaced after personnel have joined.',
-        );
-      }
       const nextIds = this.uniqueIds(input.candidatePersonnelIds);
-      if (nextIds.length < workOrder.requiredPersonnelCount) {
+      if (nextIds.length < nextRequiredPersonnelCount) {
         throw new BadRequestException(
           'Candidate personnel count cannot be lower than the required team size.',
+        );
+      }
+      const removedActivePersonnelIds = activePersonnelIds.filter(
+        (personnelId) => !nextIds.includes(personnelId),
+      );
+      if (removedActivePersonnelIds.length) {
+        throw new ConflictException(
+          'Active personnel must remain selected. Use the handover or withdrawal flow before removing them.',
         );
       }
       changes.candidatePersonnelIds = {
@@ -876,13 +879,18 @@ export class WorkOrdersService {
       };
     }
     if (input.eligibleVehicleIds !== undefined) {
-      if (workOrder.hasActiveVehicle) {
+      const nextIds = this.uniqueIds(input.eligibleVehicleIds);
+      const removedActiveVehicleIds = workOrder.activeVehicleIds.filter(
+        (vehicleId) => !nextIds.includes(vehicleId),
+      );
+      if (removedActiveVehicleIds.length) {
         throw new ConflictException(
-          'Eligible vehicles cannot be replaced while a vehicle is active.',
+          'The active vehicle must remain selected. Release or force-release it before removing it from the eligible list.',
         );
       }
-      const nextIds = this.uniqueIds(input.eligibleVehicleIds);
-      if (workOrder.vehicleRequired && !nextIds.length) {
+      const nextVehicleRequired =
+        input.vehicleRequired ?? workOrder.vehicleRequired;
+      if (nextVehicleRequired && !nextIds.length) {
         throw new BadRequestException(
           'Vehicle-required work orders need at least one eligible vehicle.',
         );
@@ -892,11 +900,81 @@ export class WorkOrdersService {
         next: nextIds,
       };
     }
+    const finalCandidatePersonnelIds =
+      input.candidatePersonnelIds === undefined
+        ? workOrder.candidates
+            .filter(
+              ({ status }) => status !== 'cancelled' && status !== 'declined',
+            )
+            .map(({ personnelId }) => personnelId)
+        : this.uniqueIds(input.candidatePersonnelIds);
+    const finalEligibleVehicleIds =
+      input.eligibleVehicleIds === undefined
+        ? workOrder.eligibleVehicleIds
+        : this.uniqueIds(input.eligibleVehicleIds);
+    const finalVehicleRequired =
+      input.vehicleRequired ?? workOrder.vehicleRequired;
+    if (finalVehicleRequired && !finalEligibleVehicleIds.length) {
+      throw new BadRequestException(
+        'Vehicle-required work orders need at least one eligible vehicle.',
+      );
+    }
+    if (
+      finalCandidatePersonnelIds.length > 0 &&
+      finalCandidatePersonnelIds.length < nextRequiredPersonnelCount
+    ) {
+      throw new BadRequestException(
+        'Candidate personnel count cannot be lower than the required team size.',
+      );
+    }
+    const automaticQualificationCodes = new Set<string>(
+      Object.values(AUTOMATIC_QUALIFICATIONS).map(({ code }) => code),
+    );
+    const qualificationRequirementsChanged =
+      input.qualificationRequirements !== undefined ||
+      input.workType !== undefined ||
+      input.vehicleRequired !== undefined;
+    const nextQualificationRequirements =
+      this.normalizeQualificationRequirements(
+        input.qualificationRequirements ??
+          (workOrder.qualificationRequirements ?? []).filter(
+            ({ code }) => !automaticQualificationCodes.has(code),
+          ),
+        input.workType ?? workOrder.workType,
+        finalVehicleRequired,
+      );
+    if (qualificationRequirementsChanged) {
+      this.validateOperationsInput(nextQualificationRequirements, []);
+      await this.assertCandidateQualifications(
+        finalCandidatePersonnelIds,
+        nextQualificationRequirements,
+      );
+      changes.qualificationRequirements = {
+        previous: workOrder.qualificationRequirements ?? [],
+        next: nextQualificationRequirements,
+      };
+    }
     if (input.checklistItems !== undefined) {
       changes.checklistItems = {
         previous: workOrder.checklistItems.map((item) => item.title),
         next: input.checklistItems.map((item) => item.title.trim()),
       };
+    }
+    if (
+      input.requiredPersonnelCount !== undefined &&
+      input.requiredPersonnelCount !== previousRequiredPersonnelCount
+    ) {
+      const previousStatus = workOrder.status;
+      if (activePersonnelIds.length === 0) {
+        workOrder.status = 'pending';
+      } else if (activePersonnelIds.length < nextRequiredPersonnelCount) {
+        workOrder.status = 'staffing';
+      } else if (workOrder.status === 'staffing') {
+        workOrder.status = 'accepted';
+      }
+      if (previousStatus !== workOrder.status) {
+        changes.status = { previous: previousStatus, next: workOrder.status };
+      }
     }
 
     if (!Object.keys(changes).length) return workOrder;
@@ -932,6 +1010,8 @@ export class WorkOrdersService {
           code: workOrder.code,
           title: workOrder.title,
           description: workOrder.description,
+          operator: workOrder.operator,
+          workType: workOrder.workType,
           regionId: scope.regionId,
           provinceId: scope.provinceId,
           siteId: scope.siteId,
@@ -949,25 +1029,50 @@ export class WorkOrdersService {
             : null,
           priority: workOrder.priority,
           customerApprovalRequired: workOrder.customerApprovalRequired ?? false,
+          status: workOrder.status,
           requiresReapproval: workOrder.requiresReapproval,
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
             : null,
           candidates: candidatePersonnelIds
             ? {
-                deleteMany: {},
-                create: candidatePersonnelIds.map((personnelId) => ({
-                  personnelId,
-                  assignedById: actor.id,
+                deleteMany: {
+                  personnelId: { notIn: candidatePersonnelIds },
+                },
+                upsert: candidatePersonnelIds.map((personnelId) => ({
+                  where: {
+                    workOrderId_personnelId: {
+                      workOrderId: id,
+                      personnelId,
+                    },
+                  },
+                  update: activePersonnelIds.includes(personnelId)
+                    ? { status: 'accepted' as const }
+                    : { status: 'pending' as const, respondedAt: null },
+                  create: {
+                    personnelId,
+                    assignedById: actor.id,
+                    status: activePersonnelIds.includes(personnelId)
+                      ? ('accepted' as const)
+                      : ('pending' as const),
+                  },
                 })),
               }
             : undefined,
           eligibleVehicles: eligibleVehicleIds
             ? {
-                deleteMany: {},
-                create: eligibleVehicleIds.map((vehicleId) => ({
-                  vehicleId,
-                  addedById: actor.id,
+                deleteMany: {
+                  vehicleId: { notIn: eligibleVehicleIds },
+                },
+                upsert: eligibleVehicleIds.map((vehicleId) => ({
+                  where: {
+                    workOrderId_vehicleId: {
+                      workOrderId: id,
+                      vehicleId,
+                    },
+                  },
+                  update: {},
+                  create: { vehicleId, addedById: actor.id },
                 })),
               }
             : undefined,
@@ -981,6 +1086,16 @@ export class WorkOrdersService {
                   required: item.required ?? true,
                   evidenceRequired: item.evidenceRequired ?? false,
                   stage: item.stage ?? 'operational',
+                })),
+              }
+            : undefined,
+          qualificationRequirements: qualificationRequirementsChanged
+            ? {
+                deleteMany: {},
+                create: nextQualificationRequirements.map((item) => ({
+                  code: item.code,
+                  title: item.title,
+                  scope: item.scope,
                 })),
               }
             : undefined,
@@ -1007,8 +1122,27 @@ export class WorkOrdersService {
     }
 
     if (input.candidatePersonnelIds !== undefined) {
+      const existingCandidates = new Map(
+        workOrder.candidates.map((candidate) => [
+          candidate.personnelId,
+          candidate,
+        ]),
+      );
       workOrder.candidates = this.uniqueIds(input.candidatePersonnelIds).map(
-        (personnelId) => ({ personnelId, status: 'pending', createdAt: now }),
+        (personnelId) => {
+          const existing = existingCandidates.get(personnelId);
+          return {
+            personnelId,
+            personnelName: existing?.personnelName,
+            status: activePersonnelIds.includes(personnelId)
+              ? ('accepted' as const)
+              : ('pending' as const),
+            createdAt: existing?.createdAt ?? now,
+            respondedAt: activePersonnelIds.includes(personnelId)
+              ? (existing?.respondedAt ?? now)
+              : undefined,
+          };
+        },
       );
     }
     if (input.eligibleVehicleIds !== undefined) {
@@ -1024,6 +1158,9 @@ export class WorkOrdersService {
         evidenceRequired: item.evidenceRequired ?? false,
         stage: item.stage ?? 'operational',
       }));
+    }
+    if (qualificationRequirementsChanged) {
+      workOrder.qualificationRequirements = nextQualificationRequirements;
     }
     this.refreshSla(workOrder);
     this.appendAudit(workOrder, 'updated', actor, changes);
@@ -1882,7 +2019,6 @@ export class WorkOrdersService {
           const existingWorkVehicle = workOrder.vehicleAssignments[0];
           if (
             claimedVehicleId &&
-            workOrder.eligibleVehicles.length > 0 &&
             !workOrder.eligibleVehicles.some(
               (eligible) => eligible.vehicleId === claimedVehicleId,
             )
@@ -2780,6 +2916,22 @@ export class WorkOrdersService {
         throw new BadRequestException(`${field} must be a valid number.`);
       return value;
     }
+    if (field === 'operator') {
+      if (
+        !WORK_ORDER_OPERATORS.includes(
+          value as (typeof WORK_ORDER_OPERATORS)[number],
+        )
+      )
+        throw new BadRequestException('Invalid operator.');
+      return value;
+    }
+    if (field === 'workType') {
+      if (
+        !WORK_ORDER_TYPES.includes(value as (typeof WORK_ORDER_TYPES)[number])
+      )
+        throw new BadRequestException('Invalid work type.');
+      return value;
+    }
     if (field === 'requiredPersonnelCount') {
       if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 20)
         throw new BadRequestException(
@@ -2787,9 +2939,9 @@ export class WorkOrdersService {
         );
       return value;
     }
-    if (field === 'vehicleRequired') {
+    if (field === 'vehicleRequired' || field === 'customerApprovalRequired') {
       if (typeof value !== 'boolean')
-        throw new BadRequestException('vehicleRequired must be a boolean.');
+        throw new BadRequestException(`${field} must be a boolean.`);
       return value;
     }
     if (field === 'plannedStartAt' || field === 'targetCompletionAt') {

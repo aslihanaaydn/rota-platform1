@@ -299,6 +299,8 @@ export interface UpdateWorkOrderInput {
   code?: string;
   title?: string;
   description?: string;
+  operator?: WorkOrderOperator;
+  workType?: WorkOrderType;
   region?: string;
   province?: string;
   siteId?: string;
@@ -311,8 +313,8 @@ export interface UpdateWorkOrderInput {
   candidatePersonnelIds?: string[];
   eligibleVehicleIds?: string[];
   checklistItems?: CreateWorkOrderChecklistItemInput[];
-  plannedStartAt?: string;
-  targetCompletionAt?: string;
+  plannedStartAt?: string | null;
+  targetCompletionAt?: string | null;
   priority?: WorkOrderPriority;
   qualificationRequirements?: WorkOrderQualification[];
   materials?: Array<{ name: string; unit: string; plannedAmount: number }>;

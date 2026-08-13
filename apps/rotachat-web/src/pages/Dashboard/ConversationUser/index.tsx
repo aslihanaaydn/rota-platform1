@@ -33,6 +33,7 @@ import {
   deleteMessage as deleteMessageApi,
   getManagementConversation,
   markMessageAsUnread as markMessageAsUnreadApi,
+  sendMessage as sendMessageApi,
   updateMessage as updateMessageApi,
 } from "../../../api/chats";
 import {
@@ -248,7 +249,7 @@ const Index = ({ isChannel }: IndexProps) => {
     dispatch(getChannels());
   }, [activeConversationId, chatUserDetails.id, dispatch]);
 
-  const onSend = (data: any) => {
+  const onSend = async (data: any) => {
     const clientMessageId = createClientMessageId();
     const replyTarget = data.replyOf || replyData;
     const replyToMessageId =
@@ -279,6 +280,19 @@ const Index = ({ isChannel }: IndexProps) => {
 
     setRealtimeError("");
     stopTyping();
+
+    if (data.awaitCreatedMessage) {
+      try {
+        const createdMessage = await sendMessageApi(params);
+        refreshCurrentConversation();
+        setReplyData(null);
+        return createdMessage;
+      } catch (error) {
+        const message = String(error || "Message could not be sent");
+        setRealtimeError(message);
+        throw error;
+      }
+    }
 
     if (data.files?.length) {
       sendWithRestFallback();
@@ -313,6 +327,7 @@ const Index = ({ isChannel }: IndexProps) => {
     }
 
     setReplyData(null);
+    return null;
   };
 
   useEffect(() => {
@@ -766,6 +781,7 @@ const Index = ({ isChannel }: IndexProps) => {
         replyData={replyData}
         onSetReplyData={onSetReplyData}
         chatUserDetails={activeChatDetails}
+        conversationId={String(activeConversationId)}
         mentionMembers={mentionMembers}
         draftKey={`${currentAuthUser?.id || "anonymous"}:${activeConversationId || "none"}`}
         canSend={canSendMessage}

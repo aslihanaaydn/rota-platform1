@@ -23,6 +23,7 @@ export interface RotaWorkOrder {
   staffingComplete?: boolean;
   hasActiveVehicle?: boolean;
   activeVehicleIds?: string[];
+  eligibleVehicleIds?: string[];
   assignments?: Array<{
     personnelId: string;
     personnelName?: string;

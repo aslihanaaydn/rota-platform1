@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Form, Input } from "reactstrap";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Form, Input } from "reactstrap";
 import { Alert } from "../../../../components/StableReactstrap";
 
 // components
@@ -10,6 +10,7 @@ import MoreMenu from "./MoreMenu";
 import Reply from "./Reply";
 import ShareContactModal from "./ShareContactModal";
 import CameraCaptureModal from "./CameraCaptureModal";
+import LocationShareModal from "./LocationShareModal";
 import { createSharedContactMessage } from "../../../../utils/sharedContact";
 import {
   clearMessageDraft,
@@ -46,7 +47,16 @@ import {
   toggleArchiveContact,
   toggleConversationMute,
   toggleFavouriteContact,
+  updateMessage as updateMessageApi,
 } from "../../../../api/chats";
+import {
+  createLocationMessage,
+  isLiveLocationActive,
+  LiveLocationSession,
+  parseLiveLocationSession,
+  serializeLiveLocationSession,
+  SharedLocationMessage,
+} from "../../../../utils/locationMessages";
 
 // interface
 import { MessagesTypes } from "../../../../data/messages";
@@ -68,11 +78,12 @@ const ALLOWED_ATTACHMENT_TYPES = new Set([
 ]);
 
 interface IndexProps {
-  onSend: (data: any) => void;
+  onSend: (data: any) => Promise<any>;
   onTyping: (value: string) => void;
   replyData: null | MessagesTypes | undefined;
   onSetReplyData: (reply: null | MessagesTypes | undefined) => void;
   chatUserDetails: any;
+  conversationId: string;
   draftKey: string;
   mentionMembers?: MentionMember[];
   canSend?: boolean;
@@ -87,6 +98,7 @@ const Index = ({
   replyData,
   onSetReplyData,
   chatUserDetails,
+  conversationId,
   draftKey,
   mentionMembers = [],
   canSend = true,
@@ -125,6 +137,169 @@ const Index = ({
     useState<RotaSlashCommandResult | null>(null);
   const [commandError, setCommandError] = useState("");
   const [commandLoading, setCommandLoading] = useState(false);
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+  const [isLocationLoading, setIsLocationLoading] = useState(false);
+  const [liveLocationSession, setLiveLocationSession] =
+    useState<LiveLocationSession | null>(null);
+  const liveLocationSessionRef = useRef<LiveLocationSession | null>(null);
+  const liveLocationWatchRef = useRef<number | null>(null);
+  const liveLocationExpiryRef = useRef<number | null>(null);
+  const lastLiveLocationUpdateRef = useRef(0);
+  const liveLocationStorageKey = `rotachat:live-location:${draftKey.split(":")[0] || "anonymous"}`;
+
+  const clearLiveLocationTracking = useCallback(() => {
+    if (liveLocationWatchRef.current !== null) {
+      navigator.geolocation?.clearWatch(liveLocationWatchRef.current);
+      liveLocationWatchRef.current = null;
+    }
+    if (liveLocationExpiryRef.current !== null) {
+      window.clearTimeout(liveLocationExpiryRef.current);
+      liveLocationExpiryRef.current = null;
+    }
+  }, []);
+
+  const saveLiveLocationSession = useCallback(
+    (session: LiveLocationSession | null) => {
+      liveLocationSessionRef.current = session;
+      setLiveLocationSession(session);
+      if (session) {
+        localStorage.setItem(
+          liveLocationStorageKey,
+          serializeLiveLocationSession(session),
+        );
+      } else {
+        localStorage.removeItem(liveLocationStorageKey);
+      }
+    },
+    [liveLocationStorageKey],
+  );
+
+  const publishLiveLocation = useCallback(
+    async (position: GeolocationPosition) => {
+      const session = liveLocationSessionRef.current;
+      const now = Date.now();
+      if (
+        !session ||
+        !isLiveLocationActive(session, now) ||
+        now - lastLiveLocationUpdateRef.current < 15000
+      ) {
+        return;
+      }
+
+      lastLiveLocationUpdateRef.current = now;
+      const nextSession: LiveLocationSession = {
+        ...session,
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: Number.isFinite(position.coords.accuracy)
+          ? position.coords.accuracy
+          : null,
+        updatedAt: new Date(now).toISOString(),
+      };
+
+      try {
+        await updateMessageApi(
+          nextSession.conversationId,
+          nextSession.messageId,
+          createLocationMessage(nextSession),
+        );
+        saveLiveLocationSession(nextSession);
+      } catch (error) {
+        setSelectionError(String(error || t("chat.liveLocationUpdateFailed")));
+      }
+    },
+    [saveLiveLocationSession, t],
+  );
+
+  const startLiveLocationTracking = useCallback(
+    (session: LiveLocationSession) => {
+      clearLiveLocationTracking();
+      liveLocationSessionRef.current = session;
+      lastLiveLocationUpdateRef.current = 0;
+
+      liveLocationWatchRef.current = navigator.geolocation.watchPosition(
+        position => void publishLiveLocation(position),
+        () => setSelectionError(t("chat.locationPermissionDenied")),
+        {
+          enableHighAccuracy: true,
+          maximumAge: 10000,
+          timeout: 15000,
+        },
+      );
+
+      const remainingMs = Math.max(
+        0,
+        new Date(session.expiresAt!).getTime() - Date.now(),
+      );
+      liveLocationExpiryRef.current = window.setTimeout(() => {
+        const current = liveLocationSessionRef.current;
+        if (!current) {
+          return;
+        }
+
+        clearLiveLocationTracking();
+        const endedSession = {
+          ...current,
+          stoppedAt: new Date().toISOString(),
+        };
+        saveLiveLocationSession(null);
+        void updateMessageApi(
+          endedSession.conversationId,
+          endedSession.messageId,
+          createLocationMessage(endedSession),
+        ).catch(() => undefined);
+      }, remainingMs);
+    },
+    [
+      clearLiveLocationTracking,
+      publishLiveLocation,
+      saveLiveLocationSession,
+      t,
+    ],
+  );
+
+  const stopLiveLocation = useCallback(async () => {
+    const session = liveLocationSessionRef.current;
+    if (!session) {
+      return;
+    }
+
+    clearLiveLocationTracking();
+    const endedSession = {
+      ...session,
+      stoppedAt: new Date().toISOString(),
+    };
+    saveLiveLocationSession(null);
+
+    try {
+      await updateMessageApi(
+        endedSession.conversationId,
+        endedSession.messageId,
+        createLocationMessage(endedSession),
+      );
+    } catch (error) {
+      setSelectionError(String(error || t("chat.liveLocationUpdateFailed")));
+    }
+  }, [clearLiveLocationTracking, saveLiveLocationSession, t]);
+
+  useEffect(() => {
+    const storedSession = parseLiveLocationSession(
+      localStorage.getItem(liveLocationStorageKey),
+    );
+    if (storedSession && isLiveLocationActive(storedSession)) {
+      saveLiveLocationSession(storedSession);
+      startLiveLocationTracking(storedSession);
+    } else {
+      localStorage.removeItem(liveLocationStorageKey);
+    }
+
+    return clearLiveLocationTracking;
+  }, [
+    clearLiveLocationTracking,
+    liveLocationStorageKey,
+    saveLiveLocationSession,
+    startLiveLocationTracking,
+  ]);
   useEffect(() => {
     void getSlashCommands()
       .then(setSlashCommands)
@@ -476,7 +651,7 @@ const Index = ({
     setSharedContact(null);
     setSelectionError("");
     setemojiPicker(false);
-    onSend(data);
+    void onSend(data);
   };
 
   const onClearMedia = () => {
@@ -488,10 +663,6 @@ const Index = ({
   const [isShareContactOpen, setIsShareContactOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
-  const appendText = (value: string) => {
-    const nextText = [text?.trim(), value].filter(Boolean).join("\n");
-    updateText(nextText);
-  };
   const onShareContact = (contact: any) => {
     updateText("", false);
     onTyping("");
@@ -522,19 +693,109 @@ const Index = ({
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      position => {
-        const latitude = position.coords.latitude.toFixed(6);
-        const longitude = position.coords.longitude.toFixed(6);
-        appendText(
-          `${t("chat.locationLabel")}: https://www.google.com/maps?q=${latitude},${longitude}`,
-        );
-        setSelectionError("");
-        setIsOpen(false);
-      },
-      () => setSelectionError(t("chat.locationPermissionDenied")),
-      { enableHighAccuracy: true, timeout: 10000 },
+    setSelectionError("");
+    setIsOpen(false);
+    setIsLocationModalOpen(true);
+  };
+
+  const getCurrentPosition = () =>
+    new Promise<GeolocationPosition>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 15000,
+      });
+    });
+
+  const isGeolocationError = (error: unknown) =>
+    Boolean(
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      typeof (error as { code?: unknown }).code === "number",
     );
+
+  const locationFromPosition = (
+    position: GeolocationPosition,
+    mode: "static" | "live",
+    expiresAt: string | null,
+  ): SharedLocationMessage => {
+    const now = new Date().toISOString();
+    return {
+      mode,
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: Number.isFinite(position.coords.accuracy)
+        ? position.coords.accuracy
+        : null,
+      startedAt: now,
+      updatedAt: now,
+      expiresAt,
+      stoppedAt: null,
+    };
+  };
+
+  const shareCurrentLocation = async () => {
+    try {
+      setIsLocationLoading(true);
+      const position = await getCurrentPosition();
+      const location = locationFromPosition(position, "static", null);
+      await onSend({
+        text: createLocationMessage(location),
+        awaitCreatedMessage: true,
+      });
+      setSelectionError("");
+      setIsLocationModalOpen(false);
+    } catch (error) {
+      setSelectionError(
+        isGeolocationError(error)
+          ? t("chat.locationPermissionDenied")
+          : String(error || t("chat.locationShareFailed")),
+      );
+    } finally {
+      setIsLocationLoading(false);
+    }
+  };
+
+  const shareLiveLocation = async (durationMinutes: number) => {
+    try {
+      setIsLocationLoading(true);
+      if (liveLocationSessionRef.current) {
+        await stopLiveLocation();
+      }
+
+      const position = await getCurrentPosition();
+      const expiresAt = new Date(
+        Date.now() + durationMinutes * 60 * 1000,
+      ).toISOString();
+      const location = locationFromPosition(position, "live", expiresAt);
+      const createdMessage = await onSend({
+        text: createLocationMessage(location),
+        awaitCreatedMessage: true,
+      });
+      const messageId = String(createdMessage?.id || createdMessage?.mId || "");
+      if (!messageId) {
+        throw new Error(t("chat.locationShareFailed"));
+      }
+
+      const session: LiveLocationSession = {
+        ...location,
+        conversationId,
+        messageId,
+      };
+      saveLiveLocationSession(session);
+      startLiveLocationTracking(session);
+      setSelectionError("");
+      setIsLocationModalOpen(false);
+    } catch (error) {
+      setSelectionError(
+        isGeolocationError(error)
+          ? t("chat.locationPermissionDenied")
+          : String(error || t("chat.locationShareFailed")),
+      );
+    } finally {
+      setIsLocationLoading(false);
+    }
   };
   const onStartRecording = () => {
     setIsOpen(false);
@@ -760,6 +1021,30 @@ const Index = ({
         </Alert>
       ) : null}
 
+      {liveLocationSession && (
+        <Alert
+          color="success"
+          className="live-location-sharing-alert font-size-12 mt-2 mb-0"
+        >
+          <span className="live-location-sharing-copy">
+            <i className="bx bx-broadcast" aria-hidden="true" />
+            <span>
+              <strong>{t("chat.liveLocationSharing")}</strong>
+              <small>{t("chat.liveLocationSharingDescription")}</small>
+            </span>
+          </span>
+          <Button
+            type="button"
+            color="danger"
+            size="sm"
+            outline
+            onClick={() => void stopLiveLocation()}
+          >
+            {t("chat.stopLiveLocation")}
+          </Button>
+        </Alert>
+      )}
+
       {selectionError && (
         <Alert color="danger" className="font-size-12 mt-2 mb-0">
           {selectionError}
@@ -826,6 +1111,17 @@ const Index = ({
         isOpen={isCameraOpen}
         onClose={() => setIsCameraOpen(false)}
         onCapture={file => onSelectImages([file])}
+      />
+      <LocationShareModal
+        isOpen={isLocationModalOpen}
+        isLoading={isLocationLoading}
+        onClose={() => {
+          if (!isLocationLoading) {
+            setIsLocationModalOpen(false);
+          }
+        }}
+        onShareCurrent={() => void shareCurrentLocation()}
+        onShareLive={duration => void shareLiveLocation(duration)}
       />
       <Input
         innerRef={nativeCameraInputRef}

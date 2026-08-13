@@ -292,7 +292,9 @@ type WorkOrder = {
   title: string;
   description: string;
   operator: string;
+  operatorCode: string;
   workType: string;
+  workTypeCode: string;
   location: string;
   status: WorkStatus;
   priority: WorkPriority;
@@ -313,6 +315,13 @@ type WorkOrder = {
   hasActiveVehicle: boolean;
   activeVehicleIds: string[];
   eligibleVehicleIds: string[];
+  candidates: Array<{
+    personnelId: string;
+    personnelName?: string;
+    status: "pending" | "accepted" | "declined" | "expired" | "cancelled";
+    createdAt: string;
+    respondedAt?: string;
+  }>;
   assignments: Array<{
     personnelId: string;
     personnelName?: string;
@@ -464,6 +473,13 @@ type ApiWorkOrder = {
   hasActiveVehicle?: boolean;
   activeVehicleIds?: string[];
   eligibleVehicleIds?: string[];
+  candidates?: Array<{
+    personnelId: string;
+    personnelName?: string;
+    status: "pending" | "accepted" | "declined" | "expired" | "cancelled";
+    createdAt: string;
+    respondedAt?: string;
+  }>;
   assignments?: Array<{
     personnelId: string;
     personnelName?: string;
@@ -610,7 +626,9 @@ function toUiWorkOrder(
     title: workOrder.title,
     description: workOrder.description,
     operator: operatorLabels[workOrder.operator] ?? workOrder.operator,
+    operatorCode: workOrder.operator,
     workType: localizedLabel(workTypeLabels, workOrder.workType, text),
+    workTypeCode: workOrder.workType,
     location: workOrder.address || workOrder.province,
     status: apiStatusToUiStatus[workOrder.status] ?? "waiting",
     priority: workOrder.priority ?? "medium",
@@ -640,6 +658,7 @@ function toUiWorkOrder(
     hasActiveVehicle: workOrder.hasActiveVehicle ?? false,
     activeVehicleIds: workOrder.activeVehicleIds ?? [],
     eligibleVehicleIds: workOrder.eligibleVehicleIds ?? [],
+    candidates: workOrder.candidates ?? [],
     assignments: workOrder.assignments ?? [],
     createdBy: workOrder.createdBy,
     createdByRole: workOrder.createdByRole,
@@ -891,6 +910,7 @@ function WorkOrderDetailDialog({
   workOrder,
   sites,
   personnel,
+  vehicles,
   accessToken,
   actorPersonnelId,
   canEdit,
@@ -902,6 +922,7 @@ function WorkOrderDetailDialog({
   workOrder: WorkOrder;
   sites: SiteRecord[];
   personnel: PersonnelRecord[];
+  vehicles: ApiVehicle[];
   accessToken: string;
   actorPersonnelId?: string;
   canEdit: boolean;
@@ -913,6 +934,41 @@ function WorkOrderDetailDialog({
   const { text, formatDate } = useUiPreferences();
   const [isEditing, setIsEditing] = useState(false);
   const [siteId, setSiteId] = useState(workOrder.siteId);
+  const [editOperator, setEditOperator] = useState(workOrder.operatorCode);
+  const [editWorkType, setEditWorkType] = useState(workOrder.workTypeCode);
+  const [editRequiredPersonnelCount, setEditRequiredPersonnelCount] = useState(
+    workOrder.requiredPersonnelCount,
+  );
+  const [editVehicleRequired, setEditVehicleRequired] = useState(
+    workOrder.vehicleRequired,
+  );
+  const [editCustomerApprovalRequired, setEditCustomerApprovalRequired] =
+    useState(workOrder.customerApprovalRequired ?? false);
+  const [editDeadlineEnabled, setEditDeadlineEnabled] = useState(
+    Boolean(workOrder.targetCompletionAt),
+  );
+  const [editCandidatePersonnelIds, setEditCandidatePersonnelIds] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set([
+        ...workOrder.activePersonnelIds,
+        ...workOrder.candidates
+          .filter(({ status }) => !["declined", "cancelled"].includes(status))
+          .map(({ personnelId }) => personnelId),
+      ]),
+    ),
+  );
+  const [editEligibleVehicleIds, setEditEligibleVehicleIds] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set([...workOrder.activeVehicleIds, ...workOrder.eligibleVehicleIds]),
+    ),
+  );
+  const [editAssignmentPicker, setEditAssignmentPicker] = useState<
+    "personnel" | "vehicle" | null
+  >(null);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [updatingChecklistItemId, setUpdatingChecklistItemId] = useState<
@@ -927,6 +983,131 @@ function WorkOrderDetailDialog({
         ]),
       ),
   );
+  const selectedEditSite = sites.find((site) => site.id === siteId);
+  const automaticQualificationCodes = new Set([
+    "ISG-TEMEL",
+    "EHLIYET-B",
+    "YANICI-MADDE-GUVENLIK",
+    "ELEKTRIK-GUVENLIK",
+    "BAKIM-TEKNIK",
+  ]);
+  const editQualificationRequirements = [
+    ...getAutomaticQualifications(editWorkType, editVehicleRequired),
+    ...workOrder.qualificationRequirements.filter(
+      ({ code }) => !automaticQualificationCodes.has(code),
+    ),
+  ].filter(
+    (item, index, items) =>
+      items.findIndex(({ code }) => code === item.code) === index,
+  );
+  const validQualificationCodes = (person: PersonnelRecord) =>
+    new Set(
+      (person.qualifications ?? [])
+        .filter(
+          (qualification) =>
+            Boolean(qualification.verifiedAt) &&
+            (!qualification.expiresAt ||
+              new Date(qualification.expiresAt).getTime() > Date.now()),
+        )
+        .map(({ code }) => code),
+    );
+  const editPersonnelItems: AssignmentPickerItem[] = personnel
+    .filter(({ role }) => role === "personnel")
+    .filter(
+      (person) =>
+        Boolean(selectedEditSite) &&
+        (person.globalScope ||
+          (person.region === selectedEditSite?.region &&
+            (!person.province ||
+              person.province === selectedEditSite.province) &&
+            (!person.siteId || person.siteId === selectedEditSite.id))),
+    )
+    .map((person) => {
+      const validCodes = validQualificationCodes(person);
+      const missingQualifications = editQualificationRequirements
+        .filter(
+          ({ code, scope }) =>
+            (scope ?? "every_member") === "every_member" &&
+            !validCodes.has(code),
+        )
+        .map(({ title }) => title);
+      const isActiveHere = workOrder.activePersonnelIds.includes(person.id);
+      return {
+        id: person.id,
+        title: person.name,
+        subtitle: `${person.email} · ${person.province ?? person.region}`,
+        statusLabel: isActiveHere
+          ? text("Bu işte aktif", "Active in this work")
+          : localizedLabel(personnelStatusLabels, person.status, text),
+        activeWorkCount: isActiveHere
+          ? 1
+          : person.status === "available"
+            ? 0
+            : 1,
+        unavailable:
+          !isActiveHere &&
+          (person.status !== "available" || missingQualifications.length > 0),
+        qualifications: (person.qualifications ?? []).map(({ title }) => title),
+        matchingQualifications: editQualificationRequirements
+          .filter(({ code }) => validCodes.has(code))
+          .map(({ title }) => title),
+        missingQualifications,
+      };
+    });
+  const editVehicleItems: AssignmentPickerItem[] = vehicles
+    .filter(
+      (vehicle) =>
+        Boolean(selectedEditSite) &&
+        vehicle.region === selectedEditSite?.region &&
+        (!vehicle.province || vehicle.province === selectedEditSite.province) &&
+        (!vehicle.siteId || vehicle.siteId === selectedEditSite.id),
+    )
+    .map((vehicle) => {
+      const isActiveHere = workOrder.activeVehicleIds.includes(vehicle.id);
+      return {
+        id: vehicle.id,
+        title: vehicle.plate,
+        subtitle: `${vehicle.model} · ${vehicle.province ?? vehicle.region}`,
+        statusLabel: isActiveHere
+          ? text("Bu işte aktif", "Active in this work")
+          : vehicle.status === "available"
+            ? text("Müsait", "Available")
+            : text("Başka işte", "In another work"),
+        activeWorkCount: vehicle.status === "available" ? 0 : 1,
+        unavailable: !isActiveHere && vehicle.status !== "available",
+      };
+    });
+
+  const resetEditForm = () => {
+    setSiteId(workOrder.siteId);
+    setEditOperator(workOrder.operatorCode);
+    setEditWorkType(workOrder.workTypeCode);
+    setEditRequiredPersonnelCount(workOrder.requiredPersonnelCount);
+    setEditVehicleRequired(workOrder.vehicleRequired);
+    setEditCustomerApprovalRequired(
+      workOrder.customerApprovalRequired ?? false,
+    );
+    setEditDeadlineEnabled(Boolean(workOrder.targetCompletionAt));
+    setEditCandidatePersonnelIds(
+      Array.from(
+        new Set([
+          ...workOrder.activePersonnelIds,
+          ...workOrder.candidates
+            .filter(({ status }) => !["declined", "cancelled"].includes(status))
+            .map(({ personnelId }) => personnelId),
+        ]),
+      ),
+    );
+    setEditEligibleVehicleIds(
+      Array.from(
+        new Set([
+          ...workOrder.activeVehicleIds,
+          ...workOrder.eligibleVehicleIds,
+        ]),
+      ),
+    );
+    setEditAssignmentPicker(null);
+  };
 
   const updateChecklistItem = async (
     item: WorkOrderChecklistItem,
@@ -1055,9 +1236,20 @@ function WorkOrderDetailDialog({
       setError(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
-    const requiredPersonnelCount = Number(form.get("personnelCount"));
-    const vehicleRequired = form.get("vehicleRequired") === "on";
-    const targetCompletionValue = String(form.get("targetCompletionAt") ?? "");
+    const requiredPersonnelCount = editRequiredPersonnelCount;
+    const vehicleRequired = editVehicleRequired;
+    const targetCompletionValue = editDeadlineEnabled
+      ? String(form.get("targetCompletionAt") ?? "")
+      : "";
+    if (editDeadlineEnabled && !targetCompletionValue) {
+      setError(
+        text(
+          "Hedef bitiş etkinse geçerli bir tarih seçin.",
+          "Select a valid target date when the deadline is enabled.",
+        ),
+      );
+      return;
+    }
     if (
       targetCompletionValue &&
       new Date(targetCompletionValue) <= new Date()
@@ -1066,6 +1258,47 @@ function WorkOrderDetailDialog({
         text(
           "Hedef bitiş gelecekte olmalıdır.",
           "Target completion must be in the future.",
+        ),
+      );
+      return;
+    }
+    if (editCandidatePersonnelIds.length < requiredPersonnelCount) {
+      setError(
+        text(
+          "Gerekli ekip sayısı kadar aday personel seçin.",
+          "Select at least as many candidates as the required team size.",
+        ),
+      );
+      return;
+    }
+    if (vehicleRequired && editEligibleVehicleIds.length === 0) {
+      setError(
+        text(
+          "Araç zorunlu iş için en az bir uygun araç seçin.",
+          "Select at least one eligible vehicle for a vehicle-required work order.",
+        ),
+      );
+      return;
+    }
+    const selectedEditPersonnel = personnel.filter(({ id }) =>
+      editCandidatePersonnelIds.includes(id),
+    );
+    const uncoveredTeamRequirements = editQualificationRequirements
+      .filter(({ scope }) => scope === "at_least_one")
+      .filter(({ code }) =>
+        selectedEditPersonnel.every(
+          (person) => !validQualificationCodes(person).has(code),
+        ),
+      );
+    if (uncoveredTeamRequirements.length) {
+      setError(
+        text(
+          `Seçilen ekip şu yetkinlikleri kapsamıyor: ${uncoveredTeamRequirements
+            .map(({ title }) => title)
+            .join(", ")}`,
+          `The selected team does not cover: ${uncoveredTeamRequirements
+            .map(({ title }) => title)
+            .join(", ")}`,
         ),
       );
       return;
@@ -1083,6 +1316,8 @@ function WorkOrderDetailDialog({
         body: JSON.stringify({
           title: String(form.get("title")),
           description: String(form.get("description")),
+          operator: editOperator,
+          workType: editWorkType,
           priority: String(form.get("priority") || "medium"),
           region: site.region,
           province: site.province,
@@ -1093,7 +1328,11 @@ function WorkOrderDetailDialog({
           longitude: site.longitude,
           requiredPersonnelCount,
           vehicleRequired,
-          ...(targetCompletionValue
+          customerApprovalRequired: editCustomerApprovalRequired,
+          candidatePersonnelIds: editCandidatePersonnelIds,
+          eligibleVehicleIds: editEligibleVehicleIds,
+          qualificationRequirements: editQualificationRequirements,
+          ...(editDeadlineEnabled && targetCompletionValue
             ? {
                 plannedStartAt:
                   workOrder.plannedStartAt ?? new Date().toISOString(),
@@ -1101,7 +1340,7 @@ function WorkOrderDetailDialog({
                   targetCompletionValue,
                 ).toISOString(),
               }
-            : {}),
+            : { plannedStartAt: null, targetCompletionAt: null }),
         }),
       });
       const result = (await response.json()) as
@@ -1178,11 +1417,45 @@ function WorkOrderDetailDialog({
             </label>
             <div className="form-grid">
               <label className="field">
+                <span>{text("Operatör", "Operator")}</span>
+                <select
+                  value={editOperator}
+                  onChange={(event) => setEditOperator(event.target.value)}
+                >
+                  {Object.entries(operatorLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{text("İş tipi", "Work type")}</span>
+                <select
+                  value={editWorkType}
+                  onChange={(event) => setEditWorkType(event.target.value)}
+                >
+                  {Object.entries(workTypeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {text(label[0], label[1])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
                 <span>{text("Saha", "Site")}</span>
                 <select
                   name="siteId"
                   value={siteId}
-                  onChange={(event) => setSiteId(event.target.value)}
+                  disabled={
+                    workOrder.activePersonnelIds.length > 0 ||
+                    workOrder.activeVehicleIds.length > 0
+                  }
+                  onChange={(event) => {
+                    setSiteId(event.target.value);
+                    setEditCandidatePersonnelIds([]);
+                    setEditEligibleVehicleIds([]);
+                  }}
                 >
                   {sites.map((site) => (
                     <option key={site.id} value={site.id}>
@@ -1208,38 +1481,149 @@ function WorkOrderDetailDialog({
                 <input
                   name="personnelCount"
                   type="number"
-                  min="1"
+                  min={Math.max(1, workOrder.activePersonnelIds.length)}
                   max="20"
-                  defaultValue={workOrder.requiredPersonnelCount}
+                  value={editRequiredPersonnelCount}
+                  onChange={(event) =>
+                    setEditRequiredPersonnelCount(Number(event.target.value))
+                  }
+                  required
                 />
               </label>
             </div>
-            <div className="schedule-fields">
-              <label className="field">
-                <span>{text("Hedef bitiş", "Target completion")}</span>
-                <input
-                  name="targetCompletionAt"
-                  type="datetime-local"
-                  defaultValue={toDateTimeLocalValue(
-                    workOrder.targetCompletionAt,
-                  )}
-                />
-              </label>
-            </div>
-            <label className="field vehicle-required-field">
-              <span>{text("Araç gereksinimi", "Vehicle requirement")}</span>
-              <span className="checkbox-line">
-                <input
-                  name="vehicleRequired"
-                  type="checkbox"
-                  defaultChecked={workOrder.vehicleRequired}
-                />{" "}
+            {(workOrder.activePersonnelIds.length > 0 ||
+              workOrder.activeVehicleIds.length > 0) && (
+              <div className="work-detail-warning">
                 {text(
-                  "Bu iş için araç zorunlu",
-                  "A vehicle is required for this work",
+                  "Aktif personel ve kullanılan araç seçimde kilitlidir. Bunları kaldırmak için önce iş devri veya araç bırakma akışını tamamlayın.",
+                  "Active personnel and the current vehicle are locked. Complete the handover or vehicle-release flow before removing them.",
                 )}
-              </span>
-            </label>
+              </div>
+            )}
+            <section className="form-option-panel schedule-option-panel">
+              <label className="checkbox-line schedule-toggle">
+                <input
+                  type="checkbox"
+                  checked={editDeadlineEnabled}
+                  onChange={(event) =>
+                    setEditDeadlineEnabled(event.target.checked)
+                  }
+                />
+                <span>
+                  <strong>
+                    {text("Hedef bitiş tarihi ekle", "Add target date")}
+                  </strong>
+                  <small>
+                    {text(
+                      "Tarih kullanılmayacaksa kapatabilirsiniz.",
+                      "Turn this off when no deadline is needed.",
+                    )}
+                  </small>
+                </span>
+              </label>
+              {editDeadlineEnabled && (
+                <label className="field schedule-fields">
+                  <span>{text("Hedef bitiş", "Target completion")}</span>
+                  <input
+                    name="targetCompletionAt"
+                    type="datetime-local"
+                    defaultValue={toDateTimeLocalValue(
+                      workOrder.targetCompletionAt,
+                    )}
+                    required
+                  />
+                </label>
+              )}
+            </section>
+            <div className="assignment-launch-grid">
+              <section className="assignment-launch-card">
+                <span className="assignment-launch-icon">
+                  <Users size={21} />
+                </span>
+                <div>
+                  <strong>
+                    {text("Personel adayları", "Personnel candidates")}
+                  </strong>
+                  <p>
+                    {text(
+                      `${editCandidatePersonnelIds.length} personel seçildi; ${workOrder.activePersonnelIds.length} kişi bu işte aktif.`,
+                      `${editCandidatePersonnelIds.length} selected; ${workOrder.activePersonnelIds.length} currently active.`,
+                    )}
+                  </p>
+                </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setEditAssignmentPicker("personnel")}
+                >
+                  <Users size={17} />{" "}
+                  {text("Personeli değiştir", "Change personnel")}
+                </button>
+              </section>
+              <section className="assignment-launch-card">
+                <span className="assignment-launch-icon vehicle">
+                  <CarFront size={21} />
+                </span>
+                <div>
+                  <strong>
+                    {text(
+                      "İşte kullanılabilecek araçlar",
+                      "Eligible work vehicles",
+                    )}
+                  </strong>
+                  <p>
+                    {text(
+                      `${editEligibleVehicleIds.length} araç seçildi; ${workOrder.activeVehicleIds.length} araç kullanımda.`,
+                      `${editEligibleVehicleIds.length} selected; ${workOrder.activeVehicleIds.length} currently in use.`,
+                    )}
+                  </p>
+                </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setEditAssignmentPicker("vehicle")}
+                >
+                  <CarFront size={17} />{" "}
+                  {text("Araçları değiştir", "Change vehicles")}
+                </button>
+              </section>
+            </div>
+            <section className="form-option-panel">
+              <label className="checkbox-line">
+                <input
+                  type="checkbox"
+                  checked={editVehicleRequired}
+                  onChange={(event) =>
+                    setEditVehicleRequired(event.target.checked)
+                  }
+                />
+                <span>
+                  <strong>
+                    {text(
+                      "Bu iş için araç zorunlu",
+                      "A vehicle is required for this work",
+                    )}
+                  </strong>
+                </span>
+              </label>
+              <label className="checkbox-line">
+                <input
+                  type="checkbox"
+                  checked={editCustomerApprovalRequired}
+                  onChange={(event) =>
+                    setEditCustomerApprovalRequired(event.target.checked)
+                  }
+                />
+                <span>
+                  <strong>
+                    {text(
+                      "Kapatmadan önce müşteri onayı gerekli",
+                      "Customer approval is required before closure",
+                    )}
+                  </strong>
+                </span>
+              </label>
+            </section>
             {error && (
               <p className="login-error" role="alert">
                 {error}
@@ -1252,7 +1636,7 @@ function WorkOrderDetailDialog({
                 onClick={() => {
                   setIsEditing(false);
                   setError("");
-                  setSiteId(workOrder.siteId);
+                  resetEditForm();
                 }}
               >
                 {text("Vazgeç", "Cancel")}
@@ -1534,7 +1918,11 @@ function WorkOrderDetailDialog({
                 <button
                   className="primary-button"
                   type="button"
-                  onClick={() => setIsEditing(true)}
+                  onClick={() => {
+                    resetEditForm();
+                    setError("");
+                    setIsEditing(true);
+                  }}
                 >
                   <Pencil size={17} /> {text("Düzenle", "Edit")}
                 </button>
@@ -1543,6 +1931,42 @@ function WorkOrderDetailDialog({
           </div>
         )}
       </section>
+      {editAssignmentPicker && (
+        <AssignmentPickerDialog
+          kind={editAssignmentPicker}
+          items={
+            editAssignmentPicker === "personnel"
+              ? editPersonnelItems
+              : editVehicleItems
+          }
+          selectedIds={
+            editAssignmentPicker === "personnel"
+              ? editCandidatePersonnelIds
+              : editEligibleVehicleIds
+          }
+          lockedIds={
+            editAssignmentPicker === "personnel"
+              ? workOrder.activePersonnelIds
+              : workOrder.activeVehicleIds
+          }
+          suggestedCount={
+            editAssignmentPicker === "personnel"
+              ? editRequiredPersonnelCount
+              : 1
+          }
+          requirements={
+            editAssignmentPicker === "personnel"
+              ? editQualificationRequirements
+              : []
+          }
+          onChange={
+            editAssignmentPicker === "personnel"
+              ? setEditCandidatePersonnelIds
+              : setEditEligibleVehicleIds
+          }
+          onClose={() => setEditAssignmentPicker(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1670,6 +2094,7 @@ function AssignmentPickerDialog({
   kind,
   items,
   selectedIds,
+  lockedIds = [],
   suggestedCount,
   requirements = [],
   onChange,
@@ -1678,6 +2103,7 @@ function AssignmentPickerDialog({
   kind: "personnel" | "vehicle";
   items: AssignmentPickerItem[];
   selectedIds: string[];
+  lockedIds?: string[];
   suggestedCount: number;
   requirements?: WorkOrderQualification[];
   onChange: (ids: string[]) => void;
@@ -1708,14 +2134,16 @@ function AssignmentPickerDialog({
     });
   }, [hideUnavailable, items, query, sortByWorkload]);
   const selectableVisibleItems = visibleItems.filter(
-    (item) => !item.unavailable,
+    (item) => !item.unavailable && !lockedIds.includes(item.id),
   );
   const noun =
     kind === "personnel"
       ? text("personel", "personnel")
       : text("araç", "vehicle");
   const toggleSelection = (id: string) => {
-    if (items.find((item) => item.id === id)?.unavailable) return;
+    if (lockedIds.includes(id)) return;
+    const item = items.find((candidate) => candidate.id === id);
+    if (item?.unavailable && !selectedIds.includes(id)) return;
     onChange(
       selectedIds.includes(id)
         ? selectedIds.filter((candidateId) => candidateId !== id)
@@ -1734,7 +2162,9 @@ function AssignmentPickerDialog({
   };
   const clearVisible = () => {
     const visibleIds = new Set(visibleItems.map(({ id }) => id));
-    onChange(selectedIds.filter((id) => !visibleIds.has(id)));
+    onChange(
+      selectedIds.filter((id) => lockedIds.includes(id) || !visibleIds.has(id)),
+    );
   };
   const selectRandom = () => {
     const shuffled = [...selectableVisibleItems].sort(
@@ -1742,10 +2172,14 @@ function AssignmentPickerDialog({
     );
     const count = Math.max(1, Math.min(randomCount, shuffled.length));
     const visibleIds = new Set(visibleItems.map(({ id }) => id));
-    onChange([
-      ...selectedIds.filter((id) => !visibleIds.has(id)),
-      ...shuffled.slice(0, count).map(({ id }) => id),
-    ]);
+    onChange(
+      [
+        ...selectedIds.filter(
+          (id) => lockedIds.includes(id) || !visibleIds.has(id),
+        ),
+        ...shuffled.slice(0, count).map(({ id }) => id),
+      ].filter((id, index, ids) => ids.indexOf(id) === index),
+    );
   };
 
   return (
@@ -1896,13 +2330,16 @@ function AssignmentPickerDialog({
           ) : (
             visibleItems.map((item) => (
               <label
-                className={`resource-picker-row${selectedIds.includes(item.id) ? " selected" : ""}${item.unavailable ? " unavailable" : ""}`}
+                className={`resource-picker-row${selectedIds.includes(item.id) ? " selected" : ""}${item.unavailable ? " unavailable" : ""}${lockedIds.includes(item.id) ? " locked" : ""}`}
                 key={item.id}
               >
                 <input
                   type="checkbox"
                   checked={selectedIds.includes(item.id)}
-                  disabled={item.unavailable}
+                  disabled={
+                    lockedIds.includes(item.id) ||
+                    (item.unavailable && !selectedIds.includes(item.id))
+                  }
                   onChange={() => toggleSelection(item.id)}
                 />
                 <span className="resource-picker-avatar" aria-hidden="true">
@@ -2441,9 +2878,7 @@ function ActiveOrdersScreen({
     );
   const hasCustomerApprovalEvidence = (workOrder: WorkOrder) =>
     workOrder.artifacts.some((artifact) =>
-      ["customer_signature", "customer_approval_photo"].includes(
-        artifact.kind,
-      ),
+      ["customer_signature", "customer_approval_photo"].includes(artifact.kind),
     );
   const activeOrders = [...workOrders]
     .filter(
@@ -2728,9 +3163,7 @@ function ActiveOrdersScreen({
                                   <input
                                     type="file"
                                     accept="image/jpeg,image/png,image/webp"
-                                    disabled={
-                                      uploadingWorkOrderId === order.id
-                                    }
+                                    disabled={uploadingWorkOrderId === order.id}
                                     onChange={async (event) => {
                                       const file = event.target.files?.[0];
                                       event.target.value = "";
@@ -3415,8 +3848,15 @@ function VehiclesScreen({
                     </button>
                   )}
                   {vehicle.status === "assigned" &&
+                    activeWorkOrder?.vehicleRequired && (
+                      <span className="status-badge status-approval">
+                        {text("Araç zorunlu", "Vehicle required")}
+                      </span>
+                    )}
+                  {vehicle.status === "assigned" &&
                     (canRelease ||
                       Boolean(
+                        !activeWorkOrder?.vehicleRequired &&
                         currentPersonnelId &&
                         activeWorkOrder?.activePersonnelIds.includes(
                           currentPersonnelId,
@@ -5528,8 +5968,7 @@ function App() {
         },
       );
       const result = (await response.json()) as
-        | WorkOrderArtifact
-        | { message?: string };
+        WorkOrderArtifact | { message?: string };
       if (!response.ok || !("id" in result)) {
         throw new Error(
           "message" in result
@@ -6902,6 +7341,7 @@ function App() {
           workOrder={detailWorkOrder}
           sites={sites}
           personnel={personnel}
+          vehicles={vehicles}
           accessToken={session.accessToken}
           actorPersonnelId={session.user.personnelId}
           canEdit={canEditDetailWorkOrder}

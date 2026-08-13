@@ -161,11 +161,16 @@ const Jobs = () => {
 
   const matchingVehicles = useMemo(() => {
     if (!selectedWorkOrder) {
-      return vehicles;
+      return [];
     }
+
+    const eligibleVehicleIds = new Set(
+      selectedWorkOrder.eligibleVehicleIds ?? [],
+    );
 
     return vehicles.filter(
       vehicle =>
+        eligibleVehicleIds.has(vehicle.id) &&
         vehicle.status === "available" &&
         vehicle.region === selectedWorkOrder.region &&
         (!vehicle.province || vehicle.province === selectedWorkOrder.province),
@@ -347,19 +352,25 @@ const Jobs = () => {
                 : ""}
             </small>
           </div>
-          <Button
-            color="danger"
-            outline
-            onClick={() => void onReleaseVehicle()}
-            disabled={releasingVehicle}
-          >
-            {releasingVehicle ? (
-              <Spinner size="sm" />
-            ) : (
-              <i className="bx bx-log-out" aria-hidden="true" />
-            )}
-            <span>{t("jobs.releaseVehicle")}</span>
-          </Button>
+          {currentWorkOrder?.vehicleRequired ? (
+            <Badge color="warning" pill>
+              {t("jobs.vehicleRequired")}
+            </Badge>
+          ) : (
+            <Button
+              color="danger"
+              outline
+              onClick={() => void onReleaseVehicle()}
+              disabled={releasingVehicle}
+            >
+              {releasingVehicle ? (
+                <Spinner size="sm" />
+              ) : (
+                <i className="bx bx-log-out" aria-hidden="true" />
+              )}
+              <span>{t("jobs.releaseVehicle")}</span>
+            </Button>
+          )}
         </section>
       )}
 

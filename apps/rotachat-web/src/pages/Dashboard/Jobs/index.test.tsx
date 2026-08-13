@@ -55,6 +55,7 @@ describe("Jobs", () => {
         latitude: 40.99,
         longitude: 29.02,
         vehicleRequired: true,
+        eligibleVehicleIds: ["vehicle_1"],
         status: "pending",
         createdAt: "2026-08-05T09:00:00.000Z",
       },
@@ -110,6 +111,25 @@ describe("Jobs", () => {
   });
 
   it("does not reuse a vehicle attached to another work", async () => {
+    mockedGetWorkOrders.mockResolvedValue([
+      {
+        id: "wo_1",
+        code: "TM-EF-132201",
+        title: "Saha kontrolü",
+        description: "Kontrol",
+        operator: "turkcell_mobile",
+        workType: "site_inspection",
+        region: "Marmara",
+        province: "İstanbul",
+        address: "Kadıköy",
+        latitude: 40.99,
+        longitude: 29.02,
+        vehicleRequired: true,
+        eligibleVehicleIds: ["available_vehicle"],
+        status: "pending",
+        createdAt: "2026-08-05T09:00:00.000Z",
+      },
+    ]);
     mockedGetVehicles.mockResolvedValue([
       {
         id: "held_vehicle",
@@ -128,6 +148,14 @@ describe("Jobs", () => {
         province: "İstanbul",
         status: "available",
       },
+      {
+        id: "unselected_vehicle",
+        plate: "34 RTA 204",
+        model: "Fiat Doblo",
+        region: "Marmara",
+        province: "İstanbul",
+        status: "available",
+      },
     ]);
 
     render(<Jobs />);
@@ -137,6 +165,7 @@ describe("Jobs", () => {
     });
     expect(acceptButton).toBeDisabled();
     expect(screen.queryByLabelText(/34 RTA 202/)).toBeNull();
+    expect(screen.queryByLabelText(/34 RTA 204/)).toBeNull();
     fireEvent.click(screen.getByLabelText(/34 RTA 203/));
     expect(acceptButton).toBeEnabled();
 
@@ -146,7 +175,7 @@ describe("Jobs", () => {
     });
   });
 
-  it("shows and releases a vehicle attached to the current work", async () => {
+  it("does not offer personnel release for a required work vehicle", async () => {
     mockedGetCurrentWorkOrder.mockResolvedValue({
       id: "active_1",
       code: "DEMO-WO-001",
@@ -177,8 +206,6 @@ describe("Jobs", () => {
         assignedAt: "2026-08-07T08:30:00.000Z",
       },
     ]);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-
     render(<Jobs />);
 
     expect(
@@ -187,14 +214,10 @@ describe("Jobs", () => {
     expect(screen.getAllByText(/06 RTA 303/)).toHaveLength(2);
     expect(screen.queryByLabelText(/06 RTA 303/)).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Detach vehicle from work" }),
-    );
-
-    await waitFor(() => {
-      expect(mockedReleaseVehicle).toHaveBeenCalledWith("held_vehicle");
-      expect(mockedGetVehicles).toHaveBeenCalledTimes(2);
-    });
+    expect(
+      screen.queryByRole("button", { name: "Detach vehicle from work" }),
+    ).toBeNull();
+    expect(mockedReleaseVehicle).not.toHaveBeenCalled();
   });
 
   it("shows current work instead of the claim pool when personnel is busy", async () => {
@@ -429,6 +452,7 @@ describe("Jobs", () => {
         latitude: 41,
         longitude: 29,
         vehicleRequired: true,
+        eligibleVehicleIds: ["vehicle_1"],
         status: "paused",
         createdAt: "2026-08-06T10:00:00.000Z",
         updatedAt: "2026-08-07T11:30:00.000Z",

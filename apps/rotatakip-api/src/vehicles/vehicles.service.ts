@@ -27,6 +27,7 @@ export class VehiclesService {
     string,
     VehicleAssignmentAudit[]
   >();
+  private readonly manualReleaseLockedWorkOrders = new Set<string>();
   private sequence = 0;
   private assignmentSequence = 0;
 
@@ -302,6 +303,7 @@ export class VehiclesService {
     input: AssignVehicleInput,
     actor?: AuthenticatedUser,
     internalClaimedByPersonnelId?: string,
+    lockManualRelease = false,
   ): Promise<Vehicle> {
     const workOrderId = this.requiredText(input.workOrderId, 'workOrderId');
     const vehicle = await this.assertAssignable(id, actor);
@@ -360,6 +362,9 @@ export class VehiclesService {
     vehicle.currentWorkOrderId = workOrderId;
     vehicle.assignedAt = new Date().toISOString();
     vehicle.updatedAt = vehicle.assignedAt;
+    if (lockManualRelease) {
+      this.manualReleaseLockedWorkOrders.add(workOrderId);
+    }
     const history = this.assignmentHistory.get(id) ?? [];
     history.push({
       id: `vehicle_assignment_${++this.assignmentSequence}`,
@@ -420,6 +425,15 @@ export class VehiclesService {
         'Araçta aktif bir iş emri ataması bulunmuyor.',
       );
     }
+    const workOrderId = vehicle.currentWorkOrderId;
+    if (
+      actor?.role === 'personnel' &&
+      (await this.isManualReleaseLocked(workOrderId))
+    ) {
+      throw new ConflictException(
+        'Araç zorunlu iş emri tamamlanmadan araç bırakılamaz.',
+      );
+    }
     const forced = Boolean(actor && actor.role !== 'personnel');
     const reason = input.reason?.trim();
     if (forced && !reason) {
@@ -461,6 +475,7 @@ export class VehiclesService {
           data: { status: 'available' },
         });
       });
+      this.manualReleaseLockedWorkOrders.delete(workOrderId);
       return this.findOne(id);
     }
 
@@ -479,7 +494,24 @@ export class VehiclesService {
     vehicle.currentWorkOrderId = undefined;
     vehicle.assignedAt = undefined;
     vehicle.updatedAt = new Date().toISOString();
+    this.manualReleaseLockedWorkOrders.delete(workOrderId);
     return vehicle;
+  }
+
+  private async isManualReleaseLocked(workOrderId: string): Promise<boolean> {
+    if (this.prisma?.enabled) {
+      const workOrder = await this.prisma.rotaWorkOrder.findUnique({
+        where: { id: workOrderId },
+        select: { vehicleRequired: true, status: true },
+      });
+      return Boolean(
+        workOrder?.vehicleRequired &&
+          workOrder.status !== 'completed' &&
+          workOrder.status !== 'cancelled',
+      );
+    }
+
+    return this.manualReleaseLockedWorkOrders.has(workOrderId);
   }
 
   private validateCreateInput(input: CreateVehicleInput): void {

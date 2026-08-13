@@ -138,6 +138,57 @@ describe('VehiclesService', () => {
     ]);
   });
 
+  it('prevents personnel from releasing a vehicle required by active work', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'required_work' },
+      undefined,
+      'personnel_1',
+      true,
+    );
+    const personnel = {
+      id: 'personnel_user_1',
+      email: 'personnel-1@example.com',
+      role: 'personnel' as const,
+      personnelId: 'personnel_1',
+      region: 'Marmara',
+      province: 'İstanbul',
+    };
+
+    await expect(service.release(vehicle.id, personnel)).rejects.toThrow(
+      'Araç zorunlu iş emri tamamlanmadan araç bırakılamaz.',
+    );
+    await expect(service.findOne(vehicle.id, personnel)).resolves.toMatchObject(
+      { status: 'assigned', currentWorkOrderId: 'required_work' },
+    );
+  });
+
+  it('keeps manager force release available for required work', async () => {
+    const vehicle = await service.create(createInput());
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'required_work' },
+      undefined,
+      'personnel_1',
+      true,
+    );
+
+    await expect(
+      service.release(
+        vehicle.id,
+        {
+          id: 'manager_1',
+          email: 'manager@example.com',
+          role: 'province_manager',
+          region: 'Marmara',
+          province: 'İstanbul',
+        },
+        { reason: 'Araç güvenlik nedeniyle geri çağrıldı.' },
+      ),
+    ).resolves.toMatchObject({ status: 'available' });
+  });
+
   it('requires and records a reason when a manager forces a release', async () => {
     const vehicle = await service.create(createInput());
     await service.assign(
