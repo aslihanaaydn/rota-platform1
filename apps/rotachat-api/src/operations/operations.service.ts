@@ -16,6 +16,7 @@ import {
   RotaSlashCommand,
   RotaSlashCommandResult,
   RotaOperationsContext,
+  RotaPersonnel,
   RotaPlatformRole,
   RotaVehicle,
   RotaWorkOrder,
@@ -71,6 +72,13 @@ export class OperationsService {
       aliases: ["/whoami"],
       description: "Rol ve coğrafi yetki kapsamınızı gösterir.",
       usage: "/kimim",
+      category: "read",
+    },
+    {
+      name: "/yetkinliklerim",
+      aliases: ["/yetkinlik"],
+      description: "Doğrulanmış mesleki yetkinliklerinizi listeler.",
+      usage: "/yetkinliklerim",
       category: "read",
     },
     {
@@ -439,6 +447,8 @@ export class OperationsService {
     switch (descriptor.name) {
       case "/isler":
         return this.listWorkOrders(user, identity, tokens[0]);
+      case "/yetkinliklerim":
+        return this.myQualificationsCommand(user, identity);
       case "/bekleyen":
         return this.listPendingCommand(user, identity);
       case "/isim":
@@ -604,6 +614,49 @@ export class OperationsService {
       }
       return token;
     });
+  }
+
+  private async myQualificationsCommand(
+    user: AuthenticatedUser,
+    identity: PlatformIdentity,
+  ): Promise<RotaSlashCommandResult> {
+    if (!identity.personnelId) {
+      return {
+        command: "/yetkinliklerim",
+        title: "Yetkinliklerim",
+        message: "Bu hesaba bağlı bir personel profili bulunmuyor.",
+        lines: [],
+      };
+    }
+
+    const personnel = await this.request<RotaPersonnel>(
+      `/personnel/${encodeURIComponent(identity.personnelId)}`,
+      user,
+      {},
+      identity,
+    );
+    const now = Date.now();
+    const qualifications = (personnel.qualifications ?? []).filter(
+      (qualification) =>
+        Boolean(qualification.verifiedAt) &&
+        (!qualification.expiresAt ||
+          new Date(qualification.expiresAt).getTime() > now),
+    );
+
+    return {
+      command: "/yetkinliklerim",
+      title: "Yetkinliklerim",
+      message: qualifications.length
+        ? `${qualifications.length} geçerli yetkinlik bulundu.`
+        : "Geçerli ve doğrulanmış yetkinlik bulunamadı.",
+      lines: qualifications
+        .sort((left, right) => left.title.localeCompare(right.title, "tr"))
+        .map((qualification) =>
+          qualification.expiresAt
+            ? `${qualification.title} (${qualification.code}) · Geçerlilik: ${new Date(qualification.expiresAt).toLocaleDateString("tr-TR")}`
+            : `${qualification.title} (${qualification.code})`,
+        ),
+    };
   }
 
   private async listWorkOrders(

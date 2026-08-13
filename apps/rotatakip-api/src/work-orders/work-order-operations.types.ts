@@ -2,6 +2,7 @@ import type { WorkOrderQualification } from './work-order.types';
 
 export const ARTIFACT_KINDS = [
   'document',
+  'completion_report',
   'damage_photo',
   'customer_signature',
   'customer_approval_photo',

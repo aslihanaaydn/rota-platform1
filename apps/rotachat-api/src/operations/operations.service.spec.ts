@@ -385,7 +385,58 @@ describe("OperationsService", () => {
       expect.objectContaining({
         command: "/isler",
         message: "1 iş bulundu.",
-        lines: [expect.stringContaining("DEMO-WO-001 · Saha kontrolü · Bekliyor")],
+        lines: [
+          expect.stringContaining("DEMO-WO-001 · Saha kontrolü · Bekliyor"),
+        ],
+      }),
+    );
+  });
+
+  it("lists the caller's verified and current qualifications", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: user.id,
+          fullName: "Demo Personel",
+          email: user.email,
+          qualifications: [
+            {
+              code: "ISG-TEMEL",
+              title: "Temel ISG",
+              verifiedAt: "2026-08-12T08:00:00.000Z",
+            },
+            {
+              code: "SURESI-DOLAN",
+              title: "Suresi dolan belge",
+              verifiedAt: "2025-01-01T08:00:00.000Z",
+              expiresAt: "2025-02-01T08:00:00.000Z",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await expect(
+      service.executeSlashCommand("/yetkinliklerim", user),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        command: "/yetkinliklerim",
+        message: "1 geçerli yetkinlik bulundu.",
+        lines: ["Temel ISG (ISG-TEMEL)"],
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://rotatakip.test/api/personnel/${user.id}`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer short-lived-operations-token",
+        }),
       }),
     );
   });

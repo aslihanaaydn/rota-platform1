@@ -549,6 +549,13 @@ const Index = ({
 
   return (
     <div className="chat-input-section p-3 p-lg-4">
+      {!canSend && (
+        <div className="chat-input-disabled-notice" role="status">
+          <i className="bx bx-lock-alt" aria-hidden="true"></i>
+          <span>{disabledMessage}</span>
+          <small>/ komutları kullanılabilir.</small>
+        </div>
+      )}
       <Form
         id="chatinput-form"
         onSubmit={(e: any) => {

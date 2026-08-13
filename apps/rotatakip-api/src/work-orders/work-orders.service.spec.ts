@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { VehiclesService } from '../vehicles/vehicles.service';
+import type { WorkOrder } from './work-order.types';
 import { WorkOrdersService } from './work-orders.service';
 
 const createInput = () => ({
@@ -22,6 +23,36 @@ const createInput = () => ({
   createdBy: 'manager_1',
 });
 
+const addCompletionEvidence = (
+  workOrder: WorkOrder,
+  includeCustomerApproval = false,
+) => {
+  const createdAt = new Date().toISOString();
+  workOrder.artifacts.push({
+    id: `completion-${workOrder.id}`,
+    kind: 'completion_report',
+    title: 'Completion report',
+    fileName: 'completion.pdf',
+    mimeType: 'application/pdf',
+    fileSize: 128,
+    uploadedById: 'user_1',
+    createdAt,
+  });
+  if (!includeCustomerApproval) return;
+  workOrder.artifacts.push({
+    id: `customer-approval-${workOrder.id}`,
+    kind: 'customer_approval_photo',
+    title: 'Customer approval',
+    fileName: 'customer-approval.png',
+    mimeType: 'image/png',
+    fileSize: 128,
+    uploadedById: 'user_1',
+    createdAt,
+  });
+  workOrder.customerApprovalName = 'Saha yetkilisi';
+  workOrder.customerApprovalAt = createdAt;
+};
+
 describe('WorkOrdersService', () => {
   let service: WorkOrdersService;
   let vehiclesService: VehiclesService;
@@ -36,6 +67,36 @@ describe('WorkOrdersService', () => {
 
     expect(workOrder.status).toBe('pending');
     expect(workOrder.requiredPersonnelCount).toBe(1);
+  });
+
+  it('adds mandatory safety and team driver rules to vehicle work', async () => {
+    const workOrder = await service.create({
+      ...createInput(),
+      workType: 'fault_response',
+      vehicleRequired: true,
+      qualificationRequirements: [
+        {
+          code: 'YUKSEKTE-CALISMA',
+          title: 'Yuksekte calisma',
+          scope: 'every_member',
+        },
+      ],
+    });
+
+    expect(workOrder.qualificationRequirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'ISG-TEMEL', scope: 'every_member' }),
+        expect.objectContaining({
+          code: 'ELEKTRIK-GUVENLIK',
+          scope: 'at_least_one',
+        }),
+        expect.objectContaining({ code: 'EHLIYET-B', scope: 'at_least_one' }),
+        expect.objectContaining({
+          code: 'YUKSEKTE-CALISMA',
+          scope: 'every_member',
+        }),
+      ]),
+    );
   });
 
   it('classifies work orders approaching their SLA deadline', async () => {
@@ -238,6 +299,7 @@ describe('WorkOrdersService', () => {
       first,
     );
     expect(firstArrived.status).toBe('on_site');
+    addCompletionEvidence(workOrder);
     const firstCompleted = await service.updateStatus(
       workOrder.id,
       { status: 'completed_pending_approval' },
@@ -410,7 +472,10 @@ describe('WorkOrdersService', () => {
   });
 
   it('returns a paused job to the pending pool and releases its person', async () => {
-    const workOrder = await service.create(createInput());
+    const workOrder = await service.create({
+      ...createInput(),
+      candidatePersonnelIds: ['personnel_1'],
+    });
     await service.claim(workOrder.id, { personnelId: 'personnel_1' });
     const paused = await service.updateStatus(
       workOrder.id,
@@ -426,18 +491,25 @@ describe('WorkOrdersService', () => {
     expect(paused.status).toBe('paused');
     expect(paused.currentPersonnelId).toBeUndefined();
     expect(paused.assignments[0].releaseReason).toBe('paused');
+    expect(paused.candidates[0]).toMatchObject({
+      personnelId: 'personnel_1',
+      status: 'pending',
+    });
     await expect(
       service.findPending({
-        id: 'user_2',
-        email: 'next-personnel@example.com',
+        id: 'user_1',
+        email: 'personnel@example.com',
         role: 'personnel',
-        personnelId: 'personnel_2',
+        personnelId: 'personnel_1',
         region: 'Marmara',
         province: createInput().province,
       }),
     ).resolves.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: paused.id })]),
     );
+    await expect(
+      service.claim(paused.id, { personnelId: 'personnel_1' }),
+    ).resolves.toMatchObject({ status: 'accepted' });
   });
 
   it('releases a work vehicle when the work is completed', async () => {
@@ -467,6 +539,7 @@ describe('WorkOrdersService', () => {
       personnelId: personnel.personnelId,
       vehicleId: vehicle.id,
     });
+    addCompletionEvidence(first);
     for (const status of [
       'en_route',
       'on_site',
@@ -474,6 +547,9 @@ describe('WorkOrdersService', () => {
     ] as const) {
       await service.updateStatus(first.id, { status }, personnel);
     }
+    expect(await vehiclesService.findOne(vehicle.id)).toMatchObject({
+      status: 'available',
+    });
     await service.updateStatus(
       first.id,
       { status: 'completed' },
@@ -532,6 +608,7 @@ describe('WorkOrdersService', () => {
 
     await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
     await service.updateStatus(workOrder.id, { status: 'on_site' }, personnel);
+    addCompletionEvidence(workOrder);
     const awaitingApproval = await service.updateStatus(
       workOrder.id,
       { status: 'completed_pending_approval' },
@@ -636,6 +713,23 @@ describe('WorkOrdersService', () => {
     await expect(
       service.updateStatus(workOrder.id, { status: 'cancelled' }, superadmin),
     ).resolves.toMatchObject({ status: 'cancelled' });
+
+    const otherSuperadmin = {
+      ...superadmin,
+      id: 'superadmin_2',
+      email: 'other-superadmin@example.com',
+    };
+    const superadminWorkOrder = await service.create(
+      { ...createInput(), createdBy: superadmin.id },
+      superadmin,
+    );
+    await expect(
+      service.update(
+        superadminWorkOrder.id,
+        { title: 'Superadmin override edit' },
+        otherSuperadmin,
+      ),
+    ).resolves.toMatchObject({ title: 'Superadmin override edit' });
   });
 
   it('keeps the assigned vehicle when reapproval is rejected', async () => {
@@ -818,6 +912,7 @@ describe('WorkOrdersService', () => {
       personnel,
     );
     expect(updated.checklistItems[0].completedAt).toEqual(expect.any(String));
+    addCompletionEvidence(workOrder);
     await expect(
       service.updateStatus(
         workOrder.id,
@@ -888,17 +983,23 @@ describe('WorkOrdersService', () => {
 
     await service.updateStatus(workOrder.id, { status: 'en_route' }, personnel);
     await service.updateStatus(workOrder.id, { status: 'on_site' }, personnel);
-    await service.updateStatus(
-      workOrder.id,
-      { status: 'completed_pending_approval' },
-      personnel,
-    );
+    addCompletionEvidence(workOrder);
     await expect(
-      service.updateStatus(workOrder.id, { status: 'completed' }, manager),
+      service.updateStatus(
+        workOrder.id,
+        { status: 'completed_pending_approval' },
+        personnel,
+      ),
     ).rejects.toThrow(ConflictException);
 
-    workOrder.customerApprovalName = 'Saha yetkilisi';
-    workOrder.customerApprovalAt = new Date().toISOString();
+    addCompletionEvidence(workOrder, true);
+    await expect(
+      service.updateStatus(
+        workOrder.id,
+        { status: 'completed_pending_approval' },
+        personnel,
+      ),
+    ).resolves.toMatchObject({ status: 'completed_pending_approval' });
     await expect(
       service.updateStatus(workOrder.id, { status: 'completed' }, manager),
     ).resolves.toMatchObject({ status: 'completed' });

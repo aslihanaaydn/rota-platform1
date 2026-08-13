@@ -30,6 +30,12 @@ export interface Personnel {
   siteId?: string;
   globalScope?: boolean;
   availabilityStatus: PersonnelAvailabilityStatus;
+  qualifications?: Array<{
+    code: string;
+    title: string;
+    expiresAt?: string;
+    verifiedAt?: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 }

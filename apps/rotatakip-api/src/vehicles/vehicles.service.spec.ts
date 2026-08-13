@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { VehiclesService } from './vehicles.service';
 
 const createInput = () => ({
@@ -48,10 +44,20 @@ describe('VehiclesService', () => {
       ...createInput(),
       plate: '34 ABC 124',
     });
-    await service.assign(first.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
+    await service.assign(
+      first.id,
+      { workOrderId: 'wo_1' },
+      undefined,
+      'personnel_1',
+    );
 
     await expect(
-      service.assign(second.id, { workOrderId: 'wo_2' }, undefined, 'personnel_1'),
+      service.assign(
+        second.id,
+        { workOrderId: 'wo_2' },
+        undefined,
+        'personnel_1',
+      ),
     ).resolves.toMatchObject({ currentWorkOrderId: 'wo_2' });
   });
 
@@ -82,7 +88,12 @@ describe('VehiclesService', () => {
 
   it('prevents personnel from releasing another personnel vehicle', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'wo_1' },
+      undefined,
+      'personnel_1',
+    );
 
     await expect(
       service.release(vehicle.id, {
@@ -98,7 +109,12 @@ describe('VehiclesService', () => {
 
   it('lets personnel release their own vehicle and records the audit', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'wo_1' },
+      undefined,
+      'personnel_1',
+    );
     const personnel = {
       id: 'personnel_user_1',
       email: 'personnel-1@example.com',
@@ -124,7 +140,12 @@ describe('VehiclesService', () => {
 
   it('requires and records a reason when a manager forces a release', async () => {
     const vehicle = await service.create(createInput());
-    await service.assign(vehicle.id, { workOrderId: 'wo_1' }, undefined, 'personnel_1');
+    await service.assign(
+      vehicle.id,
+      { workOrderId: 'wo_1' },
+      undefined,
+      'personnel_1',
+    );
     const manager = {
       id: 'manager_1',
       email: 'manager@example.com',

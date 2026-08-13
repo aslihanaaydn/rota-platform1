@@ -303,10 +303,7 @@ export class VehiclesService {
     actor?: AuthenticatedUser,
     internalClaimedByPersonnelId?: string,
   ): Promise<Vehicle> {
-    const workOrderId = this.requiredText(
-      input.workOrderId,
-      'workOrderId',
-    );
+    const workOrderId = this.requiredText(input.workOrderId, 'workOrderId');
     const vehicle = await this.assertAssignable(id, actor);
 
     if (this.prisma?.enabled) {

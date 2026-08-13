@@ -162,10 +162,7 @@ export class PersonnelQualificationController {
 
   @Get(':id/qualifications')
   @Roles('personnel')
-  list(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedUser,
-  ) {
+  list(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
     return this.operations.listQualifications(id, actor);
   }
 

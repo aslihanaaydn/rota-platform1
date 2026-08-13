@@ -92,6 +92,18 @@ Koordinatlar seed içindeki şehir merkezlerine yakın sabit demo değerleridir.
 - İşlerin araç zorunluluğu seed sırasına göre dönüşümlü ayarlanır.
 - Her demo işine üç global süperpersonel aday gösterilir ve aynı sahadaki iki araç
   uygun araç listesine eklenir.
+- Normal personel hesapları demo amaçlı farklı doğrulanmış yetkinliklerle seed
+  edilir. Emir personelde temel İSG, B ehliyet ve elektrik güvenliği; Sima
+  personelde temel İSG, yanıcı madde güvenliği ve bakım tekniği; Asli personelde
+  bunların tamamı bulunur.
+- `emir.superpersonel`, `sima.superpersonel` ve `asli.superpersonel` hesaplarının
+  üçü de standart beş yetkinliğin tamamına sahiptir. Seed, bu altı demo personelin
+  yetkinlik setini idempotent biçimde günceller ve eski demo fazlalıklarını temizler.
+- Personel RotaChat mesaj alanında `/yetkinliklerim` veya `/yetkinlik` yazarak
+  yalnız doğrulanmış ve süresi geçmemiş kendi yetkinliklerini görebilir.
+- Tüm demo işleri `ISG-TEMEL` şartını her ekip üyesi için taşır. Araç gereken işlere
+  ekipte en az bir kişi için `EHLIYET-B`; arıza, yakıt ve bakım işlerine ilgili
+  teknik/güvenlik şartı otomatik eklenir.
 - Yerel personeller yalnız kendi `siteId` değerleriyle eşleşen demo işine adaydır;
   seed kapsam dışındaki bekleyen yerel adaylıkları temizler.
 - Temiz kurulumda işler `pending`, araçlar `available` başlar.

@@ -44,6 +44,11 @@ enum RotaWorkOrderType {
   site_inspection
 }
 
+enum RotaQualificationRequirementScope {
+  every_member
+  at_least_one
+}
+
 enum RotaWorkOrderStatus {
   pending
   staffing
@@ -104,6 +109,7 @@ enum RotaWorkOrderAuditAction {
 
 enum RotaWorkOrderArtifactKind {
   document
+  completion_report
   damage_photo
   customer_signature
   customer_approval_photo
@@ -478,10 +484,11 @@ model RotaPersonnelQualification {
 }
 
 model RotaWorkOrderQualificationRequirement {
-  workOrderId String        @db.Uuid
+  workOrderId String                            @db.Uuid
   code        String
   title       String
-  workOrder   RotaWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  scope       RotaQualificationRequirementScope @default(every_member)
+  workOrder   RotaWorkOrder                     @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
 
   @@id([workOrderId, code])
   @@index([code])
@@ -560,7 +567,7 @@ model RotaWorkOrderDependency {
 
 model RotaWorkOrderTemplate {
   id          String          @id @default(uuid()) @db.Uuid
-  name        String          @unique
+  name        String
   description String?         @db.Text
   config      Json
   createdById String          @db.Uuid
@@ -569,6 +576,7 @@ model RotaWorkOrderTemplate {
   createdBy   User            @relation("RotaWorkOrderTemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
   workOrders  RotaWorkOrder[]
 
+  @@unique([createdById, name])
   @@index([createdById, updatedAt])
   @@map("rota_work_order_templates")
 }

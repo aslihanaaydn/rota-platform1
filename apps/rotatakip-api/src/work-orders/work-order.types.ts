@@ -130,6 +130,7 @@ export interface CreateWorkOrderChecklistItemInput {
 export interface WorkOrderQualification {
   code: string;
   title: string;
+  scope?: 'every_member' | 'at_least_one';
 }
 
 export interface WorkOrderMaterial {
@@ -145,6 +146,7 @@ export interface WorkOrderArtifact {
   id: string;
   kind:
     | 'document'
+    | 'completion_report'
     | 'damage_photo'
     | 'customer_signature'
     | 'customer_approval_photo';

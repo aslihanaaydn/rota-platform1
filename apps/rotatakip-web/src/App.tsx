@@ -25,9 +25,13 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
+  Shuffle,
+  SlidersHorizontal,
   Sun,
   Timer,
   Trash2,
+  Upload,
   Users,
   Workflow,
   X,
@@ -294,6 +298,7 @@ type WorkOrder = {
   priority: WorkPriority;
   personnel: string;
   createdAt: string;
+  createdAtIso: string;
   updatedAt: string;
   region?: TurkeyRegion;
   province: string;
@@ -371,7 +376,11 @@ type WorkOrderChecklistItem = {
   completedByName?: string;
 };
 
-type WorkOrderQualification = { code: string; title: string };
+type WorkOrderQualification = {
+  code: string;
+  title: string;
+  scope?: "every_member" | "at_least_one";
+};
 type WorkOrderMaterial = {
   id: string;
   name: string;
@@ -384,6 +393,7 @@ type WorkOrderArtifact = {
   id: string;
   kind:
     | "document"
+    | "completion_report"
     | "damage_photo"
     | "customer_signature"
     | "customer_approval_photo";
@@ -610,6 +620,7 @@ function toUiWorkOrder(
         ? text("Atama bekliyor", "Awaiting assignment")
         : text("Personel ataması yapılmadı", "No personnel assigned")),
     createdAt: formatDate(workOrder.createdAt),
+    createdAtIso: workOrder.createdAt,
     updatedAt: formatDate(workOrder.updatedAt),
     region: turkeyRegions.includes(workOrder.region as TurkeyRegion)
       ? (workOrder.region as TurkeyRegion)
@@ -861,7 +872,10 @@ function WorkOrderChatDialog({
 }
 
 const auditActionLabels: Record<string, readonly [string, string]> = {
-  operations_updated: ["Operasyon planı güncellendi", "Operations plan updated"],
+  operations_updated: [
+    "Operasyon planı güncellendi",
+    "Operations plan updated",
+  ],
   handover_requested: ["İş devri istendi", "Handover requested"],
   handover_resolved: ["İş devri sonuçlandı", "Handover resolved"],
   escalated: ["İş yönetime yükseltildi", "Work escalated"],
@@ -1043,25 +1057,15 @@ function WorkOrderDetailDialog({
     }
     const requiredPersonnelCount = Number(form.get("personnelCount"));
     const vehicleRequired = form.get("vehicleRequired") === "on";
-    const plannedStartValue = String(form.get("plannedStartAt") ?? "");
     const targetCompletionValue = String(form.get("targetCompletionAt") ?? "");
-    if (Boolean(plannedStartValue) !== Boolean(targetCompletionValue)) {
-      setError(
-        text(
-          "Planlanan başlangıç ve hedef bitiş birlikte girilmelidir.",
-          "Planned start and target completion must be entered together.",
-        ),
-      );
-      return;
-    }
     if (
-      plannedStartValue &&
-      new Date(targetCompletionValue) <= new Date(plannedStartValue)
+      targetCompletionValue &&
+      new Date(targetCompletionValue) <= new Date()
     ) {
       setError(
         text(
-          "Hedef bitiş planlanan başlangıçtan sonra olmalıdır.",
-          "Target completion must be later than planned start.",
+          "Hedef bitiş gelecekte olmalıdır.",
+          "Target completion must be in the future.",
         ),
       );
       return;
@@ -1089,9 +1093,10 @@ function WorkOrderDetailDialog({
           longitude: site.longitude,
           requiredPersonnelCount,
           vehicleRequired,
-          ...(plannedStartValue
+          ...(targetCompletionValue
             ? {
-                plannedStartAt: new Date(plannedStartValue).toISOString(),
+                plannedStartAt:
+                  workOrder.plannedStartAt ?? new Date().toISOString(),
                 targetCompletionAt: new Date(
                   targetCompletionValue,
                 ).toISOString(),
@@ -1209,16 +1214,7 @@ function WorkOrderDetailDialog({
                 />
               </label>
             </div>
-            <div className="form-grid schedule-fields">
-              <label className="field">
-                <span>{text("Planlanan başlangıç", "Planned start")}</span>
-                <input
-                  name="plannedStartAt"
-                  type="datetime-local"
-                  defaultValue={toDateTimeLocalValue(workOrder.plannedStartAt)}
-                  required
-                />
-              </label>
+            <div className="schedule-fields">
               <label className="field">
                 <span>{text("Hedef bitiş", "Target completion")}</span>
                 <input
@@ -1227,7 +1223,6 @@ function WorkOrderDetailDialog({
                   defaultValue={toDateTimeLocalValue(
                     workOrder.targetCompletionAt,
                   )}
-                  required
                 />
               </label>
             </div>
@@ -1315,14 +1310,6 @@ function WorkOrderDetailDialog({
                   {workOrder.vehicleRequired
                     ? text("Zorunlu", "Required")
                     : text("İsteğe bağlı", "Optional")}
-                </strong>
-              </div>
-              <div>
-                <span>{text("Planlanan başlangıç", "Planned start")}</span>
-                <strong>
-                  {workOrder.plannedStartAt
-                    ? formatDate(workOrder.plannedStartAt)
-                    : text("Planlanmadı", "Unscheduled")}
                 </strong>
               </div>
               <div>
@@ -1579,6 +1566,7 @@ type PersonnelRecord = {
   siteId?: string;
   globalScope?: boolean;
   status: string;
+  qualifications?: PersonnelQualification[];
 };
 type ApiPersonnel = {
   id: string;
@@ -1590,6 +1578,7 @@ type ApiPersonnel = {
   siteId?: string;
   globalScope?: boolean;
   availabilityStatus: string;
+  qualifications?: PersonnelQualification[];
 };
 type PersonnelQualification = {
   id: string;
@@ -1597,6 +1586,41 @@ type PersonnelQualification = {
   title: string;
   expiresAt?: string;
   verifiedAt?: string;
+};
+
+const getAutomaticQualifications = (
+  workType: string,
+  vehicleRequired: boolean,
+): WorkOrderQualification[] => {
+  const requirements: WorkOrderQualification[] = [
+    { code: "ISG-TEMEL", title: "Temel ISG", scope: "every_member" },
+  ];
+  const technical: Record<string, WorkOrderQualification> = {
+    fault_response: {
+      code: "ELEKTRIK-GUVENLIK",
+      title: "Elektrik güvenliği",
+      scope: "at_least_one",
+    },
+    fuel_supply: {
+      code: "YANICI-MADDE-GUVENLIK",
+      title: "Yanıcı madde güvenliği",
+      scope: "at_least_one",
+    },
+    periodic_maintenance: {
+      code: "BAKIM-TEKNIK",
+      title: "Teknik bakım yetkinliği",
+      scope: "at_least_one",
+    },
+  };
+  if (technical[workType]) requirements.push(technical[workType]);
+  if (vehicleRequired) {
+    requirements.push({
+      code: "EHLIYET-B",
+      title: "B sınıfı sürücü belgesi",
+      scope: "at_least_one",
+    });
+  }
+  return requirements;
 };
 type VehicleRecord = {
   id: string;
@@ -1629,6 +1653,321 @@ type VehicleAssignmentHistory = {
   releasedByRole?: string;
   releasedByName?: string;
 };
+
+type AssignmentPickerItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  statusLabel: string;
+  activeWorkCount: number;
+  unavailable: boolean;
+  qualifications?: string[];
+  matchingQualifications?: string[];
+  missingQualifications?: string[];
+};
+
+function AssignmentPickerDialog({
+  kind,
+  items,
+  selectedIds,
+  suggestedCount,
+  requirements = [],
+  onChange,
+  onClose,
+}: {
+  kind: "personnel" | "vehicle";
+  items: AssignmentPickerItem[];
+  selectedIds: string[];
+  suggestedCount: number;
+  requirements?: WorkOrderQualification[];
+  onChange: (ids: string[]) => void;
+  onClose: () => void;
+}) {
+  const { text } = useUiPreferences();
+  const [query, setQuery] = useState("");
+  const [hideUnavailable, setHideUnavailable] = useState(false);
+  const [sortByWorkload, setSortByWorkload] = useState(true);
+  const [randomCount, setRandomCount] = useState(
+    Math.max(1, Math.min(suggestedCount, items.length || 1)),
+  );
+  const visibleItems = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const filtered = items.filter(
+      (item) =>
+        (!hideUnavailable || !item.unavailable) &&
+        (!normalizedQuery ||
+          `${item.title} ${item.subtitle}`
+            .toLocaleLowerCase()
+            .includes(normalizedQuery)),
+    );
+    return [...filtered].sort((left, right) => {
+      if (sortByWorkload && left.activeWorkCount !== right.activeWorkCount) {
+        return left.activeWorkCount - right.activeWorkCount;
+      }
+      return left.title.localeCompare(right.title, "tr");
+    });
+  }, [hideUnavailable, items, query, sortByWorkload]);
+  const selectableVisibleItems = visibleItems.filter(
+    (item) => !item.unavailable,
+  );
+  const noun =
+    kind === "personnel"
+      ? text("personel", "personnel")
+      : text("araç", "vehicle");
+  const toggleSelection = (id: string) => {
+    if (items.find((item) => item.id === id)?.unavailable) return;
+    onChange(
+      selectedIds.includes(id)
+        ? selectedIds.filter((candidateId) => candidateId !== id)
+        : [...selectedIds, id],
+    );
+  };
+  const selectAllVisible = () => {
+    onChange(
+      Array.from(
+        new Set([
+          ...selectedIds,
+          ...selectableVisibleItems.map(({ id }) => id),
+        ]),
+      ),
+    );
+  };
+  const clearVisible = () => {
+    const visibleIds = new Set(visibleItems.map(({ id }) => id));
+    onChange(selectedIds.filter((id) => !visibleIds.has(id)));
+  };
+  const selectRandom = () => {
+    const shuffled = [...selectableVisibleItems].sort(
+      () => Math.random() - 0.5,
+    );
+    const count = Math.max(1, Math.min(randomCount, shuffled.length));
+    const visibleIds = new Set(visibleItems.map(({ id }) => id));
+    onChange([
+      ...selectedIds.filter((id) => !visibleIds.has(id)),
+      ...shuffled.slice(0, count).map(({ id }) => id),
+    ]);
+  };
+
+  return (
+    <div className="resource-picker-backdrop" role="presentation">
+      <section
+        className="resource-picker"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${kind}-picker-title`}
+      >
+        <header className="resource-picker-header">
+          <div>
+            <span>{text("ATAMA MERKEZİ", "ASSIGNMENT CENTER")}</span>
+            <h2 id={`${kind}-picker-title`}>
+              {kind === "personnel"
+                ? text("Personel ata", "Assign personnel")
+                : text(
+                    "Kullanılabilecek araçları belirle",
+                    "Choose eligible vehicles",
+                  )}
+            </h2>
+            <p>
+              {text(
+                `${selectedIds.length} ${noun} seçildi. Liste seçili sahanın yetki alanına göre hazırlandı.`,
+                `${selectedIds.length} ${noun} selected. The list is scoped to the selected site.`,
+              )}
+            </p>
+            {kind === "personnel" && requirements.length > 0 && (
+              <div className="resource-picker-requirements">
+                <strong>
+                  {text("İşin yetkinlik şartları", "Job requirements")}
+                </strong>
+                <div>
+                  {requirements.map((requirement) => (
+                    <span key={requirement.code}>
+                      {requirement.title}
+                      <small>
+                        {requirement.scope === "at_least_one"
+                          ? text(
+                              "ekipten en az bir kişi",
+                              "at least one team member",
+                            )
+                          : text("her personel", "every assignee")}
+                      </small>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            title={text("Kapat", "Close")}
+            aria-label={text("Seçim ekranını kapat", "Close picker")}
+            onClick={onClose}
+          >
+            <X size={22} />
+          </button>
+        </header>
+
+        <div className="resource-picker-toolbar">
+          <label className="resource-search">
+            <Search size={18} />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={text(`${noun} ara`, `Search ${noun}`)}
+            />
+          </label>
+          <label className="picker-toggle">
+            <input
+              type="checkbox"
+              checked={hideUnavailable}
+              onChange={(event) => setHideUnavailable(event.target.checked)}
+            />
+            {kind === "personnel"
+              ? text(
+                  "Aktif işi olanları gizle",
+                  "Hide personnel with active work",
+                )
+              : text(
+                  "Aktif işteki araçları gizle",
+                  "Hide vehicles in active work",
+                )}
+          </label>
+          <button
+            className={`secondary-button${sortByWorkload ? " active" : ""}`}
+            type="button"
+            aria-pressed={sortByWorkload}
+            onClick={() => setSortByWorkload((current) => !current)}
+          >
+            <SlidersHorizontal size={17} />
+            {kind === "personnel"
+              ? text("En az iş atanandan başla", "Least assigned first")
+              : text("En az kullanılandan başla", "Least used first")}
+          </button>
+        </div>
+
+        <div className="resource-picker-bulk-actions">
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={selectAllVisible}
+          >
+            <CheckCircle2 size={17} />{" "}
+            {text("Görünenlerin hepsini seç", "Select all visible")}
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={clearVisible}
+          >
+            <XCircle size={17} />{" "}
+            {text("Görünen seçimleri temizle", "Clear visible")}
+          </button>
+          <div className="random-selection-control">
+            <Shuffle size={17} />
+            <input
+              type="number"
+              min="1"
+              max={Math.max(1, visibleItems.length)}
+              value={randomCount}
+              aria-label={text(
+                "Rastgele seçim adedi",
+                "Random selection count",
+              )}
+              onChange={(event) => setRandomCount(Number(event.target.value))}
+            />
+            <button
+              type="button"
+              onClick={selectRandom}
+              disabled={visibleItems.length === 0}
+            >
+              {text("Rastgele seç", "Select randomly")}
+            </button>
+          </div>
+        </div>
+
+        <div className="resource-picker-list">
+          {visibleItems.length === 0 ? (
+            <div className="resource-picker-empty">
+              {text(
+                "Filtrelere uygun kayıt bulunamadı.",
+                "No matching records found.",
+              )}
+            </div>
+          ) : (
+            visibleItems.map((item) => (
+              <label
+                className={`resource-picker-row${selectedIds.includes(item.id) ? " selected" : ""}${item.unavailable ? " unavailable" : ""}`}
+                key={item.id}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(item.id)}
+                  disabled={item.unavailable}
+                  onChange={() => toggleSelection(item.id)}
+                />
+                <span className="resource-picker-avatar" aria-hidden="true">
+                  {kind === "personnel" ? (
+                    <Users size={20} />
+                  ) : (
+                    <CarFront size={20} />
+                  )}
+                </span>
+                <span className="resource-picker-identity">
+                  <strong>{item.title}</strong>
+                  <small>{item.subtitle}</small>
+                  {kind === "personnel" && (
+                    <span className="personnel-qualification-summary">
+                      {(item.matchingQualifications ?? []).map((title) => (
+                        <span
+                          className="qualification-match"
+                          key={`match-${title}`}
+                        >
+                          {text("Uygun", "Match")}: {title}
+                        </span>
+                      ))}
+                      {(item.missingQualifications ?? []).map((title) => (
+                        <span
+                          className="qualification-missing"
+                          key={`missing-${title}`}
+                        >
+                          {text("Eksik", "Missing")}: {title}
+                        </span>
+                      ))}
+                      {(item.qualifications ?? []).length > 0 && (
+                        <small>
+                          {text("Tüm yetkinlikler", "All qualifications")}:{" "}
+                          {item.qualifications?.join(", ")}
+                        </small>
+                      )}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`status-badge ${item.unavailable ? "status-paused" : "status-active"}`}
+                >
+                  {item.statusLabel}
+                </span>
+              </label>
+            ))
+          )}
+        </div>
+
+        <footer className="resource-picker-footer">
+          <span>
+            {text(
+              `${visibleItems.length} kayıt gösteriliyor, ${selectedIds.length} seçim yapıldı.`,
+              `${visibleItems.length} records shown, ${selectedIds.length} selected.`,
+            )}
+          </span>
+          <button className="primary-button" type="button" onClick={onClose}>
+            <CheckCircle2 size={18} />{" "}
+            {text("Seçimi uygula", "Apply selection")}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
 type SiteRecord = {
   id: string;
   code: string;
@@ -1738,6 +2077,9 @@ function PendingOrdersScreen({
     vehicles,
     currentPersonnelId,
   );
+  const selectedOrderVehicle = selectedOrder?.activeVehicleIds
+    .map((vehicleId) => vehicles.find((vehicle) => vehicle.id === vehicleId))
+    .find((vehicle): vehicle is VehicleRecord => Boolean(vehicle));
 
   const submitResponse = async (
     action: "claim" | "decline",
@@ -1872,41 +2214,67 @@ function PendingOrdersScreen({
               </p>
               {canRespond ? (
                 <>
-                  <label className="field">
-                    <span>
-                      {selectedOrder.vehicleRequired &&
-                      !selectedOrder.hasActiveVehicle
-                        ? text(
-                            "Araç seçimi (zorunlu)",
-                            "Vehicle selection (required)",
-                          )
-                        : text(
-                            "Araç seçimi (isteğe bağlı)",
-                            "Vehicle selection (optional)",
+                  {selectedOrder.hasActiveVehicle ? (
+                    <div className="existing-work-vehicle" role="status">
+                      <CarFront size={22} />
+                      <div>
+                        <span>
+                          {text(
+                            "Bu iş için araç zaten seçildi",
+                            "A vehicle has already been selected for this work",
                           )}
-                    </span>
-                    <select
-                      value={selectedVehicleId}
-                      onChange={(event) =>
-                        setSelectedVehicleId(event.target.value)
-                      }
-                    >
-                      <option value="">
-                        {selectedOrder.vehicleRequired &&
-                        !selectedOrder.hasActiveVehicle
-                          ? text("Araç seçin", "Select a vehicle")
+                        </span>
+                        <strong>
+                          {selectedOrderVehicle
+                            ? `${selectedOrderVehicle.plate} · ${selectedOrderVehicle.model}`
+                            : text(
+                                "Seçilen araç bilgisi yenileniyor",
+                                "Selected vehicle details are refreshing",
+                              )}
+                        </strong>
+                        <small>
+                          {text(
+                            "Ekibe bu araçla katılacaksın; ikinci bir araç seçilemez.",
+                            "You will join the team with this vehicle; a second vehicle cannot be selected.",
+                          )}
+                        </small>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="field">
+                      <span>
+                        {selectedOrder.vehicleRequired
+                          ? text(
+                              "Araç seçimi (zorunlu)",
+                              "Vehicle selection (required)",
+                            )
                           : text(
-                              "Araç kullanmadan devam et",
-                              "Continue without a vehicle",
+                              "Araç seçimi (isteğe bağlı)",
+                              "Vehicle selection (optional)",
                             )}
-                      </option>
-                      {eligibleVehicles.map((vehicle) => (
-                        <option key={vehicle.id} value={vehicle.id}>
-                          {vehicle.plate} — {vehicle.model}
+                      </span>
+                      <select
+                        value={selectedVehicleId}
+                        onChange={(event) =>
+                          setSelectedVehicleId(event.target.value)
+                        }
+                      >
+                        <option value="">
+                          {selectedOrder.vehicleRequired
+                            ? text("Araç seçin", "Select a vehicle")
+                            : text(
+                                "Araç kullanmadan devam et",
+                                "Continue without a vehicle",
+                              )}
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {eligibleVehicles.map((vehicle) => (
+                          <option key={vehicle.id} value={vehicle.id}>
+                            {vehicle.plate} — {vehicle.model}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <div className="approval-actions">
                     <button
                       className="secondary-button reject-button"
@@ -2023,6 +2391,8 @@ function ActiveOrdersScreen({
   canClose,
   currentPersonnelId,
   onUpdate,
+  onUploadCompletion,
+  onUploadCustomerApproval,
   onWithdraw,
   onReapproval,
   onOpenChat,
@@ -2036,6 +2406,14 @@ function ActiveOrdersScreen({
     workOrderId: string,
     status: string,
     details?: { category?: string; reason?: string },
+  ) => Promise<string | null>;
+  onUploadCompletion: (
+    workOrderId: string,
+    file: File,
+  ) => Promise<string | null>;
+  onUploadCustomerApproval: (
+    workOrderId: string,
+    file: File,
   ) => Promise<string | null>;
   onWithdraw: (workOrderId: string) => Promise<string | null>;
   onReapproval: (workOrderId: string, approved: boolean) => void;
@@ -2051,7 +2429,22 @@ function ActiveOrdersScreen({
   const [updatingWorkOrderId, setUpdatingWorkOrderId] = useState<string | null>(
     null,
   );
-  const [cancellingOrder, setCancellingOrder] = useState<WorkOrder | null>(null);
+  const [uploadingWorkOrderId, setUploadingWorkOrderId] = useState<
+    string | null
+  >(null);
+  const [cancellingOrder, setCancellingOrder] = useState<WorkOrder | null>(
+    null,
+  );
+  const hasCompletionReport = (workOrder: WorkOrder) =>
+    workOrder.artifacts.some(
+      (artifact) => artifact.kind === "completion_report",
+    );
+  const hasCustomerApprovalEvidence = (workOrder: WorkOrder) =>
+    workOrder.artifacts.some((artifact) =>
+      ["customer_signature", "customer_approval_photo"].includes(
+        artifact.kind,
+      ),
+    );
   const activeOrders = [...workOrders]
     .filter(
       (workOrder) =>
@@ -2085,337 +2478,464 @@ function ActiveOrdersScreen({
 
   return (
     <>
-    <section className="assignment-page">
-      <div className="page-heading">
-        <div>
-          <h1>{text("Aktif işler", "Active work")}</h1>
-          <p>
-            {text(
-              "Sahada işlem gören iş emirlerini buradan takip edebilirsin.",
-              "Track work orders currently being handled in the field.",
-            )}
-          </p>
+      <section className="assignment-page">
+        <div className="page-heading">
+          <div>
+            <h1>{text("Aktif işler", "Active work")}</h1>
+            <p>
+              {text(
+                "Sahada işlem gören iş emirlerini buradan takip edebilirsin.",
+                "Track work orders currently being handled in the field.",
+              )}
+            </p>
+          </div>
+          <span className="assignment-count active-count">
+            {text("{{count}} aktif iş", "{{count}} active work orders", {
+              count: activeOrders.length,
+            })}
+          </span>
         </div>
-        <span className="assignment-count active-count">
-          {text("{{count}} aktif iş", "{{count}} active work orders", {
-            count: activeOrders.length,
-          })}
-        </span>
-      </div>
-      {activeOrders.length === 0 ? (
-        <div className="assignment-no-orders">
-          <BriefcaseBusiness size={34} />
-          <h2>{text("Aktif iş bulunmuyor", "No active work")}</h2>
-          <p>
-            {text(
-              "Onaylanan işler burada listelenecek.",
-              "Accepted work will appear here.",
-            )}
-          </p>
-        </div>
-      ) : (
-        <div className="active-orders-list">
-          {activeOrders.map((order) => {
-            const personnelStatus = order.apiStatus;
+        {activeOrders.length === 0 ? (
+          <div className="assignment-no-orders">
+            <BriefcaseBusiness size={34} />
+            <h2>{text("Aktif iş bulunmuyor", "No active work")}</h2>
+            <p>
+              {text(
+                "Onaylanan işler burada listelenecek.",
+                "Accepted work will appear here.",
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="active-orders-list">
+            {activeOrders.map((order) => {
+              const personnelStatus = order.apiStatus;
 
-            return (
-              <article key={order.id} className="active-order-card">
-                {progressFeedback?.workOrderId === order.id && (
-                  <div
-                    className={`assignment-feedback ${progressFeedback.type}`}
-                    role="status"
-                  >
-                    {progressFeedback.message}
-                  </div>
-                )}
-                <span className={`status-badge status-${order.status}`}>
-                  {getLocalizedWorkOrderStatus(
-                    canUpdate ? personnelStatus : order.apiStatus,
-                    text,
+              return (
+                <article key={order.id} className="active-order-card">
+                  {progressFeedback?.workOrderId === order.id && (
+                    <div
+                      className={`assignment-feedback ${progressFeedback.type}`}
+                      role="status"
+                    >
+                      {progressFeedback.message}
+                    </div>
                   )}
-                </span>
-                <div>
-                  <strong>{order.code}</strong>
-                  <h2>{order.title}</h2>
-                  <p>
-                    <MapPin size={15} /> {order.location}
-                    {order.region ? ` · ${order.region}` : ""}
-                  </p>
-                </div>
-                <div className="active-order-personnel">
-                  <span>{text("Ekip", "Team")}</span>
-                  <strong>
-                    {order.assignedPersonnelCount}/
-                    {order.requiredPersonnelCount}
-                    {order.personnel ? ` · ${order.personnel}` : ""}
-                  </strong>
-                  {order.assignments
-                    ?.filter(
-                      (assignment, index, assignments) =>
-                        assignments.findIndex(
-                          (candidate) =>
-                            candidate.personnelId === assignment.personnelId,
-                        ) === index,
-                    )
-                    .map((assignment) => (
-                      <div
-                        className="active-order-member-progress"
-                        key={assignment.personnelId}
-                      >
-                        <span>
-                          {assignment.personnelName ?? assignment.personnelId}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-                <div className="work-progress-actions">
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => onOpenChat(order)}
-                  >
-                    <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
-                  </button>
-                  {order.checklistItems.length > 0 && (
+                  <span className={`status-badge status-${order.status}`}>
+                    {getLocalizedWorkOrderStatus(
+                      canUpdate ? personnelStatus : order.apiStatus,
+                      text,
+                    )}
+                  </span>
+                  <div>
+                    <strong>{order.code}</strong>
+                    <h2>{order.title}</h2>
+                    <p>
+                      <MapPin size={15} /> {order.location}
+                      {order.region ? ` · ${order.region}` : ""}
+                    </p>
+                  </div>
+                  <div className="active-order-personnel">
+                    <span>{text("Ekip", "Team")}</span>
+                    <strong>
+                      {order.assignedPersonnelCount}/
+                      {order.requiredPersonnelCount}
+                      {order.personnel ? ` · ${order.personnel}` : ""}
+                    </strong>
+                    {order.assignments
+                      ?.filter(
+                        (assignment, index, assignments) =>
+                          assignments.findIndex(
+                            (candidate) =>
+                              candidate.personnelId === assignment.personnelId,
+                          ) === index,
+                      )
+                      .map((assignment) => (
+                        <div
+                          className="active-order-member-progress"
+                          key={assignment.personnelId}
+                        >
+                          <span>
+                            {assignment.personnelName ?? assignment.personnelId}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                  <div className="work-progress-actions">
                     <button
                       className="secondary-button"
                       type="button"
-                      onClick={() => onOpenDetail(order.id)}
+                      onClick={() => onOpenChat(order)}
                     >
-                      <ClipboardCheck size={17} />
-                      {text("Kontrol listesi", "Checklist")}
+                      <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
                     </button>
-                  )}
-                  {canUpdate && order.requiresReapproval && (
-                    <>
+                    {order.checklistItems.length > 0 && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => onOpenDetail(order.id)}
+                      >
+                        <ClipboardCheck size={17} />
+                        {text("Kontrol listesi", "Checklist")}
+                      </button>
+                    )}
+                    {canUpdate && order.requiresReapproval && (
+                      <>
+                        <button
+                          className="secondary-button reject-button"
+                          type="button"
+                          onClick={() => onReapproval(order.id, false)}
+                        >
+                          {text("Değişikliği reddet", "Reject changes")}
+                        </button>
+                        <button
+                          className="primary-button"
+                          type="button"
+                          onClick={() => onReapproval(order.id, true)}
+                        >
+                          {text("Değişikliği onayla", "Approve changes")}
+                        </button>
+                      </>
+                    )}
+                    {canUpdate && !order.requiresReapproval && (
+                      <>
+                        {order.apiStatus === "staffing" && (
+                          <>
+                            <span className="staffing-lock-note">
+                              {text(
+                                "Gerekli ekip tamamlanmadan saha süreci başlatılamaz.",
+                                "Field progress is locked until the required team is complete.",
+                              )}
+                            </span>
+                            <button
+                              className="secondary-button reject-button"
+                              type="button"
+                              disabled={updatingWorkOrderId === order.id}
+                              onClick={async () => {
+                                setUpdatingWorkOrderId(order.id);
+                                const error = await onWithdraw(order.id);
+                                setUpdatingWorkOrderId(null);
+                                setProgressFeedback({
+                                  workOrderId: order.id,
+                                  type: error ? "error" : "success",
+                                  message:
+                                    error ??
+                                    text(
+                                      "İşten geri çekildin.",
+                                      "You withdrew from the work order.",
+                                    ),
+                                });
+                              }}
+                            >
+                              {text("Katılımı geri çek", "Withdraw")}
+                            </button>
+                          </>
+                        )}
+                        {personnelStatus === "accepted" && (
+                          <>
+                            {order.requiredPersonnelCount === 1 && (
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                disabled={updatingWorkOrderId === order.id}
+                                onClick={() =>
+                                  void submitProgress(order.id, "paused")
+                                }
+                              >
+                                {text("Ara ver", "Pause")}
+                              </button>
+                            )}
+                            <button
+                              className="primary-button"
+                              type="button"
+                              disabled={updatingWorkOrderId === order.id}
+                              onClick={() =>
+                                void submitProgress(order.id, "en_route")
+                              }
+                            >
+                              {text("Yola çık", "Start route")}
+                            </button>
+                          </>
+                        )}
+                        {personnelStatus === "en_route" && (
+                          <>
+                            {order.requiredPersonnelCount === 1 && (
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                disabled={updatingWorkOrderId === order.id}
+                                onClick={() =>
+                                  void submitProgress(order.id, "paused")
+                                }
+                              >
+                                {text("Ara ver", "Pause")}
+                              </button>
+                            )}
+                            <button
+                              className="primary-button"
+                              type="button"
+                              disabled={
+                                updatingWorkOrderId === order.id ||
+                                order.checklistItems.some(
+                                  (item) => item.required && !item.completedAt,
+                                )
+                              }
+                              title={
+                                order.checklistItems.some(
+                                  (item) => item.required && !item.completedAt,
+                                )
+                                  ? text(
+                                      "Önce zorunlu kontrol maddelerini tamamlayın.",
+                                      "Complete the required checklist items first.",
+                                    )
+                                  : undefined
+                              }
+                              onClick={() =>
+                                void submitProgress(order.id, "on_site")
+                              }
+                            >
+                              {text("Sahaya ulaştım", "Arrived on site")}
+                            </button>
+                          </>
+                        )}
+                        {personnelStatus === "on_site" && (
+                          <>
+                            {order.requiredPersonnelCount === 1 && (
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                disabled={updatingWorkOrderId === order.id}
+                                onClick={() =>
+                                  void submitProgress(order.id, "paused")
+                                }
+                              >
+                                {text("Ara ver", "Pause")}
+                              </button>
+                            )}
+                            {order.customerApprovalRequired && (
+                              <>
+                                <label className="secondary-button completion-file-button">
+                                  <Upload size={17} />
+                                  {hasCustomerApprovalEvidence(order)
+                                    ? text(
+                                        "Müşteri onayı kanıtını değiştir",
+                                        "Replace customer approval evidence",
+                                      )
+                                    : text(
+                                        "Müşteri onayı kanıtı yükle",
+                                        "Upload customer approval evidence",
+                                      )}
+                                  <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    disabled={
+                                      uploadingWorkOrderId === order.id
+                                    }
+                                    onChange={async (event) => {
+                                      const file = event.target.files?.[0];
+                                      event.target.value = "";
+                                      if (!file) return;
+                                      setUploadingWorkOrderId(order.id);
+                                      const error =
+                                        await onUploadCustomerApproval(
+                                          order.id,
+                                          file,
+                                        );
+                                      setUploadingWorkOrderId(null);
+                                      setProgressFeedback({
+                                        workOrderId: order.id,
+                                        type: error ? "error" : "success",
+                                        message:
+                                          error ??
+                                          text(
+                                            "Müşteri onayı kanıtı yüklendi.",
+                                            "Customer approval evidence uploaded.",
+                                          ),
+                                      });
+                                    }}
+                                  />
+                                </label>
+                                {!hasCustomerApprovalEvidence(order) && (
+                                  <span className="staffing-lock-note">
+                                    {text(
+                                      "Bu iş için müşteri imzası veya teslim fotoğrafı zorunlu.",
+                                      "A customer signature or delivery photo is required for this work.",
+                                    )}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                            <label className="secondary-button completion-file-button">
+                              <Upload size={17} />
+                              {hasCompletionReport(order)
+                                ? text(
+                                    "İş bitimi dosyasını değiştir",
+                                    "Replace completion file",
+                                  )
+                                : text(
+                                    "İş bitimi dosyası yükle",
+                                    "Upload completion file",
+                                  )}
+                              <input
+                                type="file"
+                                accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx"
+                                disabled={uploadingWorkOrderId === order.id}
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0];
+                                  event.target.value = "";
+                                  if (!file) return;
+                                  setUploadingWorkOrderId(order.id);
+                                  const error = await onUploadCompletion(
+                                    order.id,
+                                    file,
+                                  );
+                                  setUploadingWorkOrderId(null);
+                                  setProgressFeedback({
+                                    workOrderId: order.id,
+                                    type: error ? "error" : "success",
+                                    message:
+                                      error ??
+                                      text(
+                                        "İş bitimi dosyası yüklendi.",
+                                        "Completion file uploaded.",
+                                      ),
+                                  });
+                                }}
+                              />
+                            </label>
+                            {!hasCompletionReport(order) && (
+                              <span className="staffing-lock-note">
+                                {text(
+                                  "Bitirme onayı istemeden önce bir iş bitimi dosyası yüklemelisin.",
+                                  "Upload a completion file before reporting completion.",
+                                )}
+                              </span>
+                            )}
+                            <button
+                              className="primary-button"
+                              type="button"
+                              disabled={
+                                updatingWorkOrderId === order.id ||
+                                uploadingWorkOrderId === order.id ||
+                                !hasCompletionReport(order) ||
+                                (order.customerApprovalRequired &&
+                                  !hasCustomerApprovalEvidence(order))
+                              }
+                              onClick={() =>
+                                void submitProgress(
+                                  order.id,
+                                  "completed_pending_approval",
+                                )
+                              }
+                            >
+                              {text("Bitirdiğimi bildir", "Report completion")}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {canClose &&
+                      order.apiStatus === "completed_pending_approval" && (
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={updatingWorkOrderId === order.id}
+                          onClick={() =>
+                            void submitProgress(order.id, "completed")
+                          }
+                        >
+                          {text("Onayla ve kapat", "Approve and close")}
+                        </button>
+                      )}
+                    {canClose && (
                       <button
                         className="secondary-button reject-button"
                         type="button"
-                        onClick={() => onReapproval(order.id, false)}
+                        onClick={() => setCancellingOrder(order)}
                       >
-                        {text("Değişikliği reddet", "Reject changes")}
-                      </button>
-                      <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => onReapproval(order.id, true)}
-                      >
-                        {text("Değişikliği onayla", "Approve changes")}
-                      </button>
-                    </>
-                  )}
-                  {canUpdate && !order.requiresReapproval && (
-                    <>
-                      {order.apiStatus === "staffing" && (
-                        <>
-                          <span className="staffing-lock-note">
-                            {text(
-                              "Gerekli ekip tamamlanmadan saha süreci başlatılamaz.",
-                              "Field progress is locked until the required team is complete.",
-                            )}
-                          </span>
-                          <button
-                            className="secondary-button reject-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={async () => {
-                              setUpdatingWorkOrderId(order.id);
-                              const error = await onWithdraw(order.id);
-                              setUpdatingWorkOrderId(null);
-                              setProgressFeedback({
-                                workOrderId: order.id,
-                                type: error ? "error" : "success",
-                                message:
-                                  error ??
-                                  text(
-                                    "İşten geri çekildin.",
-                                    "You withdrew from the work order.",
-                                  ),
-                              });
-                            }}
-                          >
-                            {text("Katılımı geri çek", "Withdraw")}
-                          </button>
-                        </>
-                      )}
-                      {personnelStatus === "accepted" && (
-                        <>
-                          {order.requiredPersonnelCount === 1 && (
-                            <button
-                              className="secondary-button"
-                              type="button"
-                              disabled={updatingWorkOrderId === order.id}
-                              onClick={() =>
-                                void submitProgress(order.id, "paused")
-                              }
-                            >
-                              {text("Ara ver", "Pause")}
-                            </button>
-                          )}
-                          <button
-                            className="primary-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={() =>
-                              void submitProgress(order.id, "en_route")
-                            }
-                          >
-                            {text("Yola çık", "Start route")}
-                          </button>
-                        </>
-                      )}
-                      {personnelStatus === "en_route" && (
-                        <>
-                          {order.requiredPersonnelCount === 1 && (
-                            <button
-                              className="secondary-button"
-                              type="button"
-                              disabled={updatingWorkOrderId === order.id}
-                              onClick={() =>
-                                void submitProgress(order.id, "paused")
-                              }
-                            >
-                              {text("Ara ver", "Pause")}
-                            </button>
-                          )}
-                          <button
-                            className="primary-button"
-                            type="button"
-                            disabled={
-                              updatingWorkOrderId === order.id ||
-                              order.checklistItems.some(
-                                (item) => item.required && !item.completedAt,
-                              )
-                            }
-                            title={
-                              order.checklistItems.some(
-                                (item) => item.required && !item.completedAt,
-                              )
-                                ? text(
-                                    "Önce zorunlu kontrol maddelerini tamamlayın.",
-                                    "Complete the required checklist items first.",
-                                  )
-                                : undefined
-                            }
-                            onClick={() =>
-                              void submitProgress(order.id, "on_site")
-                            }
-                          >
-                            {text("Sahaya ulaştım", "Arrived on site")}
-                          </button>
-                        </>
-                      )}
-                      {personnelStatus === "on_site" && (
-                        <>
-                          {order.requiredPersonnelCount === 1 && (
-                            <button
-                              className="secondary-button"
-                              type="button"
-                              disabled={updatingWorkOrderId === order.id}
-                              onClick={() =>
-                                void submitProgress(order.id, "paused")
-                              }
-                            >
-                              {text("Ara ver", "Pause")}
-                            </button>
-                          )}
-                          <button
-                            className="primary-button"
-                            type="button"
-                            disabled={updatingWorkOrderId === order.id}
-                            onClick={() =>
-                              void submitProgress(
-                                order.id,
-                                "completed_pending_approval",
-                              )
-                            }
-                          >
-                            {text("Bitirdiğimi bildir", "Report completion")}
-                          </button>
-                        </>
-                      )}
-                    </>
-                  )}
-                  {canClose &&
-                    order.apiStatus === "completed_pending_approval" && (
-                      <button
-                        className="primary-button"
-                        type="button"
-                        disabled={updatingWorkOrderId === order.id}
-                        onClick={() =>
-                          void submitProgress(order.id, "completed")
-                        }
-                      >
-                        {text("Onayla ve kapat", "Approve and close")}
+                        {text("İşi iptal et", "Cancel work")}
                       </button>
                     )}
-                  {canClose && (
-                    <button
-                      className="secondary-button reject-button"
-                      type="button"
-                      onClick={() => setCancellingOrder(order)}
-                    >
-                      {text("İşi iptal et", "Cancel work")}
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      {cancellingOrder && (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            className="modal compact-modal"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="modal-header">
+              <div>
+                <span>{text("İŞ EMRİ", "WORK ORDER")}</span>
+                <h2>{text("İptal gerekçesi", "Cancellation reason")}</h2>
+              </div>
+              <button
+                className="icon-button"
+                type="button"
+                onClick={() => setCancellingOrder(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                void submitProgress(cancellingOrder.id, "cancelled", {
+                  category: String(form.get("category")),
+                  reason: String(form.get("reason")),
+                }).then((error) => {
+                  if (!error) setCancellingOrder(null);
+                });
+              }}
+            >
+              <label className="field full-field">
+                <span>{text("Kategori", "Category")}</span>
+                <select name="category" required defaultValue="customer">
+                  <option value="customer">
+                    {text("Müşteri talebi", "Customer request")}
+                  </option>
+                  <option value="access">
+                    {text("Saha erişimi", "Site access")}
+                  </option>
+                  <option value="material">
+                    {text("Malzeme", "Material")}
+                  </option>
+                  <option value="safety">
+                    {text("İş güvenliği", "Safety")}
+                  </option>
+                  <option value="duplicate">
+                    {text("Mükerrer iş", "Duplicate work")}
+                  </option>
+                  <option value="other">{text("Diğer", "Other")}</option>
+                </select>
+              </label>
+              <label className="field full-field">
+                <span>{text("Açıklama", "Explanation")}</span>
+                <textarea name="reason" required maxLength={1000} rows={4} />
+              </label>
+              <div className="modal-actions">
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setCancellingOrder(null)}
+                >
+                  {text("Vazgeç", "Back")}
+                </button>
+                <button className="primary-button reject-button" type="submit">
+                  {text("İşi iptal et", "Cancel work")}
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
       )}
-    </section>
-    {cancellingOrder && (
-      <div className="modal-backdrop" role="presentation">
-        <section className="modal compact-modal" role="dialog" aria-modal="true">
-          <div className="modal-header">
-            <div>
-              <span>{text("İŞ EMRİ", "WORK ORDER")}</span>
-              <h2>{text("İptal gerekçesi", "Cancellation reason")}</h2>
-            </div>
-            <button className="icon-button" type="button" onClick={() => setCancellingOrder(null)}>
-              <X size={20} />
-            </button>
-          </div>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void submitProgress(cancellingOrder.id, "cancelled", {
-                category: String(form.get("category")),
-                reason: String(form.get("reason")),
-              }).then((error) => {
-                if (!error) setCancellingOrder(null);
-              });
-            }}
-          >
-            <label className="field full-field">
-              <span>{text("Kategori", "Category")}</span>
-              <select name="category" required defaultValue="customer">
-                <option value="customer">{text("Müşteri talebi", "Customer request")}</option>
-                <option value="access">{text("Saha erişimi", "Site access")}</option>
-                <option value="material">{text("Malzeme", "Material")}</option>
-                <option value="safety">{text("İş güvenliği", "Safety")}</option>
-                <option value="duplicate">{text("Mükerrer iş", "Duplicate work")}</option>
-                <option value="other">{text("Diğer", "Other")}</option>
-              </select>
-            </label>
-            <label className="field full-field">
-              <span>{text("Açıklama", "Explanation")}</span>
-              <textarea name="reason" required maxLength={1000} rows={4} />
-            </label>
-            <div className="modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setCancellingOrder(null)}>
-                {text("Vazgeç", "Back")}
-              </button>
-              <button className="primary-button reject-button" type="submit">
-                {text("İşi iptal et", "Cancel work")}
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
-    )}
     </>
   );
 }
@@ -3187,8 +3707,7 @@ function ManagementResourceDialog({
     })
       .then(async (response) => {
         const result = (await response.json()) as
-          | PersonnelQualification[]
-          | { message?: string };
+          PersonnelQualification[] | { message?: string };
         if (!response.ok || !Array.isArray(result))
           throw new Error(
             !Array.isArray(result)
@@ -3241,8 +3760,7 @@ function ManagementResourceDialog({
         },
       );
       const result = (await response.json()) as
-        | PersonnelQualification
-        | { message?: string | string[] };
+        PersonnelQualification | { message?: string | string[] };
       if (!response.ok || !("id" in result)) {
         const message = "message" in result ? result.message : undefined;
         throw new Error(
@@ -3626,7 +4144,9 @@ function ManagementResourceDialog({
         {resource === "personnel" && isEditing && (
           <section className="qualification-manager">
             <div>
-              <strong>{text("Yetkinlik ve sertifikalar", "Qualifications")}</strong>
+              <strong>
+                {text("Yetkinlik ve sertifikalar", "Qualifications")}
+              </strong>
               <small>
                 {text(
                   "Doğrulanmış ve süresi geçmemiş kayıtlar iş uygunluğunda kullanılır.",
@@ -4019,9 +4539,15 @@ type ProfileInfo = {
   fullName: string;
   firstName: string;
   lastName: string;
+  accountId: string;
+  personnelId?: string;
   email: string;
   role: string;
   region: string;
+  province: string;
+  site: string;
+  status: string;
+  accessScope: string;
 };
 
 const roleLabels: Record<string, readonly [string, string]> = {
@@ -4033,6 +4559,9 @@ const roleLabels: Record<string, readonly [string, string]> = {
 };
 const personnelStatusLabels: Record<string, readonly [string, string]> = {
   available: ["Müsait", "Available"],
+  busy: ["Meşgul", "Busy"],
+  paused: ["Molada", "Paused"],
+  offline: ["Çevrim dışı", "Offline"],
   assigned: ["Atanmış", "Assigned"],
   unavailable: ["Müsait değil", "Unavailable"],
   on_leave: ["İzinli", "On leave"],
@@ -4048,6 +4577,8 @@ const localizedLabel = (
 
 function toProfileInfo(
   user: AuthSession["user"],
+  personnelRecord: PersonnelRecord | undefined,
+  sites: SiteRecord[],
   text: UiText,
   language: "tr" | "en",
 ): ProfileInfo {
@@ -4070,6 +4601,9 @@ function toProfileInfo(
   const parts = fullName.split(/\s+/).filter(Boolean);
   const firstName = parts[0] ?? fullName;
   const lastName = parts.slice(1).join(" ") || "-";
+  const site = sites.find(
+    (candidate) => candidate.id === (personnelRecord?.siteId ?? user.siteId),
+  );
   return {
     initials: parts
       .map((part) => part[0])
@@ -4079,8 +4613,24 @@ function toProfileInfo(
     fullName,
     firstName,
     lastName,
+    accountId: user.id,
+    personnelId: personnelRecord?.id ?? user.personnelId,
     email: user.email,
     role: localizedLabel(roleLabels, user.role, text),
+    province:
+      personnelRecord?.province ||
+      user.province ||
+      text("Tüm iller", "All provinces"),
+    site: site
+      ? `${site.code} · ${site.name}`
+      : text("Tüm sahalar", "All sites"),
+    status: personnelRecord
+      ? localizedLabel(personnelStatusLabels, personnelRecord.status, text)
+      : text("Hesap etkin", "Account active"),
+    accessScope:
+      user.role === "superadmin" || personnelRecord?.globalScope
+        ? text("Global erişim", "Global access")
+        : text("Atanmış operasyon alanı", "Assigned operational scope"),
     region:
       [user.region, user.province].filter(Boolean).join(" / ") ||
       text("Tüm bölgeler", "All regions"),
@@ -4102,7 +4652,7 @@ function ProfileScreen({
           <h1>{text("Profilim", "My profile")}</h1>
           <p>
             {text(
-              "Hesap bilgilerinizi ve arayüz tercihlerinizi yönetin.",
+              "Hesap, operasyon kapsamı ve arayüz tercihlerinizi yönetin.",
               "Manage your account information and interface preferences.",
             )}
           </p>
@@ -4132,8 +4682,34 @@ function ProfileScreen({
             <dd>{profile.role}</dd>
           </div>
           <div>
+            <dt>{text("Hesap kimliği", "Account ID")}</dt>
+            <dd className="profile-code">{profile.accountId}</dd>
+          </div>
+          {profile.personnelId && (
+            <div>
+              <dt>{text("Personel kimliği", "Personnel ID")}</dt>
+              <dd className="profile-code">{profile.personnelId}</dd>
+            </div>
+          )}
+          <div>
             <dt>{text("Sorumlu bölge", "Area of responsibility")}</dt>
             <dd>{profile.region}</dd>
+          </div>
+          <div>
+            <dt>{text("Sorumlu il", "Province")}</dt>
+            <dd>{profile.province}</dd>
+          </div>
+          <div>
+            <dt>{text("Saha", "Site")}</dt>
+            <dd>{profile.site}</dd>
+          </div>
+          <div>
+            <dt>{text("Personel durumu", "Personnel status")}</dt>
+            <dd>{profile.status}</dd>
+          </div>
+          <div>
+            <dt>{text("Erişim kapsamı", "Access scope")}</dt>
+            <dd>{profile.accessScope}</dd>
           </div>
         </dl>
         <section
@@ -4254,8 +4830,8 @@ function OperationsAgendaScreen({
           <h1>{text("Operasyon ajandası", "Operations agenda")}</h1>
           <p>
             {text(
-              "Planlanan başlangıçları, hedef bitişleri ve SLA durumlarını takip edin.",
-              "Track planned starts, target completions and SLA status.",
+              "Hedef bitişleri ve SLA durumlarını takip edin.",
+              "Track target completion dates and SLA status.",
             )}
           </p>
         </div>
@@ -4273,8 +4849,8 @@ function OperationsAgendaScreen({
           </strong>
           <span>
             {text(
-              "Başlangıç ve hedef bitiş tarihi verilen işler burada görünecek.",
-              "Work with planned start and target completion dates appears here.",
+              "Hedef bitiş tarihi verilen işler burada görünecek.",
+              "Work with target completion dates appears here.",
             )}
           </span>
         </div>
@@ -4380,6 +4956,21 @@ function App() {
   const [managementRecord, setManagementRecord] =
     useState<ManagementRecord | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState("");
+  const [selectedCandidatePersonnelIds, setSelectedCandidatePersonnelIds] =
+    useState<string[]>([]);
+  const [selectedEligibleVehicleIds, setSelectedEligibleVehicleIds] = useState<
+    string[]
+  >([]);
+  const [requiredPersonnelCount, setRequiredPersonnelCount] = useState(1);
+  const [selectedWorkType, setSelectedWorkType] = useState("fault_response");
+  const [isVehicleRequired, setIsVehicleRequired] = useState(false);
+  const [draftQualifications, setDraftQualifications] = useState<
+    WorkOrderQualification[]
+  >([]);
+  const [isDeadlineEnabled, setIsDeadlineEnabled] = useState(false);
+  const [assignmentPicker, setAssignmentPicker] = useState<
+    "personnel" | "vehicle" | null
+  >(null);
   const [draftChecklist, setDraftChecklist] = useState<DraftChecklistItem[]>(
     [],
   );
@@ -4474,9 +5065,7 @@ function App() {
           headers: { Authorization: `Bearer ${session.accessToken}` },
         });
         if (response.ok)
-          setWorkOrderTemplates(
-            (await response.json()) as WorkOrderTemplate[],
-          );
+          setWorkOrderTemplates((await response.json()) as WorkOrderTemplate[]);
       } catch {
         // Şablonlar alınamazsa normal iş oluşturma akışı kullanılabilir.
       }
@@ -4539,6 +5128,7 @@ function App() {
             siteId: person.siteId,
             globalScope: person.globalScope,
             status: person.availabilityStatus,
+            qualifications: person.qualifications,
           })),
         );
       } catch {
@@ -4633,7 +5223,140 @@ function App() {
 
   const permissions = getRolePermissions(session.user.role);
   const { canCreateWorkOrder } = permissions;
-  const profile = toProfileInfo(session.user, text, language);
+  const currentPersonnel = personnel.find(
+    (person) =>
+      person.id === session.user.personnelId ||
+      person.email.toLocaleLowerCase() ===
+        session.user.email.toLocaleLowerCase(),
+  );
+  const profile = toProfileInfo(
+    session.user,
+    currentPersonnel,
+    sites,
+    text,
+    language,
+  );
+  const automaticQualifications = getAutomaticQualifications(
+    selectedWorkType,
+    isVehicleRequired,
+  );
+  const qualificationRequirements = [
+    ...automaticQualifications,
+    ...draftQualifications,
+  ].filter(
+    (item, index, items) =>
+      items.findIndex((candidate) => candidate.code === item.code) === index,
+  );
+  const validQualificationCodes = (person: PersonnelRecord) =>
+    new Set(
+      (person.qualifications ?? [])
+        .filter(
+          (qualification) =>
+            Boolean(qualification.verifiedAt) &&
+            (!qualification.expiresAt ||
+              new Date(qualification.expiresAt).getTime() > Date.now()),
+        )
+        .map((qualification) => qualification.code),
+    );
+  const selectedSite = sites.find((site) => site.id === selectedSiteId);
+  const eligibleCandidatePersonnel = personnel
+    .filter((person) => person.role === "personnel")
+    .filter(
+      (person) =>
+        Boolean(selectedSite) &&
+        (person.globalScope ||
+          (person.region === selectedSite?.region &&
+            (!person.province || person.province === selectedSite.province) &&
+            (!person.siteId || person.siteId === selectedSite.id))),
+    );
+  const eligibleVehicles = vehicles.filter((vehicle) =>
+    Boolean(
+      selectedSite &&
+      vehicle.region === selectedSite.region &&
+      (!vehicle.province || vehicle.province === selectedSite.province) &&
+      (!vehicle.siteId || vehicle.siteId === selectedSite.id) &&
+      vehicle.status === "available" &&
+      !vehicle.currentWorkOrderId,
+    ),
+  );
+  const eligibleVehicleIdSet = new Set(
+    eligibleVehicles.map((vehicle) => vehicle.id),
+  );
+  const validSelectedEligibleVehicleIds = selectedEligibleVehicleIds.filter(
+    (vehicleId) => eligibleVehicleIdSet.has(vehicleId),
+  );
+  const personnelActiveWorkCounts = new Map<string, number>();
+  const vehicleActiveWorkCounts = new Map<string, number>();
+  workOrders
+    .filter(
+      (workOrder) =>
+        workOrder.status !== "completed" && workOrder.status !== "cancelled",
+    )
+    .forEach((workOrder) => {
+      workOrder.activePersonnelIds.forEach((personnelId) =>
+        personnelActiveWorkCounts.set(
+          personnelId,
+          (personnelActiveWorkCounts.get(personnelId) ?? 0) + 1,
+        ),
+      );
+      workOrder.activeVehicleIds.forEach((vehicleId) =>
+        vehicleActiveWorkCounts.set(
+          vehicleId,
+          (vehicleActiveWorkCounts.get(vehicleId) ?? 0) + 1,
+        ),
+      );
+    });
+  const personnelPickerItems: AssignmentPickerItem[] =
+    eligibleCandidatePersonnel.map((person) => {
+      const validQualifications = (person.qualifications ?? []).filter(
+        (qualification) =>
+          Boolean(qualification.verifiedAt) &&
+          (!qualification.expiresAt ||
+            new Date(qualification.expiresAt).getTime() > Date.now()),
+      );
+      const validCodes = validQualificationCodes(person);
+      const matchingQualifications = qualificationRequirements
+        .filter(({ code }) => validCodes.has(code))
+        .map(({ title }) => title);
+      const missingQualifications = qualificationRequirements
+        .filter(
+          ({ code, scope }) =>
+            (scope ?? "every_member") === "every_member" &&
+            !validCodes.has(code),
+        )
+        .map(({ title }) => title);
+      return {
+        id: person.id,
+        title: person.name,
+        subtitle: `${person.email} · ${person.province ?? person.region}`,
+        statusLabel: localizedLabel(personnelStatusLabels, person.status, text),
+        activeWorkCount: personnelActiveWorkCounts.get(person.id) ?? 0,
+        unavailable:
+          person.status !== "available" ||
+          (personnelActiveWorkCounts.get(person.id) ?? 0) > 0 ||
+          missingQualifications.length > 0,
+        qualifications: validQualifications.map(
+          (qualification) => qualification.title,
+        ),
+        matchingQualifications,
+        missingQualifications,
+      };
+    });
+  const vehiclePickerItems: AssignmentPickerItem[] = eligibleVehicles.map(
+    (vehicle) => ({
+      id: vehicle.id,
+      title: vehicle.plate,
+      subtitle: `${vehicle.model} · ${vehicle.province ?? vehicle.region}`,
+      statusLabel:
+        vehicle.status === "available"
+          ? text("Müsait", "Available")
+          : text("Aktif işte", "In active work"),
+      activeWorkCount: vehicleActiveWorkCounts.get(vehicle.id) ?? 0,
+      unavailable:
+        vehicle.status !== "available" ||
+        (vehicleActiveWorkCounts.get(vehicle.id) ?? 0) > 0,
+    }),
+  );
   const {
     canCloseWorkOrder,
     canReleaseAnyVehicle,
@@ -4687,7 +5410,17 @@ function App() {
       );
       const result = (await response.json()) as
         ApiWorkOrder | { message?: string };
-      if (!response.ok || !("id" in result))
+      if (!response.ok || !("id" in result)) {
+        const responseMessage =
+          "message" in result ? (result.message ?? "") : "";
+        if (responseMessage.includes("only one active vehicle")) {
+          throw new Error(
+            text(
+              "Bu iş için başka bir ekip üyesi araç seçti. İş listesini yenileyip mevcut araçla katılın.",
+              "Another team member selected a vehicle for this work. Refresh the list and join with the existing vehicle.",
+            ),
+          );
+        }
         throw new Error(
           "message" in result
             ? (result.message ??
@@ -4700,6 +5433,7 @@ function App() {
                 "Work order could not be updated.",
               ),
         );
+      }
       setWorkOrders((current) =>
         action === "decline"
           ? current.filter((workOrder) => workOrder.id !== workOrderId)
@@ -4770,6 +5504,79 @@ function App() {
           );
     }
   };
+
+  const uploadWorkOrderArtifact = async (
+    workOrderId: string,
+    file: File,
+    kind: "completion_report" | "customer_approval_photo",
+    title: string,
+  ): Promise<string | null> => {
+    try {
+      const body = new FormData();
+      body.set("kind", kind);
+      body.set("title", title);
+      if (kind === "customer_approval_photo") {
+        body.set("approvalName", "Saha müşterisi");
+      }
+      body.set("file", file);
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrderId}/artifacts`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+          body,
+        },
+      );
+      const result = (await response.json()) as
+        | WorkOrderArtifact
+        | { message?: string };
+      if (!response.ok || !("id" in result)) {
+        throw new Error(
+          "message" in result
+            ? (result.message ??
+                text("Dosya yüklenemedi.", "File could not be uploaded."))
+            : text("Dosya yüklenemedi.", "File could not be uploaded."),
+        );
+      }
+      setWorkOrders((current) =>
+        current.map((workOrder) =>
+          workOrder.id === workOrderId
+            ? {
+                ...workOrder,
+                artifacts: [...workOrder.artifacts, result],
+                ...(kind === "customer_approval_photo"
+                  ? {
+                      customerApprovalName: "Saha müşterisi",
+                      customerApprovalAt: new Date().toISOString(),
+                    }
+                  : {}),
+              }
+            : workOrder,
+        ),
+      );
+      return null;
+    } catch (uploadError) {
+      return uploadError instanceof Error
+        ? uploadError.message
+        : text("Dosya yüklenemedi.", "File could not be uploaded.");
+    }
+  };
+
+  const uploadCompletionFile = (workOrderId: string, file: File) =>
+    uploadWorkOrderArtifact(
+      workOrderId,
+      file,
+      "completion_report",
+      "İş bitimi dosyası",
+    );
+
+  const uploadCustomerApproval = (workOrderId: string, file: File) =>
+    uploadWorkOrderArtifact(
+      workOrderId,
+      file,
+      "customer_approval_photo",
+      "Müşteri onayı kanıtı",
+    );
 
   const withdrawFromWorkOrder = async (
     workOrderId: string,
@@ -4945,19 +5752,30 @@ function App() {
       window.alert(text("Geçerli bir saha seçin.", "Select a valid site."));
       return;
     }
-    const requiredPersonnelCount = Number(form.get("personnelCount"));
-    const candidatePersonnelIds = form
-      .getAll("candidatePersonnelIds")
-      .map(String);
-    const eligibleVehicleIds = form.getAll("eligibleVehicleIds").map(String);
+    const candidatePersonnelIds = selectedCandidatePersonnelIds;
+    const eligibleVehicleIds = validSelectedEligibleVehicleIds;
     const vehicleRequired = form.get("vehicleRequired") === "on";
-    const plannedStartAt = new Date(String(form.get("plannedStartAt")));
-    const targetCompletionAt = new Date(String(form.get("targetCompletionAt")));
-    if (targetCompletionAt <= plannedStartAt) {
+    const deadlineEnabled = form.get("deadlineEnabled") === "on";
+    const targetCompletionAt = deadlineEnabled
+      ? new Date(String(form.get("targetCompletionAt")))
+      : undefined;
+    if (
+      deadlineEnabled &&
+      (!targetCompletionAt || Number.isNaN(targetCompletionAt.getTime()))
+    ) {
       window.alert(
         text(
-          "Hedef bitiş planlanan başlangıçtan sonra olmalıdır.",
-          "Target completion must be later than planned start.",
+          "Hedef bitiş kullanılıyorsa geçerli bir tarih girin.",
+          "Enter a valid target completion date when a deadline is enabled.",
+        ),
+      );
+      return;
+    }
+    if (targetCompletionAt && targetCompletionAt <= new Date()) {
+      window.alert(
+        text(
+          "Hedef bitiş gelecekte olmalıdır.",
+          "Target completion must be in the future.",
         ),
       );
       return;
@@ -4980,6 +5798,29 @@ function App() {
       );
       return;
     }
+    const selectedPersonnel = eligibleCandidatePersonnel.filter((person) =>
+      candidatePersonnelIds.includes(person.id),
+    );
+    const uncoveredTeamRequirements = qualificationRequirements
+      .filter(({ scope }) => scope === "at_least_one")
+      .filter(({ code }) =>
+        selectedPersonnel.every(
+          (person) => !validQualificationCodes(person).has(code),
+        ),
+      );
+    if (uncoveredTeamRequirements.length) {
+      window.alert(
+        text(
+          `Seçilen ekip şu yetkinlikleri kapsamıyor: ${uncoveredTeamRequirements
+            .map(({ title }) => title)
+            .join(", ")}`,
+          `The selected team does not cover: ${uncoveredTeamRequirements
+            .map(({ title }) => title)
+            .join(", ")}`,
+        ),
+      );
+      return;
+    }
 
     const payload = {
       code: `${site.code}-${Date.now().toString().slice(-6)}`,
@@ -4996,12 +5837,10 @@ function App() {
       longitude: site.longitude,
       requiredPersonnelCount,
       vehicleRequired,
-      customerApprovalRequired:
-        form.get("customerApprovalRequired") === "on",
+      customerApprovalRequired: form.get("customerApprovalRequired") === "on",
       candidatePersonnelIds,
       eligibleVehicleIds,
-      plannedStartAt: plannedStartAt.toISOString(),
-      targetCompletionAt: targetCompletionAt.toISOString(),
+      targetCompletionAt: targetCompletionAt?.toISOString(),
       priority: String(form.get("priority") || "medium"),
       templateId: String(form.get("templateId") || "") || undefined,
       checklistItems: draftChecklist.map((item) => ({
@@ -5011,6 +5850,7 @@ function App() {
         evidenceRequired: item.evidenceRequired,
         stage: item.stage,
       })),
+      qualificationRequirements,
       createdBy: session.user.id,
     };
     try {
@@ -5043,28 +5883,32 @@ function App() {
       ]);
       const templateName = String(form.get("templateName") ?? "").trim();
       if (form.get("saveAsTemplate") === "on" && templateName) {
-        const templateResponse = await fetch(`${API_URL}/work-order-templates`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.accessToken}`,
-          },
-          body: JSON.stringify({
-            name: templateName,
-            description: `İş emri oluşturma ekranından kaydedildi: ${payload.title}`,
-            config: {
-              title: payload.title,
-              description: payload.description,
-              operator: payload.operator,
-              workType: payload.workType,
-              priority: payload.priority,
-              requiredPersonnelCount: payload.requiredPersonnelCount,
-              vehicleRequired: payload.vehicleRequired,
-              customerApprovalRequired: payload.customerApprovalRequired,
-              checklistItems: payload.checklistItems,
+        const templateResponse = await fetch(
+          `${API_URL}/work-order-templates`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.accessToken}`,
             },
-          }),
-        });
+            body: JSON.stringify({
+              name: templateName,
+              description: `İş emri oluşturma ekranından kaydedildi: ${payload.title}`,
+              config: {
+                title: payload.title,
+                description: payload.description,
+                operator: payload.operator,
+                workType: payload.workType,
+                priority: payload.priority,
+                requiredPersonnelCount: payload.requiredPersonnelCount,
+                vehicleRequired: payload.vehicleRequired,
+                customerApprovalRequired: payload.customerApprovalRequired,
+                checklistItems: payload.checklistItems,
+                qualificationRequirements: payload.qualificationRequirements,
+              },
+            }),
+          },
+        );
         if (templateResponse.ok) {
           const template = (await templateResponse.json()) as WorkOrderTemplate;
           setWorkOrderTemplates((current) => [template, ...current]);
@@ -5073,6 +5917,13 @@ function App() {
       setIsModalOpen(false);
       clearRotaChatWorkDraftUrl();
       setSelectedSiteId("");
+      setSelectedCandidatePersonnelIds([]);
+      setSelectedEligibleVehicleIds([]);
+      setRequiredPersonnelCount(1);
+      setSelectedWorkType("fault_response");
+      setIsVehicleRequired(false);
+      setDraftQualifications([]);
+      setIsDeadlineEnabled(false);
       setDraftChecklist([]);
     } catch (createError) {
       if (!navigator.onLine || createError instanceof TypeError) {
@@ -5104,22 +5955,120 @@ function App() {
     }
   };
 
+  const applyWorkOrderTemplate = (
+    template: WorkOrderTemplate,
+    form: HTMLFormElement,
+  ) => {
+    const setValue = (name: string, value: unknown) => {
+      const field = form.elements.namedItem(name) as
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+      if (field && value !== undefined) field.value = String(value);
+    };
+    setValue("templateId", template.id);
+    setValue("title", template.config.title);
+    setValue("description", template.config.description);
+    setValue("operator", template.config.operator);
+    setValue("jobType", template.config.workType);
+    setSelectedWorkType(String(template.config.workType ?? "fault_response"));
+    setValue("priority", template.config.priority);
+
+    const personnelCount = Number(template.config.requiredPersonnelCount);
+    if (Number.isFinite(personnelCount) && personnelCount > 0) {
+      setRequiredPersonnelCount(personnelCount);
+    }
+    const vehicleRequired = form.elements.namedItem(
+      "vehicleRequired",
+    ) as HTMLInputElement | null;
+    if (vehicleRequired) {
+      vehicleRequired.checked = Boolean(template.config.vehicleRequired);
+      setIsVehicleRequired(Boolean(template.config.vehicleRequired));
+    }
+    const customerApprovalRequired = form.elements.namedItem(
+      "customerApprovalRequired",
+    ) as HTMLInputElement | null;
+    if (customerApprovalRequired) {
+      customerApprovalRequired.checked = Boolean(
+        template.config.customerApprovalRequired,
+      );
+    }
+    if (Array.isArray(template.config.checklistItems)) {
+      setDraftChecklist(
+        template.config.checklistItems.map((item, index) => {
+          const value = item as Record<string, unknown>;
+          return {
+            id: `template-${template.id}-${index}`,
+            title: String(value.title ?? ""),
+            description: String(value.description ?? ""),
+            required: value.required !== false,
+            evidenceRequired: value.evidenceRequired === true,
+            stage:
+              value.stage === "pre_start_safety" || value.stage === "completion"
+                ? value.stage
+                : "operational",
+          };
+        }),
+      );
+    }
+    if (Array.isArray(template.config.qualificationRequirements)) {
+      setDraftQualifications(
+        (template.config.qualificationRequirements as WorkOrderQualification[])
+          .filter(
+            ({ code }) =>
+              !getAutomaticQualifications(
+                String(template.config.workType ?? "fault_response"),
+                Boolean(template.config.vehicleRequired),
+              ).some((automatic) => automatic.code === code),
+          )
+          .map((item) => ({
+            code: item.code,
+            title: item.title,
+            scope: item.scope ?? "every_member",
+          })),
+      );
+    }
+  };
+
   const exportWorkOrders = async () => {
     try {
-      const response = await fetch(
-        `${API_URL}/work-order-exports/work-orders.csv`, {
-        headers: { Authorization: `Bearer ${session.accessToken}` },
+      const { downloadWorkOrdersExcel } = await import("./work-order-excel");
+      await downloadWorkOrdersExcel({
+        rows: filteredWorkOrders.map((workOrder) => {
+          const activeVehicles = workOrder.activeVehicleIds
+            .map((vehicleId) =>
+              vehicles.find((vehicle) => vehicle.id === vehicleId),
+            )
+            .filter((vehicle): vehicle is VehicleRecord => Boolean(vehicle));
+          return {
+            code: workOrder.code,
+            title: workOrder.title,
+            status: getLocalizedWorkOrderStatus(workOrder.apiStatus, text),
+            priority: localizedLabel(priorityLabels, workOrder.priority, text),
+            operator: workOrder.operator,
+            workType: workOrder.workType,
+            region: workOrder.region ?? "-",
+            province: workOrder.province,
+            location: workOrder.location,
+            requiredPersonnel: workOrder.requiredPersonnelCount,
+            assignedPersonnel: workOrder.assignedPersonnelCount,
+            vehicleStatus: activeVehicles.length
+              ? activeVehicles
+                  .map((vehicle) => `${vehicle.plate} · ${vehicle.model}`)
+                  .join(", ")
+              : workOrder.vehicleRequired
+                ? text("Henüz seçilmedi", "Not selected yet")
+                : text("Araçsız", "No vehicle"),
+            targetCompletion: workOrder.targetCompletionAt
+              ? new Date(workOrder.targetCompletionAt)
+              : null,
+            createdAt: new Date(workOrder.createdAtIso),
+          };
+        }),
+        generatedBy: session.user.fullName?.trim() || session.user.email,
+        generatedAt: new Date(),
       });
-      if (!response.ok) throw new Error();
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "rota-work-orders.csv";
-      link.click();
-      URL.revokeObjectURL(url);
     } catch {
       window.alert(
-        text("Ä°ÅŸ listesi dÄ±ÅŸa aktarÄ±lamadÄ±.", "Work list export failed."),
+        text("İş listesi dışa aktarılamadı.", "Work list export failed."),
       );
     }
   };
@@ -5139,7 +6088,9 @@ function App() {
         region: person.region,
         province: person.province,
         siteId: person.siteId,
+        globalScope: person.globalScope,
         status: person.availabilityStatus,
+        qualifications: person.qualifications,
       };
       setPersonnel((current) =>
         (isEditing
@@ -5391,6 +6342,8 @@ function App() {
               canClose={false}
               currentPersonnelId={session.user.personnelId}
               onUpdate={updateWorkOrderProgress}
+              onUploadCompletion={uploadCompletionFile}
+              onUploadCustomerApproval={uploadCustomerApproval}
               onWithdraw={withdrawFromWorkOrder}
               onReapproval={(workOrderId, approved) => {
                 void respondToReapproval(workOrderId, approved);
@@ -5431,6 +6384,8 @@ function App() {
             canClose={canCloseWorkOrder}
             currentPersonnelId={session.user.personnelId}
             onUpdate={updateWorkOrderProgress}
+            onUploadCompletion={uploadCompletionFile}
+            onUploadCustomerApproval={uploadCustomerApproval}
             onWithdraw={withdrawFromWorkOrder}
             onReapproval={(workOrderId, approved) => {
               void respondToReapproval(workOrderId, approved);
@@ -5441,7 +6396,7 @@ function App() {
         )}
         {activePage === "archive" && (
           <ArchiveScreen
-            workOrders={filteredWorkOrders}
+            workOrders={workOrders}
             onOpenChat={setChatWorkOrder}
           />
         )}
@@ -5994,7 +6949,7 @@ function App() {
       {isModalOpen && canCreateWorkOrder && (
         <div className="modal-backdrop" role="presentation">
           <section
-            className="modal"
+            className="modal work-order-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-work-title"
@@ -6017,68 +6972,42 @@ function App() {
               </button>
             </div>
             <form onSubmit={handleCreateWorkOrder}>
-              {workOrderTemplates.length > 0 && (
-                <label className="field full-field template-selector">
-                  <span>İş emri şablonu</span>
+              <div className="template-library full-field">
+                <div className="template-library-heading">
+                  <div>
+                    <strong>{text("Şablonlarım", "My templates")}</strong>
+                    <small>
+                      {text(
+                        "Yalnız sizin kaydettiğiniz yönetici şablonları gösterilir.",
+                        "Only manager templates saved by you are shown.",
+                      )}
+                    </small>
+                  </div>
+                  <span>{workOrderTemplates.length}</span>
+                </div>
+                <label className="field template-selector">
+                  <span>{text("İş emri şablonu", "Work-order template")}</span>
                   <select
                     name="templateId"
                     defaultValue=""
+                    disabled={workOrderTemplates.length === 0}
                     onChange={(event) => {
                       const template = workOrderTemplates.find(
                         (item) => item.id === event.target.value,
                       );
                       const form = event.currentTarget.form;
                       if (!template || !form) return;
-                      const setValue = (name: string, value: unknown) => {
-                        const field = form.elements.namedItem(name) as
-                          | HTMLInputElement
-                          | HTMLTextAreaElement
-                          | HTMLSelectElement
-                          | null;
-                        if (field && value !== undefined)
-                          field.value = String(value);
-                      };
-                      setValue("title", template.config.title);
-                      setValue("description", template.config.description);
-                      setValue("operator", template.config.operator);
-                      setValue("jobType", template.config.workType);
-                      setValue("priority", template.config.priority);
-                      setValue(
-                        "personnelCount",
-                        template.config.requiredPersonnelCount,
-                      );
-                      const vehicleRequired = form.elements.namedItem(
-                        "vehicleRequired",
-                      ) as HTMLInputElement | null;
-                      if (vehicleRequired)
-                        vehicleRequired.checked = Boolean(
-                          template.config.vehicleRequired,
-                        );
-                      if (Array.isArray(template.config.checklistItems)) {
-                        setDraftChecklist(
-                          template.config.checklistItems.map(
-                            (item, index) => {
-                              const value = item as Record<string, unknown>;
-                              return {
-                                id: `template-${template.id}-${index}`,
-                                title: String(value.title ?? ""),
-                                description: String(value.description ?? ""),
-                                required: value.required !== false,
-                                evidenceRequired:
-                                  value.evidenceRequired === true,
-                                stage:
-                                  value.stage === "pre_start_safety" ||
-                                  value.stage === "completion"
-                                    ? value.stage
-                                    : "operational",
-                              };
-                            },
-                          ),
-                        );
-                      }
+                      applyWorkOrderTemplate(template, form);
                     }}
                   >
-                    <option value="">Şablon kullanma</option>
+                    <option value="">
+                      {workOrderTemplates.length
+                        ? text("Şablon seçin", "Select a template")
+                        : text(
+                            "Henüz kaydedilmiş şablonunuz yok",
+                            "You have no saved templates yet",
+                          )}
+                    </option>
                     {workOrderTemplates.map((template) => (
                       <option key={template.id} value={template.id}>
                         {template.name}
@@ -6086,7 +7015,7 @@ function App() {
                     ))}
                   </select>
                 </label>
-              )}
+              </div>
               {rotaChatDraft && (
                 <div className="work-draft-source" role="status">
                   <MessageSquareText size={18} />
@@ -6163,7 +7092,14 @@ function App() {
                 </label>
                 <label className="field">
                   <span>{text("İş tipi", "Work type")}</span>
-                  <select name="jobType" defaultValue="fault_response" required>
+                  <select
+                    name="jobType"
+                    value={selectedWorkType}
+                    onChange={(event) =>
+                      setSelectedWorkType(event.target.value)
+                    }
+                    required
+                  >
                     <option value="fault_response">
                       {text("Arıza müdahalesi", "Fault response")}
                     </option>
@@ -6195,7 +7131,11 @@ function App() {
                   <select
                     name="siteId"
                     value={selectedSiteId}
-                    onChange={(event) => setSelectedSiteId(event.target.value)}
+                    onChange={(event) => {
+                      setSelectedSiteId(event.target.value);
+                      setSelectedCandidatePersonnelIds([]);
+                      setSelectedEligibleVehicleIds([]);
+                    }}
                     required
                   >
                     <option value="" disabled>
@@ -6215,95 +7155,108 @@ function App() {
                     type="number"
                     min="1"
                     max="20"
-                    defaultValue="1"
+                    value={requiredPersonnelCount}
+                    onChange={(event) =>
+                      setRequiredPersonnelCount(Number(event.target.value))
+                    }
                     required
                   />
                 </label>
               </div>
-              <div className="form-grid schedule-fields">
-                <label className="field">
-                  <span>{text("Planlanan başlangıç", "Planned start")}</span>
-                  <input name="plannedStartAt" type="datetime-local" required />
-                </label>
-                <label className="field">
-                  <span>{text("Hedef bitiş", "Target completion")}</span>
+              <section className="form-option-panel schedule-option-panel">
+                <label className="checkbox-line schedule-toggle">
                   <input
-                    name="targetCompletionAt"
-                    type="datetime-local"
-                    required
+                    name="deadlineEnabled"
+                    type="checkbox"
+                    checked={isDeadlineEnabled}
+                    onChange={(event) =>
+                      setIsDeadlineEnabled(event.target.checked)
+                    }
                   />
-                </label>
-              </div>
-              <div className="form-grid assignment-resource-grid">
-                <label className="field">
-                  <span>{text("Aday personel", "Candidate personnel")}</span>
-                  <select
-                    name="candidatePersonnelIds"
-                    multiple
-                    size={5}
-                    required
-                  >
-                    {personnel
-                      .filter((person) => person.role === "personnel")
-                      .filter((person) => {
-                        const selectedSite = sites.find(
-                          (site) => site.id === selectedSiteId,
-                        );
-                        if (!selectedSite) return false;
-                        return (
-                          person.globalScope ||
-                          (person.region === selectedSite.region &&
-                            (!person.province ||
-                              person.province === selectedSite.province) &&
-                            (!person.siteId ||
-                              person.siteId === selectedSite.id))
-                        );
-                      })
-                      .map((person) => (
-                        <option key={person.id} value={person.id}>
-                          {person.name} Â· {person.status}
-                        </option>
-                      ))}
-                  </select>
-                  <small>
-                    {text(
-                      "Birden fazla seçim için Ctrl tuşunu kullanın.",
-                      "Hold Ctrl to select multiple people.",
-                    )}
-                  </small>
-                </label>
-                <label className="field">
                   <span>
-                    {text("Kullanılabilecek araçlar", "Eligible vehicles")}
+                    <strong>
+                      {text(
+                        "Hedef bitiş tarihi ekle",
+                        "Add target completion date",
+                      )}
+                    </strong>
+                    <small>
+                      {text(
+                        "İş için son tarih belirlemek isteğe bağlıdır.",
+                        "Setting a deadline for the work order is optional.",
+                      )}
+                    </small>
                   </span>
-                  <select name="eligibleVehicleIds" multiple size={5}>
-                    {vehicles
-                      .filter((vehicle) => {
-                        const selectedSite = sites.find(
-                          (site) => site.id === selectedSiteId,
-                        );
-                        return Boolean(
-                          selectedSite &&
-                          vehicle.region === selectedSite.region &&
-                          (!vehicle.province ||
-                            vehicle.province === selectedSite.province) &&
-                          (!vehicle.siteId ||
-                            vehicle.siteId === selectedSite.id),
-                        );
-                      })
-                      .map((vehicle) => (
-                        <option key={vehicle.id} value={vehicle.id}>
-                          {vehicle.plate} Â· {vehicle.model} Â· {vehicle.status}
-                        </option>
-                      ))}
-                  </select>
-                  <small>
-                    {text(
-                      "Personel bu listeden en fazla bir araç seçebilir.",
-                      "Personnel can select at most one vehicle from this list.",
-                    )}
-                  </small>
                 </label>
+                {isDeadlineEnabled && (
+                  <label className="field schedule-fields">
+                    <span>{text("Hedef bitiş", "Target completion")}</span>
+                    <input
+                      name="targetCompletionAt"
+                      type="datetime-local"
+                      required
+                    />
+                  </label>
+                )}
+              </section>
+              <div className="assignment-launch-grid">
+                <section className="assignment-launch-card">
+                  <span className="assignment-launch-icon">
+                    <Users size={21} />
+                  </span>
+                  <div>
+                    <strong>
+                      {text("Personel adayları", "Personnel candidates")}
+                    </strong>
+                    <p>
+                      {selectedSiteId
+                        ? text(
+                            `${eligibleCandidatePersonnel.length} uygun personelden ${selectedCandidatePersonnelIds.length} kişi seçildi.`,
+                            `${selectedCandidatePersonnelIds.length} of ${eligibleCandidatePersonnel.length} eligible personnel selected.`,
+                          )
+                        : text("Önce saha seçin.", "Select a site first.")}
+                    </p>
+                  </div>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={!selectedSiteId}
+                    onClick={() => setAssignmentPicker("personnel")}
+                  >
+                    <Users size={17} />{" "}
+                    {text("Personel ata", "Assign personnel")}
+                  </button>
+                </section>
+                <section className="assignment-launch-card">
+                  <span className="assignment-launch-icon vehicle">
+                    <CarFront size={21} />
+                  </span>
+                  <div>
+                    <strong>
+                      {text(
+                        "İşte kullanılabilecek araçlar",
+                        "Eligible work vehicles",
+                      )}
+                    </strong>
+                    <p>
+                      {selectedSiteId
+                        ? text(
+                            `${eligibleVehicles.length} uygun araçtan ${validSelectedEligibleVehicleIds.length} araç seçildi.`,
+                            `${validSelectedEligibleVehicleIds.length} of ${eligibleVehicles.length} eligible vehicles selected.`,
+                          )
+                        : text("Önce saha seçin.", "Select a site first.")}
+                    </p>
+                  </div>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={!selectedSiteId}
+                    onClick={() => setAssignmentPicker("vehicle")}
+                  >
+                    <CarFront size={17} />{" "}
+                    {text("Araç belirle", "Choose vehicles")}
+                  </button>
+                </section>
               </div>
               {selectedSiteId && (
                 <div className="assigned-vehicle">
@@ -6437,9 +7390,15 @@ function App() {
                               )
                             }
                           >
-                            <option value="operational">Operasyon kontrolü</option>
-                            <option value="pre_start_safety">İş güvenliği kontrolü</option>
-                            <option value="completion">Tamamlama kontrolü</option>
+                            <option value="operational">
+                              Operasyon kontrolü
+                            </option>
+                            <option value="pre_start_safety">
+                              İş güvenliği kontrolü
+                            </option>
+                            <option value="completion">
+                              Tamamlama kontrolü
+                            </option>
                           </select>
                           <div className="checklist-editor-options">
                             <label>
@@ -6506,10 +7465,163 @@ function App() {
                   </div>
                 )}
               </section>
+              <section className="qualification-requirements-editor">
+                <div className="checklist-editor-heading">
+                  <div>
+                    <ShieldCheck size={19} />
+                    <span>
+                      {text(
+                        "Yetkinlik ve İSG kuralları",
+                        "Qualification and safety rules",
+                      )}
+                    </span>
+                  </div>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title={text(
+                      "Özel yetkinlik ekle",
+                      "Add custom qualification",
+                    )}
+                    onClick={() =>
+                      setDraftQualifications((current) => [
+                        ...current,
+                        {
+                          code: `OZEL-${current.length + 1}`,
+                          title: "",
+                          scope: "every_member",
+                        },
+                      ])
+                    }
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
+                <p className="qualification-help">
+                  {text(
+                    "Hazır kurallar iş tipine göre otomatik uygulanır. Araçlı işlerde ekipten en az bir kişinin ehliyeti olmalıdır.",
+                    "Mandatory rules are derived from work type. Vehicle work requires at least one licensed team member.",
+                  )}
+                </p>
+                <div className="qualification-rule-list">
+                  {automaticQualifications.map((item) => (
+                    <div className="qualification-rule locked" key={item.code}>
+                      <div>
+                        <strong>{item.title}</strong>
+                        <small>
+                          {item.code} · {text("Otomatik", "Automatic")}
+                        </small>
+                      </div>
+                      <span>
+                        {item.scope === "every_member"
+                          ? text("Her ekip üyesinde", "Every team member")
+                          : text(
+                              "Ekipten en az birinde",
+                              "At least one member",
+                            )}
+                      </span>
+                    </div>
+                  ))}
+                  {draftQualifications.map((item, index) => (
+                    <div
+                      className="qualification-rule custom"
+                      key={`${item.code}-${index}`}
+                    >
+                      <input
+                        aria-label={text(
+                          "Yetkinlik kodu",
+                          "Qualification code",
+                        )}
+                        value={item.code}
+                        maxLength={40}
+                        onChange={(event) =>
+                          setDraftQualifications((current) =>
+                            current.map((candidate, candidateIndex) =>
+                              candidateIndex === index
+                                ? {
+                                    ...candidate,
+                                    code: event.target.value
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9_-]/g, ""),
+                                  }
+                                : candidate,
+                            ),
+                          )
+                        }
+                      />
+                      <input
+                        aria-label={text("Yetkinlik adı", "Qualification name")}
+                        placeholder={text(
+                          "Örn. Yüksekte çalışma",
+                          "e.g. Working at height",
+                        )}
+                        value={item.title}
+                        required
+                        onChange={(event) =>
+                          setDraftQualifications((current) =>
+                            current.map((candidate, candidateIndex) =>
+                              candidateIndex === index
+                                ? { ...candidate, title: event.target.value }
+                                : candidate,
+                            ),
+                          )
+                        }
+                      />
+                      <select
+                        value={item.scope ?? "every_member"}
+                        onChange={(event) =>
+                          setDraftQualifications((current) =>
+                            current.map((candidate, candidateIndex) =>
+                              candidateIndex === index
+                                ? {
+                                    ...candidate,
+                                    scope: event.target.value as
+                                      "every_member" | "at_least_one",
+                                  }
+                                : candidate,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="every_member">
+                          {text("Her ekip üyesinde", "Every member")}
+                        </option>
+                        <option value="at_least_one">
+                          {text("Ekipten en az birinde", "At least one")}
+                        </option>
+                      </select>
+                      <button
+                        className="icon-button"
+                        type="button"
+                        title={text(
+                          "Yetkinliği kaldır",
+                          "Remove qualification",
+                        )}
+                        onClick={() =>
+                          setDraftQualifications((current) =>
+                            current.filter(
+                              (_, candidateIndex) => candidateIndex !== index,
+                            ),
+                          )
+                        }
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
               <label className="field vehicle-required-field">
                 <span>{text("Araç gereksinimi", "Vehicle requirement")}</span>
                 <span className="checkbox-line">
-                  <input name="vehicleRequired" type="checkbox" />{" "}
+                  <input
+                    name="vehicleRequired"
+                    type="checkbox"
+                    checked={isVehicleRequired}
+                    onChange={(event) =>
+                      setIsVehicleRequired(event.target.checked)
+                    }
+                  />{" "}
                   {text(
                     "Bu iş için araç zorunlu",
                     "A vehicle is required for this work",
@@ -6529,11 +7641,14 @@ function App() {
               <div className="template-save-row">
                 <label className="checkbox-line">
                   <input name="saveAsTemplate" type="checkbox" />
-                  Bu ayarları tekrar kullanılabilir şablon olarak kaydet
+                  {text(
+                    "Bu ayarları yalnız bana özel yönetici şablonu olarak kaydet",
+                    "Save these settings as a private manager template",
+                  )}
                 </label>
                 <input
                   name="templateName"
-                  placeholder="Şablon adı"
+                  placeholder={text("Şablon adı", "Template name")}
                   maxLength={120}
                 />
               </div>
@@ -6557,6 +7672,33 @@ function App() {
             </form>
           </section>
         </div>
+      )}
+      {assignmentPicker && (
+        <AssignmentPickerDialog
+          kind={assignmentPicker}
+          items={
+            assignmentPicker === "personnel"
+              ? personnelPickerItems
+              : vehiclePickerItems
+          }
+          selectedIds={
+            assignmentPicker === "personnel"
+              ? selectedCandidatePersonnelIds
+              : validSelectedEligibleVehicleIds
+          }
+          suggestedCount={
+            assignmentPicker === "personnel" ? requiredPersonnelCount : 1
+          }
+          requirements={
+            assignmentPicker === "personnel" ? qualificationRequirements : []
+          }
+          onChange={
+            assignmentPicker === "personnel"
+              ? setSelectedCandidatePersonnelIds
+              : setSelectedEligibleVehicleIds
+          }
+          onClose={() => setAssignmentPicker(null)}
+        />
       )}
     </div>
   );

@@ -52,10 +52,17 @@ export class WorkOrderOperationsService {
   ) {
     this.assertManager(actor);
     const workOrder = await this.workOrders.findOne(workOrderId, actor);
-    const qualifications = input.qualificationRequirements?.map((item) => ({
-      code: this.required(item.code, 'qualification code').toUpperCase(),
-      title: this.required(item.title, 'qualification title'),
-    }));
+    const qualifications = input.qualificationRequirements
+      ? this.workOrders.normalizeQualificationRequirements(
+          input.qualificationRequirements.map((item) => ({
+            code: this.required(item.code, 'qualification code').toUpperCase(),
+            title: this.required(item.title, 'qualification title'),
+            scope: item.scope ?? 'every_member',
+          })),
+          workOrder.workType,
+          workOrder.vehicleRequired,
+        )
+      : undefined;
     const materials = input.materials?.map((item) => ({
       name: this.required(item.name, 'material name'),
       unit: this.required(item.unit, 'material unit'),
@@ -75,7 +82,9 @@ export class WorkOrderOperationsService {
         include: { region: true, province: true, site: true },
       });
       if (dependencies.length !== dependencyIds.length)
-        throw new BadRequestException('One or more dependencies were not found.');
+        throw new BadRequestException(
+          'One or more dependencies were not found.',
+        );
       if (
         dependencies.some(
           (dependency) =>
@@ -94,7 +103,7 @@ export class WorkOrderOperationsService {
     if (input.postponedUntil && Number.isNaN(Date.parse(input.postponedUntil)))
       throw new BadRequestException('postponedUntil must be a valid date.');
 
-    await this.requireDatabase();
+    this.requireDatabase();
     await this.prisma.$transaction(async (transaction) => {
       await transaction.rotaWorkOrder.update({
         where: { id: workOrderId },
@@ -104,8 +113,7 @@ export class WorkOrderOperationsService {
           postponedUntil: input.postponedUntil
             ? new Date(input.postponedUntil)
             : null,
-          customerApprovalRequired:
-            input.customerApprovalRequired ?? undefined,
+          customerApprovalRequired: input.customerApprovalRequired ?? undefined,
           qualificationRequirements: qualifications
             ? {
                 deleteMany: {},
@@ -198,10 +206,21 @@ export class WorkOrderOperationsService {
     );
     const reason = this.required(input.reason, 'handover reason');
     if (toPersonnelId === actor.personnelId)
-      throw new BadRequestException('A handover target must be another person.');
-    await this.assertHandoverTarget(workOrderId, toPersonnelId, workOrder);
+      throw new BadRequestException(
+        'A handover target must be another person.',
+      );
+    await this.assertHandoverTarget(
+      workOrderId,
+      toPersonnelId,
+      actor.personnelId,
+      workOrder,
+    );
     const pending = await this.prisma.rotaWorkOrderHandover.findFirst({
-      where: { workOrderId, fromPersonnelId: actor.personnelId, status: 'pending' },
+      where: {
+        workOrderId,
+        fromPersonnelId: actor.personnelId,
+        status: 'pending',
+      },
     });
     if (pending)
       throw new ConflictException('A pending handover request already exists.');
@@ -231,11 +250,16 @@ export class WorkOrderOperationsService {
     const handover = await this.prisma.rotaWorkOrderHandover.findFirst({
       where: { id: handoverId, workOrderId },
     });
-    if (!handover) throw new NotFoundException('Handover request was not found.');
+    if (!handover)
+      throw new NotFoundException('Handover request was not found.');
     if (handover.status !== 'pending')
       throw new ConflictException('Handover request was already resolved.');
     if (input.approved)
-      await this.assertHandoverTarget(workOrderId, handover.toPersonnelId);
+      await this.assertHandoverTarget(
+        workOrderId,
+        handover.toPersonnelId,
+        handover.fromPersonnelId,
+      );
 
     await this.prisma.$transaction(async (transaction) => {
       const now = new Date();
@@ -294,7 +318,10 @@ export class WorkOrderOperationsService {
           actorId: actor.id,
           actorRole: actor.role,
           changes: {
-            handoverId: { previous: 'pending', next: input.approved ? 'accepted' : 'rejected' },
+            handoverId: {
+              previous: 'pending',
+              next: input.approved ? 'accepted' : 'rejected',
+            },
           },
         },
       });
@@ -321,7 +348,10 @@ export class WorkOrderOperationsService {
       },
     });
     await this.createAudit(workOrderId, 'escalated', actor, {
-      escalationLevel: { previous: workOrder.escalationLevel ?? null, next: input.level },
+      escalationLevel: {
+        previous: workOrder.escalationLevel ?? null,
+        next: input.level,
+      },
     });
     return this.workOrders.findOne(workOrderId, actor);
   }
@@ -342,7 +372,10 @@ export class WorkOrderOperationsService {
       throw new BadRequestException('Files cannot exceed 10 MB.');
     if (!FILE_MIME_TYPES.has(file.mimetype))
       throw new BadRequestException('Unsupported file type.');
-    if (kind !== 'document' && !file.mimetype.startsWith('image/'))
+    if (
+      !['document', 'completion_report'].includes(kind) &&
+      !file.mimetype.startsWith('image/')
+    )
       throw new BadRequestException('This evidence type must be an image.');
     const workOrder = await this.workOrders.findOne(workOrderId, actor);
     this.assertActivePersonnelOrManager(workOrder.activePersonnelIds, actor);
@@ -393,7 +426,8 @@ export class WorkOrderOperationsService {
       where: { id: artifactId, workOrderId },
       select: { fileName: true, mimeType: true, data: true },
     });
-    if (!artifact) throw new NotFoundException('Work-order file was not found.');
+    if (!artifact)
+      throw new NotFoundException('Work-order file was not found.');
     return {
       fileName: artifact.fileName,
       mimeType: artifact.mimeType,
@@ -404,7 +438,9 @@ export class WorkOrderOperationsService {
   async listQualifications(personnelId: string, actor: AuthenticatedUser) {
     const personnel = await this.assertPersonnelScope(personnelId, actor);
     if (actor.role === 'personnel' && actor.personnelId !== personnelId)
-      throw new ForbiddenException('Personnel can only view their own qualifications.');
+      throw new ForbiddenException(
+        'Personnel can only view their own qualifications.',
+      );
     return this.prisma.rotaPersonnelQualification.findMany({
       where: { personnelId: personnel.id },
       orderBy: { code: 'asc' },
@@ -445,6 +481,7 @@ export class WorkOrderOperationsService {
   listTemplates(actor: AuthenticatedUser) {
     this.assertManager(actor);
     return this.prisma.rotaWorkOrderTemplate.findMany({
+      where: { createdById: actor.id },
       orderBy: { updatedAt: 'desc' },
     });
   }
@@ -470,7 +507,18 @@ export class WorkOrderOperationsService {
   async exportCsv(actor: AuthenticatedUser): Promise<string> {
     const workOrders = await this.workOrders.findAll(undefined, actor);
     const lines = [
-      ['code', 'title', 'status', 'priority', 'region', 'province', 'address', 'plannedStartAt', 'targetCompletionAt', 'delayCategory'],
+      [
+        'code',
+        'title',
+        'status',
+        'priority',
+        'region',
+        'province',
+        'address',
+        'plannedStartAt',
+        'targetCompletionAt',
+        'delayCategory',
+      ],
       ...workOrders.map((workOrder) => [
         workOrder.code,
         workOrder.title,
@@ -490,6 +538,7 @@ export class WorkOrderOperationsService {
   private async assertHandoverTarget(
     workOrderId: string,
     personnelId: string,
+    replacedPersonnelId: string,
     cachedWorkOrder?: Awaited<ReturnType<WorkOrdersService['findOne']>>,
   ): Promise<void> {
     const workOrder =
@@ -512,7 +561,9 @@ export class WorkOrderOperationsService {
         (target.province && target.province.name !== workOrder.province) ||
         (target.siteId && target.siteId !== workOrder.siteId))
     )
-      throw new ForbiddenException('Target personnel is outside the work-order scope.');
+      throw new ForbiddenException(
+        'Target personnel is outside the work-order scope.',
+      );
     const now = Date.now();
     const validCodes = new Set(
       target.qualifications
@@ -524,18 +575,30 @@ export class WorkOrderOperationsService {
         .map((item) => item.code),
     );
     const missing = (workOrder.qualificationRequirements ?? [])
+      .filter(({ scope }) => (scope ?? 'every_member') === 'every_member')
       .map(({ code }) => code)
       .filter((code) => !validCodes.has(code));
     if (missing.length)
       throw new ForbiddenException(
         `Target personnel is missing qualifications: ${missing.join(', ')}.`,
       );
+    await this.workOrders.assertTeamQualifications(
+      [
+        ...workOrder.activePersonnelIds.filter(
+          (activePersonnelId) => activePersonnelId !== replacedPersonnelId,
+        ),
+        personnelId,
+      ],
+      workOrder.qualificationRequirements ?? [],
+    );
     const activeAssignment =
       await this.prisma.rotaWorkOrderAssignment.findFirst({
         where: { personnelId, releasedAt: null },
       });
     if (activeAssignment)
-      throw new ConflictException('Target personnel already has an active work order.');
+      throw new ConflictException(
+        'Target personnel already has an active work order.',
+      );
   }
 
   private async assertPersonnelScope(
@@ -555,7 +618,9 @@ export class WorkOrderOperationsService {
         personnel.siteId ?? undefined,
       )
     )
-      throw new ForbiddenException('Personnel is outside your geographic scope.');
+      throw new ForbiddenException(
+        'Personnel is outside your geographic scope.',
+      );
     return personnel;
   }
 
@@ -565,25 +630,32 @@ export class WorkOrderOperationsService {
   ): void {
     if (MANAGER_ROLES.has(actor.role)) return;
     if (!actor.personnelId || !activePersonnelIds.includes(actor.personnelId))
-      throw new ForbiddenException('Only active work-order personnel can perform this action.');
+      throw new ForbiddenException(
+        'Only active work-order personnel can perform this action.',
+      );
   }
 
   private assertManager(actor: AuthenticatedUser): void {
     if (!MANAGER_ROLES.has(actor.role))
-      throw new ForbiddenException('This operation requires management authority.');
+      throw new ForbiddenException(
+        'This operation requires management authority.',
+      );
   }
 
   private async createAudit(
     workOrderId: string,
-    action:
-      | 'handover_requested'
-      | 'handover_resolved'
-      | 'escalated',
+    action: 'handover_requested' | 'handover_resolved' | 'escalated',
     actor: AuthenticatedUser,
     changes: Prisma.InputJsonObject,
   ): Promise<void> {
     await this.prisma.rotaWorkOrderAudit.create({
-      data: { workOrderId, action, actorId: actor.id, actorRole: actor.role, changes },
+      data: {
+        workOrderId,
+        action,
+        actorId: actor.id,
+        actorRole: actor.role,
+        changes,
+      },
     });
   }
 
@@ -605,7 +677,7 @@ export class WorkOrderOperationsService {
     return value;
   }
 
-  private async requireDatabase(): Promise<void> {
+  private requireDatabase(): void {
     if (!this.prisma.enabled)
       throw new ServiceUnavailableException(
         'Field operations require the persistent database.',
@@ -613,7 +685,18 @@ export class WorkOrderOperationsService {
   }
 
   private readonly csvCell = (value: unknown): string => {
-    const text = String(value ?? '');
+    const text =
+      value === null || value === undefined
+        ? ''
+        : typeof value === 'string'
+          ? value
+          : typeof value === 'number' ||
+              typeof value === 'boolean' ||
+              typeof value === 'bigint'
+            ? value.toString()
+            : value instanceof Date
+              ? value.toISOString()
+              : (JSON.stringify(value) ?? '');
     return `"${text.replace(/"/g, '""')}"`;
   };
 }

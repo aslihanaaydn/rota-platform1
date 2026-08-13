@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth-user.interface';
 import type { PrismaService } from '../database/prisma.service';
-import type { WorkOrder } from './work-order.types';
+import type { WorkOrder, WorkOrderQualification } from './work-order.types';
 import { WorkOrderOperationsService } from './work-order-operations.service';
 import type { WorkOrdersService } from './work-orders.service';
 
@@ -47,6 +47,10 @@ describe('WorkOrderOperationsService', () => {
         upsert: jest.fn(),
         findMany: jest.fn(),
       },
+      rotaWorkOrderTemplate: {
+        findMany: jest.fn(),
+        create: jest.fn(),
+      },
       rotaWorkOrderAssignment: {
         findFirst: jest.fn(),
         updateMany: jest.fn(),
@@ -62,6 +66,10 @@ describe('WorkOrderOperationsService', () => {
     const workOrders = {
       findOne: jest.fn().mockResolvedValue(workOrder),
       findAll: jest.fn(),
+      normalizeQualificationRequirements: jest.fn(
+        (items: WorkOrderQualification[]) => items,
+      ),
+      assertTeamQualifications: jest.fn().mockResolvedValue(undefined),
     };
     const service = new WorkOrderOperationsService(
       prisma as unknown as PrismaService,
@@ -80,7 +88,10 @@ describe('WorkOrderOperationsService', () => {
       siteId: 'site_1',
     });
     prisma.rotaPersonnelQualification.upsert.mockImplementation(
-      async ({ create }) => ({ id: 'qualification_1', ...create }),
+      async ({ create }: { create: Record<string, unknown> }) => ({
+        id: 'qualification_1',
+        ...create,
+      }),
     );
 
     const result = await service.upsertQualification(
@@ -89,7 +100,10 @@ describe('WorkOrderOperationsService', () => {
       manager,
     );
 
-    expect(result).toMatchObject({ code: 'ISG-TEMEL', verifiedById: manager.id });
+    expect(result).toMatchObject({
+      code: 'ISG-TEMEL',
+      verifiedById: manager.id,
+    });
     expect(prisma.rotaPersonnelQualification.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -161,6 +175,10 @@ describe('WorkOrderOperationsService', () => {
       data: expect.objectContaining({ action: 'handover_requested' }),
     });
     expect(workOrders.findOne).toHaveBeenCalledTimes(2);
+    expect(workOrders.assertTeamQualifications).toHaveBeenCalledWith(
+      ['personnel_2'],
+      workOrder.qualificationRequirements,
+    );
   });
 
   it('replaces dependency rules and writes an operations audit entry', async () => {
@@ -177,8 +195,9 @@ describe('WorkOrderOperationsService', () => {
       rotaWorkOrder: { update: jest.fn() },
       rotaWorkOrderAudit: { create: jest.fn() },
     };
-    prisma.$transaction.mockImplementation(async (callback) =>
-      callback(transaction),
+    prisma.$transaction.mockImplementation(
+      async (callback: (client: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
     );
 
     await service.updateOperations(
@@ -199,6 +218,18 @@ describe('WorkOrderOperationsService', () => {
     );
     expect(transaction.rotaWorkOrderAudit.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ action: 'operations_updated' }),
+    });
+  });
+
+  it('lists only templates created by the signed-in manager', async () => {
+    const { service, prisma } = createService();
+    prisma.rotaWorkOrderTemplate.findMany.mockResolvedValue([]);
+
+    await service.listTemplates(manager);
+
+    expect(prisma.rotaWorkOrderTemplate.findMany).toHaveBeenCalledWith({
+      where: { createdById: manager.id },
+      orderBy: { updatedAt: 'desc' },
     });
   });
 });

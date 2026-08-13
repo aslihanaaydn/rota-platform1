@@ -26,8 +26,7 @@ export function getEligibleClaimVehicles<T extends ClaimableVehicle>(
       (!workOrder.province ||
         !vehicle.province ||
         vehicle.province === workOrder.province) &&
-      (!workOrder.eligibleVehicleIds?.length ||
-        workOrder.eligibleVehicleIds.includes(vehicle.id)) &&
+      Boolean(workOrder.eligibleVehicleIds?.includes(vehicle.id)) &&
       vehicle.status === "available",
   );
 }

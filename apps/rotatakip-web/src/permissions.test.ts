@@ -56,6 +56,15 @@ describe("RotaTakip web role permissions", () => {
     expect(
       canEditWorkOrder({ id: "superadmin", role: "superadmin" }, order),
     ).toBe(true);
+    expect(
+      canEditWorkOrder(
+        { id: "other-superadmin", role: "superadmin" },
+        {
+          createdBy: "superadmin-owner",
+          createdByRole: "superadmin",
+        },
+      ),
+    ).toBe(true);
   });
 
   it("denies unknown roles and work orders without a known creator role", () => {

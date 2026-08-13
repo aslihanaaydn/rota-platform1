@@ -309,6 +309,70 @@ async function upsertUsers(primaryLocation, passwordHash) {
   return seededUsers;
 }
 
+async function upsertPersonnelQualifications(seededUsers, verifier) {
+  const allQualifications = [
+    ["ISG-TEMEL", "Temel ISG"],
+    ["EHLIYET-B", "B sınıfı sürücü belgesi"],
+    ["ELEKTRIK-GUVENLIK", "Elektrik güvenliği"],
+    ["YANICI-MADDE-GUVENLIK", "Yanıcı madde güvenliği"],
+    ["BAKIM-TEKNIK", "Teknik bakım yetkinliği"],
+  ];
+  const qualificationSets = {
+    emir: [
+      ["ISG-TEMEL", "Temel ISG"],
+      ["EHLIYET-B", "B sınıfı sürücü belgesi"],
+      ["ELEKTRIK-GUVENLIK", "Elektrik güvenliği"],
+    ],
+    sima: [
+      ["ISG-TEMEL", "Temel ISG"],
+      ["YANICI-MADDE-GUVENLIK", "Yanıcı madde güvenliği"],
+      ["BAKIM-TEKNIK", "Teknik bakım yetkinliği"],
+    ],
+    asli: [
+      ["ISG-TEMEL", "Temel ISG"],
+      ["EHLIYET-B", "B sınıfı sürücü belgesi"],
+      ["ELEKTRIK-GUVENLIK", "Elektrik güvenliği"],
+      ["YANICI-MADDE-GUVENLIK", "Yanıcı madde güvenliği"],
+      ["BAKIM-TEKNIK", "Teknik bakım yetkinliği"],
+    ],
+  };
+  for (const member of Object.keys(qualificationSets)) {
+    for (const userKey of [`${member}_user`, `${member}_global_personnel`]) {
+      const profile = await prisma.rotaPersonnelProfile.findUnique({
+        where: { userId: seededUsers[userKey].id },
+      });
+      if (!profile) continue;
+      const desiredQualifications = userKey.endsWith("_global_personnel")
+        ? allQualifications
+        : qualificationSets[member];
+      await prisma.rotaPersonnelQualification.deleteMany({
+        where: {
+          personnelId: profile.id,
+          code: { notIn: desiredQualifications.map(([code]) => code) },
+        },
+      });
+      for (const [code, title] of desiredQualifications) {
+        await prisma.rotaPersonnelQualification.upsert({
+          where: { personnelId_code: { personnelId: profile.id, code } },
+          create: {
+            personnelId: profile.id,
+            code,
+            title,
+            verifiedAt: new Date(),
+            verifiedById: verifier.id,
+          },
+          update: {
+            title,
+            expiresAt: null,
+            verifiedAt: new Date(),
+            verifiedById: verifier.id,
+          },
+        });
+      }
+    }
+  }
+}
+
 async function upsertFleetAndWorkOrders(locations, seededUsers, creator) {
   const globalPersonnel = await prisma.rotaPersonnelProfile.findMany({
     where: {
@@ -391,6 +455,55 @@ async function upsertFleetAndWorkOrders(locations, seededUsers, creator) {
       },
       update: {},
     });
+    const requirements = [
+      { code: "ISG-TEMEL", title: "Temel ISG", scope: "every_member" },
+      ...(workType === "fault_response"
+        ? [
+            {
+              code: "ELEKTRIK-GUVENLIK",
+              title: "Elektrik guvenligi",
+              scope: "at_least_one",
+            },
+          ]
+        : workType === "fuel_supply"
+          ? [
+              {
+                code: "YANICI-MADDE-GUVENLIK",
+                title: "Yanici madde guvenligi",
+                scope: "at_least_one",
+              },
+            ]
+          : workType === "periodic_maintenance"
+            ? [
+                {
+                  code: "BAKIM-TEKNIK",
+                  title: "Teknik bakim yetkinligi",
+                  scope: "at_least_one",
+                },
+              ]
+            : []),
+      ...(index % 3 !== 0
+        ? [
+            {
+              code: "EHLIYET-B",
+              title: "B sinifi surucu belgesi",
+              scope: "at_least_one",
+            },
+          ]
+        : []),
+    ];
+    for (const requirement of requirements) {
+      await prisma.rotaWorkOrderQualificationRequirement.upsert({
+        where: {
+          workOrderId_code: {
+            workOrderId: workOrder.id,
+            code: requirement.code,
+          },
+        },
+        create: { workOrderId: workOrder.id, ...requirement },
+        update: { title: requirement.title, scope: requirement.scope },
+      });
+    }
     const matchingLocalPersonnel = localPersonnel.filter(
       (personnel) => personnel.siteId === location.site.id,
     );
@@ -410,11 +523,13 @@ async function upsertFleetAndWorkOrders(locations, seededUsers, creator) {
       },
     });
     await prisma.rotaWorkOrderCandidate.createMany({
-      data: [...globalPersonnel, ...matchingLocalPersonnel].map((personnel) => ({
-        workOrderId: workOrder.id,
-        personnelId: personnel.id,
-        assignedById: creator.id,
-      })),
+      data: [...globalPersonnel, ...matchingLocalPersonnel].map(
+        (personnel) => ({
+          workOrderId: workOrder.id,
+          personnelId: personnel.id,
+          assignedById: creator.id,
+        }),
+      ),
       skipDuplicates: true,
     });
     await prisma.rotaWorkOrderEligibleVehicle.createMany({
@@ -439,6 +554,7 @@ async function main() {
   const passwordHash = await bcrypt.hash(password, 12);
   const locations = await upsertLocationData();
   const seededUsers = await upsertUsers(locations[0], passwordHash);
+  await upsertPersonnelQualifications(seededUsers, seededUsers.emir_superadmin);
   await upsertFleetAndWorkOrders(
     locations,
     seededUsers,

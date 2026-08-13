@@ -81,18 +81,10 @@ describe('canAccessGeographicScope', () => {
 
   it('limits province managers to their province', () => {
     expect(
-      canAccessGeographicScope(
-        user('province_manager'),
-        'Marmara',
-        'Istanbul',
-      ),
+      canAccessGeographicScope(user('province_manager'), 'Marmara', 'Istanbul'),
     ).toBe(true);
     expect(
-      canAccessGeographicScope(
-        user('province_manager'),
-        'Marmara',
-        'Kocaeli',
-      ),
+      canAccessGeographicScope(user('province_manager'), 'Marmara', 'Kocaeli'),
     ).toBe(false);
   });
 

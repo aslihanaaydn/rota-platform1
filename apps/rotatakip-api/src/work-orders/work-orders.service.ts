@@ -22,6 +22,7 @@ import type {
   UploadedChecklistEvidenceFile,
   WorkOrder,
   WorkOrderAuditEntry,
+  WorkOrderQualification,
   WorkOrderStatus,
 } from './work-order.types';
 import {
@@ -53,6 +54,33 @@ const CHECKLIST_EVIDENCE_MIME_TYPES = new Set([
   'text/plain',
 ]);
 const WORK_ORDER_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+const AUTOMATIC_QUALIFICATIONS = {
+  safety: {
+    code: 'ISG-TEMEL',
+    title: 'Temel ISG',
+    scope: 'every_member' as const,
+  },
+  driver: {
+    code: 'EHLIYET-B',
+    title: 'B sinifi surucu belgesi',
+    scope: 'at_least_one' as const,
+  },
+  fuel_supply: {
+    code: 'YANICI-MADDE-GUVENLIK',
+    title: 'Yanici madde guvenligi',
+    scope: 'at_least_one' as const,
+  },
+  fault_response: {
+    code: 'ELEKTRIK-GUVENLIK',
+    title: 'Elektrik guvenligi',
+    scope: 'at_least_one' as const,
+  },
+  periodic_maintenance: {
+    code: 'BAKIM-TEKNIK',
+    title: 'Teknik bakim yetkinligi',
+    scope: 'at_least_one' as const,
+  },
+} as const;
 const ALLOWED_TRANSITIONS: Readonly<
   Record<WorkOrderStatus, WorkOrderStatus[]>
 > = {
@@ -237,6 +265,11 @@ export class WorkOrdersService {
     actor?: AuthenticatedUser,
   ): Promise<WorkOrder> {
     this.validateCreateInput(input);
+    const qualificationRequirements = this.normalizeQualificationRequirements(
+      input.qualificationRequirements ?? [],
+      input.workType,
+      input.vehicleRequired ?? false,
+    );
     if (
       actor &&
       !canAccessGeographicScope(
@@ -269,6 +302,10 @@ export class WorkOrdersService {
         );
       }
       await this.assertCandidatePersonnelScope(candidatePersonnelIds, scope);
+      await this.assertCandidateQualifications(
+        candidatePersonnelIds,
+        qualificationRequirements,
+      );
       await this.assertEligibleVehicleScope(eligibleVehicleIds, scope);
       if ((input.vehicleRequired ?? false) && !eligibleVehicleIds.length) {
         throw new BadRequestException(
@@ -329,11 +366,12 @@ export class WorkOrdersService {
                 })),
               }
             : undefined,
-          qualificationRequirements: input.qualificationRequirements?.length
+          qualificationRequirements: qualificationRequirements.length
             ? {
-                create: input.qualificationRequirements.map((item) => ({
-                  code: item.code.trim().toUpperCase(),
-                  title: item.title.trim(),
+                create: qualificationRequirements.map((item) => ({
+                  code: item.code,
+                  title: item.title,
+                  scope: item.scope,
                 })),
               }
             : undefined,
@@ -420,7 +458,7 @@ export class WorkOrdersService {
         evidenceRequired: item.evidenceRequired ?? false,
         stage: item.stage ?? 'operational',
       })),
-      qualificationRequirements: input.qualificationRequirements ?? [],
+      qualificationRequirements,
       materials: (input.materials ?? []).map((item, index) => ({
         id: `material_${this.sequence}_${index}`,
         ...item,
@@ -476,7 +514,9 @@ export class WorkOrdersService {
     }
     await this.assertPersonnelQualifications(
       input.personnelId.trim(),
-      (workOrder.qualificationRequirements ?? []).map(({ code }) => code),
+      (workOrder.qualificationRequirements ?? [])
+        .filter(({ scope }) => (scope ?? 'every_member') === 'every_member')
+        .map(({ code }) => code),
     );
     if (this.prisma?.enabled) {
       return this.claimPersistedWorkOrder(id, input);
@@ -501,6 +541,15 @@ export class WorkOrdersService {
     }
     if (activeAssignments.length >= workOrder.requiredPersonnelCount) {
       throw new ConflictException('Work order personnel capacity is full.');
+    }
+    if (activeAssignments.length + 1 >= workOrder.requiredPersonnelCount) {
+      await this.assertTeamQualifications(
+        [
+          ...activeAssignments.map(({ personnelId }) => personnelId),
+          personnelId,
+        ],
+        workOrder.qualificationRequirements ?? [],
+      );
     }
     const activeWorkOrder = [...this.workOrders.values()].find((candidate) =>
       this.activeAssignments(candidate).some(
@@ -899,8 +948,7 @@ export class WorkOrdersService {
             ? new Date(workOrder.targetCompletionAt)
             : null,
           priority: workOrder.priority,
-          customerApprovalRequired:
-            workOrder.customerApprovalRequired ?? false,
+          customerApprovalRequired: workOrder.customerApprovalRequired ?? false,
           requiresReapproval: workOrder.requiresReapproval,
           reapprovalRequestedAt: workOrder.reapprovalRequestedAt
             ? new Date(workOrder.reapprovalRequestedAt)
@@ -1152,10 +1200,7 @@ export class WorkOrdersService {
         );
     }
     if (input.status === 'completed') {
-      if (
-        workOrder.customerApprovalRequired &&
-        !workOrder.customerApprovalAt
-      ) {
+      if (workOrder.customerApprovalRequired && !workOrder.customerApprovalAt) {
         throw new ConflictException(
           'Customer approval evidence is required before closing this work order.',
         );
@@ -1195,6 +1240,15 @@ export class WorkOrdersService {
                 },
               },
               data: { availabilityStatus: 'available' },
+            });
+          }
+          if (input.status === 'paused') {
+            await transaction.rotaWorkOrderCandidate.updateMany({
+              where: {
+                workOrderId: id,
+                status: { in: ['accepted', 'expired'] },
+              },
+              data: { status: 'pending', respondedAt: null },
             });
           }
           const activeVehicleAssignments =
@@ -1265,6 +1319,14 @@ export class WorkOrdersService {
       input.status === 'cancelled'
     ) {
       this.releaseActivePersonnel(workOrder, input.status, now);
+      if (input.status === 'paused') {
+        workOrder.candidates.forEach((candidate) => {
+          if (['accepted', 'expired'].includes(candidate.status)) {
+            candidate.status = 'pending';
+            candidate.respondedAt = undefined;
+          }
+        });
+      }
       const workVehicles = (await this.vehiclesService.findAll()).filter(
         (vehicle) => vehicle.currentWorkOrderId === workOrder.id,
       );
@@ -1533,6 +1595,29 @@ export class WorkOrdersService {
       );
     }
     if (
+      nextStatus === 'completed_pending_approval' &&
+      !workOrder.artifacts?.some(
+        (artifact) => artifact.kind === 'completion_report',
+      )
+    ) {
+      throw new ConflictException(
+        'A completion file must be uploaded before reporting completion.',
+      );
+    }
+    if (
+      nextStatus === 'completed_pending_approval' &&
+      workOrder.customerApprovalRequired &&
+      !workOrder.artifacts?.some((artifact) =>
+        ['customer_signature', 'customer_approval_photo'].includes(
+          artifact.kind,
+        ),
+      )
+    ) {
+      throw new ConflictException(
+        'Customer approval evidence must be uploaded before reporting completion.',
+      );
+    }
+    if (
       nextStatus === 'on_site' &&
       workOrder.checklistItems.some(
         (item) =>
@@ -1612,6 +1697,32 @@ export class WorkOrdersService {
               data: { availabilityStatus: 'available' },
             });
           }
+          const activeVehicleAssignments =
+            await transaction.rotaVehicleAssignment.findMany({
+              where: { workOrderId: workOrder.id, releasedAt: null },
+              select: { vehicleId: true },
+            });
+          if (activeVehicleAssignments.length) {
+            await transaction.rotaVehicleAssignment.updateMany({
+              where: { workOrderId: workOrder.id, releasedAt: null },
+              data: {
+                releasedAt: now,
+                releaseReason: 'completion_reported',
+                releasedById: await this.resolveAuditActorId(actor.id),
+                releasedByRole: actor.role,
+              },
+            });
+            await transaction.rotaVehicle.updateMany({
+              where: {
+                id: {
+                  in: activeVehicleAssignments.map(
+                    ({ vehicleId }) => vehicleId,
+                  ),
+                },
+              },
+              data: { status: 'available' },
+            });
+          }
           await transaction.rotaWorkOrder.update({
             where: { id: workOrder.id },
             data: { currentPersonnelId: null },
@@ -1664,6 +1775,16 @@ export class WorkOrdersService {
       workOrder.completionReportedAt = now.toISOString();
       workOrder.billableSeconds = billableSeconds;
       workOrder.currentPersonnelId = undefined;
+      const workVehicles = (await this.vehiclesService.findAll()).filter(
+        (vehicle) => vehicle.currentWorkOrderId === workOrder.id,
+      );
+      await Promise.all(
+        workVehicles.map((vehicle) =>
+          this.vehiclesService.release(vehicle.id, undefined),
+        ),
+      );
+      workOrder.activeVehicleIds = [];
+      workOrder.hasActiveVehicle = false;
     }
     this.refreshStaffingFields(workOrder);
     workOrder.updatedAt = now.toISOString();
@@ -1679,7 +1800,7 @@ export class WorkOrdersService {
   ): Promise<WorkOrder> {
     if (!this.prisma) throw new Error('Database is unavailable.');
     const personnelId = await this.resolvePersonnelId(input.personnelId, true);
-    let claimedVehicleId = input.vehicleId?.trim();
+    const claimedVehicleId = input.vehicleId?.trim();
 
     try {
       await this.prisma.$transaction(
@@ -1696,6 +1817,7 @@ export class WorkOrdersService {
               },
               candidates: true,
               eligibleVehicles: true,
+              qualificationRequirements: true,
             },
           });
           if (
@@ -1729,6 +1851,18 @@ export class WorkOrdersService {
           ) {
             throw new ConflictException(
               'Work order personnel capacity is full.',
+            );
+          }
+          if (
+            workOrder.assignments.length + 1 >=
+            workOrder.requiredPersonnelCount
+          ) {
+            await this.assertTeamQualifications(
+              [
+                ...workOrder.assignments.map(({ personnelId }) => personnelId),
+                personnelId,
+              ],
+              workOrder.qualificationRequirements,
             );
           }
 
@@ -2080,7 +2214,7 @@ export class WorkOrdersService {
         completedByName: item.completedBy?.username,
       })),
       qualificationRequirements: record.qualificationRequirements.map(
-        ({ code, title }) => ({ code, title }),
+        ({ code, title, scope }) => ({ code, title, scope }),
       ),
       materials: record.materials.map((material) => ({
         id: material.id,
@@ -2163,6 +2297,7 @@ export class WorkOrdersService {
     operation: 'edit' | 'cancel',
   ): void {
     if (actor.id === workOrder.createdBy) return;
+    if (actor.role === 'superadmin') return;
 
     const creatorRole = workOrder.createdByRole;
     const actorLevel = ROLE_HIERARCHY.indexOf(actor.role);
@@ -2378,6 +2513,116 @@ export class WorkOrdersService {
     }
   }
 
+  async assertTeamQualifications(
+    personnelIds: string[],
+    requirements: NonNullable<WorkOrder['qualificationRequirements']>,
+  ): Promise<void> {
+    const teamRequirements = requirements.filter(
+      ({ scope }) => scope === 'at_least_one',
+    );
+    if (!this.prisma?.enabled || !teamRequirements.length) return;
+    const qualifications =
+      await this.prisma.rotaPersonnelQualification.findMany({
+        where: {
+          personnelId: { in: personnelIds },
+          code: { in: teamRequirements.map(({ code }) => code) },
+          verifiedAt: { not: null },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: { code: true },
+      });
+    const availableCodes = new Set(qualifications.map(({ code }) => code));
+    const missing = teamRequirements
+      .map(({ code }) => code)
+      .filter((code) => !availableCodes.has(code));
+    if (missing.length) {
+      throw new ForbiddenException(
+        `Team is missing required qualifications: ${missing.join(', ')}.`,
+      );
+    }
+  }
+
+  private async assertCandidateQualifications(
+    personnelIds: string[],
+    requirements: NonNullable<WorkOrder['qualificationRequirements']>,
+  ): Promise<void> {
+    if (!this.prisma?.enabled || !personnelIds.length || !requirements.length)
+      return;
+    const qualifications =
+      await this.prisma.rotaPersonnelQualification.findMany({
+        where: {
+          personnelId: { in: personnelIds },
+          code: { in: requirements.map(({ code }) => code) },
+          verifiedAt: { not: null },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: { personnelId: true, code: true },
+      });
+    const codesByPersonnel = new Map<string, Set<string>>();
+    qualifications.forEach(({ personnelId, code }) => {
+      const codes = codesByPersonnel.get(personnelId) ?? new Set<string>();
+      codes.add(code);
+      codesByPersonnel.set(personnelId, codes);
+    });
+    const everyMemberCodes = requirements
+      .filter(({ scope }) => (scope ?? 'every_member') === 'every_member')
+      .map(({ code }) => code);
+    const invalidPersonnel = personnelIds.filter((personnelId) =>
+      everyMemberCodes.some(
+        (code) => !codesByPersonnel.get(personnelId)?.has(code),
+      ),
+    );
+    if (invalidPersonnel.length) {
+      throw new ForbiddenException(
+        `Candidate personnel lack mandatory individual qualifications: ${invalidPersonnel.join(', ')}.`,
+      );
+    }
+    const teamCodes = requirements
+      .filter(({ scope }) => scope === 'at_least_one')
+      .map(({ code }) => code);
+    const uncovered = teamCodes.filter(
+      (code) =>
+        !personnelIds.some((personnelId) =>
+          codesByPersonnel.get(personnelId)?.has(code),
+        ),
+    );
+    if (uncovered.length) {
+      throw new ForbiddenException(
+        `Candidate team cannot cover required qualifications: ${uncovered.join(', ')}.`,
+      );
+    }
+  }
+
+  normalizeQualificationRequirements(
+    requested: NonNullable<CreateWorkOrderInput['qualificationRequirements']>,
+    workType: CreateWorkOrderInput['workType'],
+    vehicleRequired: boolean,
+  ): NonNullable<CreateWorkOrderInput['qualificationRequirements']> {
+    const automatic: WorkOrderQualification[] = [
+      AUTOMATIC_QUALIFICATIONS.safety,
+    ];
+    if (vehicleRequired) automatic.push(AUTOMATIC_QUALIFICATIONS.driver);
+    const technical =
+      workType === 'site_inspection'
+        ? undefined
+        : AUTOMATIC_QUALIFICATIONS[workType];
+    if (technical) automatic.push(technical);
+    const merged = new Map<string, WorkOrderQualification>();
+    [...requested, ...automatic].forEach((item) => {
+      const code = item.code.trim().toUpperCase();
+      const existing = merged.get(code);
+      merged.set(code, {
+        code,
+        title: item.title.trim(),
+        scope:
+          existing?.scope === 'every_member' || item.scope === 'every_member'
+            ? 'every_member'
+            : 'at_least_one',
+      });
+    });
+    return [...merged.values()];
+  }
+
   private validateCreateInput(input: CreateWorkOrderInput): void {
     [
       input.code,
@@ -2415,7 +2660,9 @@ export class WorkOrdersService {
   }
 
   private validateOperationsInput(
-    qualifications: NonNullable<CreateWorkOrderInput['qualificationRequirements']>,
+    qualifications: NonNullable<
+      CreateWorkOrderInput['qualificationRequirements']
+    >,
     materials: NonNullable<CreateWorkOrderInput['materials']>,
   ): void {
     if (qualifications.length > 20)
@@ -2438,6 +2685,13 @@ export class WorkOrdersService {
         );
       if (qualificationCodes.has(code))
         throw new BadRequestException('Qualification codes must be unique.');
+      if (
+        item.scope !== undefined &&
+        !['every_member', 'at_least_one'].includes(item.scope)
+      )
+        throw new BadRequestException(
+          `qualificationRequirements[${index}].scope is invalid.`,
+        );
       qualificationCodes.add(code);
     });
     if (materials.length > 50)
@@ -2517,7 +2771,9 @@ export class WorkOrdersService {
         'address',
       ].includes(field)
     ) {
-      return this.assertNonEmpty(String(value), field);
+      if (typeof value !== 'string')
+        throw new BadRequestException(`${field} must be a string.`);
+      return this.assertNonEmpty(value, field);
     }
     if (field === 'latitude' || field === 'longitude') {
       if (!Number.isFinite(value))
@@ -2538,7 +2794,9 @@ export class WorkOrdersService {
     }
     if (field === 'plannedStartAt' || field === 'targetCompletionAt') {
       if (value === null || value === '') return undefined;
-      return this.parseDateTime(String(value), field).toISOString();
+      if (typeof value !== 'string')
+        throw new BadRequestException(`${field} must be a valid date.`);
+      return this.parseDateTime(value, field).toISOString();
     }
     if (field === 'priority') {
       if (

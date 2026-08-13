@@ -8,6 +8,7 @@ const requiredWork = {
   region: "Marmara",
   province: "İstanbul",
   vehicleRequired: true,
+  eligibleVehicleIds: ["available"],
 };
 
 const vehicles = [
@@ -57,6 +58,16 @@ describe("work-order claim vehicle selection", () => {
     expect(
       getInitialClaimVehicleId(requiredWork, eligible, "personnel-1"),
     ).toBe("");
+  });
+
+  it("does not offer vehicles that were not selected for the work", () => {
+    expect(
+      getEligibleClaimVehicles(
+        { ...requiredWork, eligibleVehicleIds: [] },
+        vehicles,
+        "personnel-1",
+      ),
+    ).toEqual([]);
   });
 
   it("does not automatically attach a vehicle to optional work", () => {

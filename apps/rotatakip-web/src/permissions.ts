@@ -68,6 +68,7 @@ export function canEditWorkOrder(
 ): boolean {
   if (actor.id === workOrder.createdBy) return true;
   if (!PLATFORM_ROLES.includes(actor.role as PlatformRole)) return false;
+  if (actor.role === "superadmin") return true;
   if (
     !workOrder.createdByRole ||
     !PLATFORM_ROLES.includes(workOrder.createdByRole as PlatformRole)

@@ -65,6 +65,20 @@ export interface RotaVehicle {
   assignedAt?: string;
 }
 
+export interface RotaPersonnelQualification {
+  code: string;
+  title: string;
+  expiresAt?: string;
+  verifiedAt?: string;
+}
+
+export interface RotaPersonnel {
+  id: string;
+  fullName: string;
+  email: string;
+  qualifications?: RotaPersonnelQualification[];
+}
+
 export interface ClaimRotaWorkOrder {
   vehicleId?: string;
 }

@@ -4,7 +4,7 @@
 
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Aktif geliştirme dalı: `emir/v0.2`
-- Dalın son pushlanmış commit'i: `5136875 feat(rotatakip): add field operations toolkit`
+- Dalın son pushlanmış commit'i: `6aa268c test(rotatakip): cover field operation rules`
 - Sabit v0.1 dalı: `main` (`3161540`), etiket: `v0.1.1`
 - `emir/v0.2` doğrudan `main`e merge edilmemelidir; kullanıcı onayı beklenmelidir.
 
@@ -45,19 +45,57 @@ Doğrulama sonucu:
 - RotaTakip web: `29/29`
 - RotaTakip production build: başarılı
 
-Bu test değişiklikleri henüz commitlenmedi veya pushlanmadı. Çalışma ağacında yalnızca:
+Regresyon testleri `6aa268c` commit'iyle `emir/v0.2` dalına pushlandı.
 
-- `apps/rotatakip-api/src/work-orders/work-orders.service.spec.ts`
-- `apps/rotatakip-api/src/work-orders/work-order-operations.service.spec.ts`
-- `devdocs/emir/HANDOFF.md`
+Gerçek servis kabul testi `npm.cmd run test:v0.2-operations` komutuyla `10/10`
+tamamlandı. Test; iş bağımlılığı, eksik/doğrulanmış yetkinlik, güvenlik kapısı,
+malzeme kullanımı, yönetici onaylı personel devri, müşteri kanıtı, RotaChat arşivi
+ve iki API restart'ı sonrasında PostgreSQL kalıcılığını doğruladı.
 
-değişiklikleri bulunmalıdır.
+Bu yeni kabul scripti ve dokümantasyon değişiklikleri henüz commitlenmedi.
+
+12 Ağustos arayüz turunda yeni iş emri formu genişletildi. Planlanan başlangıç
+kullanıcı arayüzünden kaldırıldı; yalnız isteğe bağlı hedef bitiş bırakıldı ve
+deadline seçilirse teknik başlangıç oluşturma anı kabul edildi. Personel ve araç
+adayları ayrı tam ekran seçim yüzeylerine taşındı; arama, toplu seçim, rastgele adet,
+aktif işi olanları gizleme ve en az aktif iş yüküne göre sıralama eklendi. RotaTakip
+ve RotaChat profil ekranları hesap kimliği, operasyon rolü, coğrafi kapsam, personel
+kaydı ve iş kabul yetkisi bilgileriyle ayrıntılandırıldı. Bu arayüz değişiklikleri de
+henüz commitlenmedi.
+
+12 Ağustos devamında RotaTakip dışa aktarma akışı biçimlendirilmiş gerçek `.xlsx`
+raporuna çevrildi ve Türkçe karakterleri dosyayı yeniden okuyarak doğrulayan test
+eklendi. İş emri şablonları oluşturan yöneticiye özel hale getirildi; yeni iş
+formunda boşken de görünen `Şablonlarım` alanı eklendi ve şablonun kontrollü form
+state'lerini gerçekten uygulaması sağlandı. Çok personelli işte daha önce seçilmiş
+araç plaka/model ile gösteriliyor ve ikinci araç seçiminin neden kapalı olduğu
+açıklanıyor. `20260812140000_private_work_order_templates` migration'ı yerel
+PostgreSQL'e uygulandı. RotaTakip web `30/30`, API `83/83` testleri ve production
+build'leri geçti. Bu değişiklikler henüz commitlenmedi.
+
+Yetkinlik ve İSG atama modeli de tamamlandı. İş şartları `every_member` ve
+`at_least_one` kapsamlarını taşır. Temel İSG tüm ekip üyelerinde; araç gereken işte
+B sınıfı ehliyet ekipten en az bir kişide aranır. Arıza, yakıt ve bakım işleri kendi
+otomatik teknik şartlarını ekler; yönetici forma manuel şart da ekleyebilir. Aday
+atama, claim, ekip tamamlama ve personel devri backend tarafından doğrulanır.
+`20260812170000_qualification_requirement_scope` migration'ı yerel PostgreSQL'e
+uygulandı. API `84`, web `30` testi, iki production build ve platform readiness
+kontrolü geçti. Bu değişiklikler de henüz commitlenmedi.
+
+Atama merkezi artık işin yetkinlik şartlarını ve her adayın geçerli/eşleşen/eksik
+yetkinliklerini gösterir; her personele zorunlu bir şartı eksik aday seçilemez.
+RotaChat'e `/yetkinliklerim` (`/yetkinlik`) komutu eklendi. Demo seed yeniden
+çalıştırıldı: Emir/Sima/Asli normal personelleri farklı setleri korur, üç
+`superpersonel` hesabının her biri standart beş yetkinliğin tamamına sahiptir.
+RotaChat API `90`, web `70`; RotaTakip istemci `3`, API `84`, web `30` test,
+typecheck/lint/build/Prisma doğrulaması geçti. Bu ekler de commitlenmedi.
 
 ## Next Work
 
-1. Kullanıcı isterse bugünkü regresyon testlerini `emir/v0.2` dalında commit edip pushla.
-2. Farklı yönetici/personel hesaplarıyla kısa manuel kabul turu yap: yetkinlik engeli,
-   güvenlik kapısı, malzeme kullanımı, devir onayı ve müşteri kanıtlı kapanış.
+1. Excel/özel şablon/ekip aracı ve yetkinlik-İSG kuralları dahil mevcut v0.2 çalışma
+   ağacını kullanıcı isterse tek kapsamlı commit olarak hazırla; açık talep olmadan
+   pushlama.
+2. Release candidate öncesinde kalan masaüstü ve dar ekran arayüz kabul turunu tamamla.
 3. Harici takvim, ücret/ödeme ve AI özelliklerini yeni ürün kararı olmadan ekleme.
 4. Kullanıcı açıkça istemeden `main`e merge etme.
 
@@ -136,6 +174,8 @@ npm.cmd run platform:unpublish
 - Personel yalnız kişisel aday listesindeki ve coğrafi kapsamındaki işi kabul eder.
 - Personel aynı anda yalnız bir aktif işte çalışır.
 - İşte en fazla bir aktif araç bulunur; araç personelin değil iş emrinin kaynağıdır.
+- Temel İSG şartını her ekip üyesi sağlamalıdır. Ekip kapsamlı şartlarda en az bir
+  uygun personel yeterlidir; araç zorunlu çok kişili işte tek ehliyetli üye yeterlidir.
 - Bitirme bildiriminden sonra ekip yeni iş alabilir; işi yalnız yetkili yönetim kapatır.
 - RotaChat iş grubu yönetim kapatmadan arşivlenmez.
 - Vardiya, izin, bordro, ücret, hakediş ve ödeme platform kapsamı dışındadır.
