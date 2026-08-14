@@ -1,132 +1,260 @@
-# RotaChat Full Stack Docker
+# Rota Platform Full-Stack Docker
 
-Bu akis PostgreSQL, migration, NestJS backend, Java webhook ve frontend
-servislerini ayni Docker Compose projesinde calistirir.
+Bu belge PostgreSQL, migration, iki NestJS API, iki web uygulaması ve Java
+webhook servisinin aynı Docker Compose projesinde nasıl çalıştırıldığını açıklar.
+Yeni kullanıcı için başlangıç özeti kök [`README.md`](../README.md) dosyasındadır.
 
-## Ilk Kurulum
+## Gereksinimler
 
-Demo ve gelistirme icin onerilen yol, yeni clone veya pull sonrasinda tek
-komuttur:
+- Docker Desktop ve çalışan Docker Engine
+- Docker Compose v2
+- PowerShell 5.1 veya daha yeni sürüm
+- Scriptleri çağırmak için Node.js `20.11+` ve npm `10+`
+
+Docker akışı host makinede `npm install` gerektirmez. Uygulama bağımlılıkları
+image build sırasında kurulur.
+
+## Önerilen Başlangıç
+
+Repo kökünde:
 
 ```powershell
 npm.cmd run platform:start
 ```
 
-Bu akis hostta paket kurulumu gerektirmeden repodaki `.env.docker.dev` ile
-calisabilir; varsa kok `.env` dosyasini tercih eder. Image build, migration,
-bootstrap, seed ve iki uygulamanin readiness kontrollerini tamamlar.
+Script şu sırayı uygular:
 
-Asagidaki manuel `.env` adimlari ozel secret veya production-benzeri Compose
-ayari kullanmak isteyenler icindir.
+1. Docker Engine'i hazırlar veya hazır olmasını bekler.
+2. Seçili environment dosyasını doğrular.
+3. External PostgreSQL volume'u yoksa oluşturur.
+4. `docker compose up -d --build --wait` çalıştırır.
+5. Migration, built-in kullanıcı bootstrap'ı ve demo seed'in başarıyla
+   tamamlanmasını bekler.
+6. RotaChat web/API/Socket.IO ile RotaTakip web/API yollarını doğrular.
+7. Başlangıç bir kez başarısız olursa volume'u silmeden eski container'ları
+   kaldırıp bir kez kontrollü tekrar dener.
 
-Repo kokunde ornek environment dosyasini kopyala:
+Image'lar güncelse build'i atlamak için:
+
+```powershell
+npm.cmd run platform:start:fast
+```
+
+Yalnız readiness kontrolü:
+
+```powershell
+npm.cmd run platform:check
+```
+
+## Environment Seçimi
+
+Seçim önceliği:
+
+1. `ROTAPLATFORM_ENV_FILE` ile açıkça verilen dosya
+2. Repo kökündeki `.env`
+3. Repoda izlenen `.env.docker.dev`
+
+Temiz clone otomatik olarak `.env.docker.dev` kullanır. Bu dosya yalnız local
+demo ortamına ait sahte secret'lar içerir ve production için uygun değildir.
+
+Paylaşılan geliştirme dosyasını kesin olarak seçmek için:
+
+```powershell
+npm.cmd run docker:dev:shared
+```
+
+Özel bir environment dosyasıyla:
+
+```powershell
+$env:ROTAPLATFORM_ENV_FILE='.env'
+npm.cmd run platform:start
+```
+
+Özel `.env` hazırlanacaksa başlangıç noktası:
 
 ```powershell
 Copy-Item .env.compose.example .env
 ```
 
-`.env` icindeki su degerleri paylasilmayan guclu degerlerle degistir:
+En az şu değerler production-benzeri kullanımda benzersiz ve güçlü olmalıdır:
 
 - `POSTGRES_PASSWORD`
-- `DATABASE_URL` icindeki PostgreSQL parolasi
+- `DATABASE_URL` içindeki PostgreSQL parolası
 - `JWT_SECRET`
 - `BOT_WEBHOOK_SECRET`
 - `WEBHOOK_SECRET`
 
-`POSTGRES_PASSWORD` ile `DATABASE_URL` icindeki parola ayni olmalidir.
-Compose, `JWT_SECRET`, `BOT_WEBHOOK_SECRET` ve `WEBHOOK_SECRET` eksikse
-baslamaz. Backend de ornek dosyadaki placeholder secret'lari production
-profilinde reddeder.
+`POSTGRES_PASSWORD` ile `DATABASE_URL` içindeki parola aynı olmalıdır.
 
-## Baslatma
+## Servisler ve Portlar
 
-```powershell
-docker compose up -d --build
-docker compose ps
-```
+| Compose servisi | Görev                           | Host adresi      |
+| --------------- | ------------------------------- | ---------------- |
+| `postgres`      | PostgreSQL 16                   | `127.0.0.1:5432` |
+| `rotachat-api`  | Sohbet ve otomasyon API'si      | `127.0.0.1:3000` |
+| `rotachat-web`  | RotaChat + API/Socket.IO proxy  | `0.0.0.0:5173`   |
+| `rotatakip-api` | Saha operasyon API'si           | `127.0.0.1:3100` |
+| `rotatakip-web` | RotaTakip + API proxy           | `127.0.0.1:5174` |
+| `java-webhook`  | Spring Boot dış sistem adaptörü | `127.0.0.1:8080` |
 
-`migrate` servisi migration ve database audit islemlerini tamamlayip basariyla
-kapanir. Diger servislerin `healthy` olmasi beklenir.
+Tek seferlik servisler:
 
-`built-in-users-bootstrap` servisi alti yerel test hesabini sabit Bot ID ve
-parolalarla backend baslamadan once otomatik olarak hazirlar. Islem idempotenttir;
-stack yeniden baslatildiginda ayni hesaplar tekrar kullanilir.
+- `migrate`: merkezi Prisma migration'larını ve veritabanı audit'ini çalıştırır.
+- `built-in-users-bootstrap`: altı sabit RotaChat kullanıcısını hazırlar.
+- `demo-data-seed`: RotaTakip rol hesaplarını ve operasyon verilerini seed eder.
 
-Adresler:
+Kullanılabilir adresler:
 
-- RotaChat frontend: `http://localhost:5173`
-- RotaTakip frontend: `http://localhost:5174`
-- RotaChat backend health: `http://localhost:3000/api/health`
-- RotaTakip backend health: `http://localhost:3100/api/health`
-- Java health: `http://localhost:8080/health`
-- Java readiness: `http://localhost:8080/ready`
-- Swagger UI: `http://localhost:3000/api/docs`
+- RotaChat: <http://localhost:5173>
+- RotaTakip: <http://localhost:5174>
+- RotaChat Swagger: <http://localhost:3000/api/docs>
+- RotaTakip Swagger: <http://localhost:3100/api/docs>
+- Java health: <http://localhost:8080/health>
+- Java readiness: <http://localhost:8080/ready>
 
-Yerel Compose calismasinda Swagger varsayilan olarak aciktir. Gerektiginde
-`.env` icinde `SWAGGER_ENABLED=false` yapilarak kapatilabilir. Demo
-kullanicilar `built-in-users-bootstrap` servisiyle korunur; dev reset ve demo UI
-production profilinde kapalidir.
+Frontend'ler API çağrılarını aynı origin üzerinden Nginx ile proxy eder. RotaChat
+Socket.IO trafiği de aynı şekilde backend'e yönlendirilir.
 
-PostgreSQL, backend ve Java webhook host portlari yalnizca `127.0.0.1`
-adresine baglanir. Ayni agdaki cihazlar ve gecici tunnel yalnizca frontend
-`5173` portuna erisir; API ve Socket.IO trafigi Nginx uzerinden proxy edilir.
+## Kalıcı Veri
 
-Frontend API ve Socket.IO baglantilarini ayni origin uzerinden Nginx ile
-backend'e proxy'ler. Bu nedenle ayni agdaki baska bir cihazda uygulama
-`http://LAPTOP_IP:5173` adresinden acilabilir; ikinci cihazda API adresini
-ayrica degistirmek gerekmez. Laptop IP adresini PowerShell'de gormek icin:
+Paylaşılan geliştirme ortamı external
+`rota-platform-dev-postgres-data` volume'unu kullanır. Container'lar durdurulsa,
+kaldırılsa veya bilgisayar yeniden başlatılsa da PostgreSQL verisi korunur.
+
+Mevcut volume'ları görmek için:
 
 ```powershell
-Get-NetIPAddress -AddressFamily IPv4 |
-  Where-Object { $_.IPAddress -notlike "127.*" }
+docker volume ls
 ```
 
-Ikinci cihaz erisemiyorsa Windows Firewall'da TCP `5173` portuna ayni ozel ag
-icin izin verilmelidir. Backend `3000`, Java webhook `8080` ve PostgreSQL `5432`
-portlarini ikinci cihaza acmak gerekmez.
-
-## Kontrol ve Loglar
-
-Tum stack'i build edip health, Swagger, roller, direct/group realtime mesaj ve
-Java ticket webhook akislarini tek komutla dogrulamak icin:
+Veriyi koruyan kapatma seçenekleri:
 
 ```powershell
-npm.cmd run test:full-stack
+npm.cmd run platform:stop
+npm.cmd run docker:dev:stop
 ```
 
-Test mevcut verileri silmez. `fullstack-user1@ello.local` ve
-`fullstack-user2@ello.local` hesaplarini ilk calismada olusturur, sonraki
-calismalarda ayni hesaplari yeniden kullanir. Varsayilan olarak sabit
-`emiradmin` test hesabini kullanir. Farkli bir admin veya webhook secret
-kullanilacaksa test bu degerleri kok `.env` dosyasindan okur.
+İlk komut servisleri durdurur. İkinci komut container ve ağı kaldırır fakat
+external PostgreSQL volume'una dokunmaz.
+
+> `docker compose down -v` ve `docker volume rm` kalıcı veriyi siler. Açıkça
+> temiz test ortamı istenmediği sürece kullanılmamalıdır.
+
+## Manuel Compose Kullanımı
+
+Script dışından Compose çalıştırırken environment dosyasını açıkça verin:
 
 ```powershell
-docker compose ps
-docker compose logs --tail 100 rotachat-api
-docker compose logs --tail 100 java-webhook
+docker compose --env-file .env.docker.dev config --quiet
+docker compose --env-file .env.docker.dev up -d --build --wait
+docker compose --env-file .env.docker.dev ps -a
 ```
 
-Backend ve Java health kontrolleri:
+Bu yol scriptin otomatik Engine kontrolü, readiness doğrulaması ve kontrollü
+toparlanma adımlarını sağlamaz. Günlük kullanımda `platform:start` tercih edilir.
+
+## Log ve Sağlık Kontrolü
+
+Tüm logları canlı izlemek için:
+
+```powershell
+npm.cmd run docker:dev:logs
+```
+
+Belirli servislerin son logları:
+
+```powershell
+docker compose --env-file .env.docker.dev logs --tail 100 rotachat-api
+docker compose --env-file .env.docker.dev logs --tail 100 rotatakip-api
+docker compose --env-file .env.docker.dev logs --tail 100 java-webhook
+docker compose --env-file .env.docker.dev logs --no-color migrate
+docker compose --env-file .env.docker.dev logs --no-color demo-data-seed
+```
+
+Doğrudan sağlık kontrolleri:
 
 ```powershell
 Invoke-RestMethod http://localhost:3000/api/health
+Invoke-RestMethod http://localhost:3100/api/health
 Invoke-RestMethod http://localhost:8080/health
 Invoke-RestMethod http://localhost:8080/ready
 ```
 
-## Kapatma
+## Başka Cihazdan Local Erişim
 
-Container'lari durdurup veriyi korumak icin:
-
-```powershell
-docker compose down
-```
-
-PostgreSQL volume'u dahil tum local Compose verisini silmek icin yalnizca temiz
-bir test ortami istendiginde su komut kullanilir:
+RotaChat frontend `5173` portunda LAN erişimine açıktır. Aynı özel ağdaki cihaz,
+host bilgisayarın IPv4 adresiyle erişebilir:
 
 ```powershell
-docker compose down --volumes
+Get-NetIPAddress -AddressFamily IPv4 |
+  Where-Object { $_.IPAddress -notlike '127.*' }
 ```
 
-`--volumes` kalici veriyi geri donulemez sekilde siler.
+Örnek: `http://192.168.1.50:5173`
+
+Windows Firewall'da TCP `5173` için yalnız özel ağ izni gerekebilir. PostgreSQL,
+backend ve Java portlarını LAN'a açmayın. RotaTakip `5174` varsayılan Compose
+ayarında yalnız localhost'a bağlıdır; internet paylaşımı için platformun
+Cloudflare scripti kullanılmalıdır.
+
+## Entegrasyon Kontrolleri
+
+Platform açıkken:
+
+```powershell
+npm.cmd run platform:check
+npm.cmd run test:demo-accounts
+npm.cmd run test:rotachat-lifecycle
+npm.cmd run test:v0.2-operations
+```
+
+- `platform:check`: iki frontend, iki API ve Socket.IO proxy kontrolü.
+- `test:demo-accounts`: 27 RotaTakip hesabının iki API'de giriş ve kapsam kontrolü.
+- `test:rotachat-lifecycle`: iş emri - bot grubu yaşam döngüsü.
+- `test:v0.2-operations`: saha operasyon kurallarının gerçek PostgreSQL kabul testi.
+
+## Sorun Giderme
+
+### Docker Engine'e ulaşılamıyor
+
+```powershell
+docker version
+```
+
+Server bölümü yoksa Docker Desktop'ı açın. Sanallaştırma ve WSL 2 durumunu
+kontrol edin.
+
+### Port kullanımda
+
+```powershell
+Get-NetTCPConnection -State Listen |
+  Where-Object LocalPort -in 3000,3100,5173,5174,8080,5432
+```
+
+Eski platform container'larını veri silmeden kaldırıp tekrar başlatın:
+
+```powershell
+npm.cmd run docker:dev:stop
+npm.cmd run platform:start
+```
+
+### Migration PostgreSQL'e ulaşamıyor
+
+```powershell
+docker compose --env-file .env.docker.dev ps -a
+docker compose --env-file .env.docker.dev logs --no-color postgres migrate
+```
+
+`postgres` healthy olmadan `migrate` başlamamalıdır. Hata ilk açılış yarışından
+kaynaklanıyorsa `platform:start` bir kontrollü toparlanma denemesi yapar.
+
+### Image build başarısız
+
+Tam hata bağlamını almak için:
+
+```powershell
+docker compose --env-file .env.docker.dev build --progress plain
+```
+
+Lockfile veya dependency hatasında önce güncel `main` ve temiz Git durumunu
+doğrulayın. Volume silmek build sorununu çözmez.

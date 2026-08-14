@@ -6,9 +6,9 @@ import process from "node:process";
 
 const envFile = process.env.ROTAPLATFORM_ENV_FILE
   ? resolve(process.env.ROTAPLATFORM_ENV_FILE)
-  : existsSync(resolve(".env.docker.dev"))
-    ? resolve(".env.docker.dev")
-    : resolve(".env");
+  : existsSync(resolve(".env"))
+    ? resolve(".env")
+    : resolve(".env.docker.dev");
 
 loadEnvironment(envFile);
 
@@ -40,13 +40,20 @@ async function run() {
   const admin = await login(adminEmail);
   assert.equal(admin.user.role, "superadmin");
 
-  const availablePersonnel = await apiRequest(rotaTakipApi, "/personnel?availabilityStatus=available", {
-    token: admin.accessToken,
-  });
+  const availablePersonnel = await apiRequest(
+    rotaTakipApi,
+    "/personnel?availabilityStatus=available",
+    {
+      token: admin.accessToken,
+    },
+  );
   const candidates = availablePersonnel.filter(
     (item) => item.role === "personnel" && item.email !== adminEmail,
   );
-  assert.ok(candidates.length >= 2, "At least two available demo personnel are required.");
+  assert.ok(
+    candidates.length >= 2,
+    "At least two available demo personnel are required.",
+  );
 
   const sourceProfile =
     candidates.find((item) => item.globalScope) ?? candidates[0];
@@ -54,7 +61,10 @@ async function run() {
     candidates.find(
       (item) => item.id !== sourceProfile.id && item.globalScope,
     ) ?? candidates.find((item) => item.id !== sourceProfile.id);
-  assert.ok(targetProfile, "A second available demo personnel profile was not found.");
+  assert.ok(
+    targetProfile,
+    "A second available demo personnel profile was not found.",
+  );
 
   const source = await login(sourceProfile.email);
   const target = await login(targetProfile.email);
@@ -94,7 +104,8 @@ async function run() {
     ...baseInput,
     code: operationCode,
     title: "v0.2 field operations acceptance",
-    description: "Automated qualification, safety, material and handover verification.",
+    description:
+      "Automated qualification, safety, material and handover verification.",
     mapPinCode: `${operationCode}-PIN`,
     dependencyIds: [dependency.id],
     customerApprovalRequired: true,
@@ -145,7 +156,9 @@ async function run() {
   console.log("4/10 Dependency completed through the real lifecycle.");
 
   await claim(operation.id, source.accessToken);
-  console.log("5/10 Unqualified assignment was rejected, then verified qualification allowed claim.");
+  console.log(
+    "5/10 Unqualified assignment was rejected, then verified qualification allowed claim.",
+  );
 
   let current = await apiRequest(rotaTakipApi, `/work-orders/${operation.id}`, {
     token: source.accessToken,
@@ -195,17 +208,23 @@ async function run() {
     token: source.accessToken,
     body: { status: "on_site" },
   });
-  console.log("7/10 Safety gate blocked site entry until checklist completion.");
+  console.log(
+    "7/10 Safety gate blocked site entry until checklist completion.",
+  );
 
   await grantQualification(targetProfile.id, admin.accessToken);
-  current = await apiRequest(rotaTakipApi, `/work-orders/${operation.id}/handovers`, {
-    method: "POST",
-    token: source.accessToken,
-    body: {
-      toPersonnelId: targetProfile.id,
-      reason: "Automated shift handover acceptance",
+  current = await apiRequest(
+    rotaTakipApi,
+    `/work-orders/${operation.id}/handovers`,
+    {
+      method: "POST",
+      token: source.accessToken,
+      body: {
+        toPersonnelId: targetProfile.id,
+        reason: "Automated shift handover acceptance",
+      },
     },
-  });
+  );
   const handover = current.handovers.find(
     (item) =>
       item.fromPersonnelId === sourceProfile.id &&
@@ -256,11 +275,21 @@ async function run() {
       }),
     (group) => group.status === "archived",
   );
-  console.log("9/10 Customer proof allowed closure and archived the RotaChat group.");
+  console.log(
+    "9/10 Customer proof allowed closure and archived the RotaChat group.",
+  );
 
   restartApiContainers();
-  await waitForHealth("RotaTakip after restart", `${rotaTakipApi}/health`, 60_000);
-  await waitForHealth("RotaChat after restart", `${rotaChatApi}/health`, 60_000);
+  await waitForHealth(
+    "RotaTakip after restart",
+    `${rotaTakipApi}/health`,
+    60_000,
+  );
+  await waitForHealth(
+    "RotaChat after restart",
+    `${rotaChatApi}/health`,
+    60_000,
+  );
   const restartedAdmin = await login(adminEmail);
   const persisted = await apiRequest(
     rotaTakipApi,
@@ -276,7 +305,9 @@ async function run() {
     { headers: { "x-bot-secret": botSecret } },
   );
   assert.equal(persistedGroup.status, "archived");
-  console.log("10/10 Work, material, customer proof and archived chat survived API restarts.");
+  console.log(
+    "10/10 Work, material, customer proof and archived chat survived API restarts.",
+  );
   console.log(`PASS ${operationCode} (${embed.conversationId})`);
 }
 
@@ -359,11 +390,14 @@ async function uploadCustomerApproval(workOrderId, token) {
     new Blob(["v0.2 automated customer approval"], { type: "image/png" }),
     "customer-approval.png",
   );
-  const response = await fetch(`${rotaTakipApi}/work-orders/${workOrderId}/artifacts`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-    body: form,
-  });
+  const response = await fetch(
+    `${rotaTakipApi}/work-orders/${workOrderId}/artifacts`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      body: form,
+    },
+  );
   return parseResponse(response);
 }
 
@@ -454,7 +488,9 @@ async function expectStatus(operation, expectedStatus, label) {
     if (error instanceof HttpError && error.status === expectedStatus) return;
     throw error;
   }
-  throw new Error(`${label} should return HTTP ${expectedStatus}, but succeeded.`);
+  throw new Error(
+    `${label} should return HTTP ${expectedStatus}, but succeeded.`,
+  );
 }
 
 async function waitForHealth(label, url, timeoutMs = 30_000) {

@@ -248,6 +248,7 @@ test("admin monitoring masks content and records justified access", async ({
     },
   );
   expect(messageResponse.ok(), await messageResponse.text()).toBeTruthy();
+  const message = (await messageResponse.json()).data;
 
   const [admin, member] = await Promise.all([
     createAuthenticatedPage(browser, sessions.admin),
@@ -272,7 +273,9 @@ test("admin monitoring masks content and records justified access", async ({
     await expect(admin.page.getByText("Content masked")).toBeVisible();
     await expect(admin.page.getByText(content, { exact: true })).toHaveCount(0);
 
-    await admin.page.getByRole("button", { name: "Reveal" }).click();
+    const auditRow = admin.page.locator(`[data-message-id="${message.id}"]`);
+    await expect(auditRow).toBeVisible();
+    await auditRow.getByRole("button", { name: "Reveal" }).click();
     await expect(
       admin.page.getByRole("button", { name: "Record and reveal" }),
     ).toBeDisabled();
@@ -1822,10 +1825,21 @@ test("composer actions work and empty media counts do not render as zero", async
       .getByRole("button", { name: "More message options" })
       .click();
     await user.page.getByRole("button", { name: "Share location" }).click();
-    await expect(user.page.locator("#chat-input")).toHaveValue(
-      /41\.008200,28\.978400/,
+    const locationDialog = user.page.getByRole("dialog");
+    await expect(
+      locationDialog.getByRole("heading", { name: "Share location" }),
+    ).toBeVisible();
+    await locationDialog
+      .getByRole("button", { name: /Send current location/ })
+      .click();
+    const sharedLocation = user.page
+      .getByRole("link", { name: "Open location in maps" })
+      .last();
+    await expect(sharedLocation).toBeVisible();
+    await expect(sharedLocation).toHaveAttribute(
+      "href",
+      /41\.008200%2C28\.978400/,
     );
-    await user.page.locator("#chat-input").fill("");
 
     await user.page
       .getByRole("button", { name: "More message options" })
@@ -2561,6 +2575,7 @@ test("personnel can accept a pending job with an available vehicle", async ({
                 latitude: 40.99,
                 longitude: 29.02,
                 vehicleRequired: true,
+                eligibleVehicleIds: ["vehicle_e2e_1"],
                 status: "pending",
                 createdAt: "2026-08-05T09:00:00.000Z",
               },

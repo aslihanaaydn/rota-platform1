@@ -5,9 +5,9 @@ import process from "node:process";
 
 const envFile = process.env.ROTAPLATFORM_ENV_FILE
   ? resolve(process.env.ROTAPLATFORM_ENV_FILE)
-  : existsSync(resolve(".env.docker.dev"))
-    ? resolve(".env.docker.dev")
-    : resolve(".env");
+  : existsSync(resolve(".env"))
+    ? resolve(".env")
+    : resolve(".env.docker.dev");
 
 loadEnvironment(envFile);
 
@@ -20,11 +20,10 @@ const rotaChatApi = stripTrailingSlash(
 const password = process.env.ROTAPLATFORM_DEMO_PASSWORD ?? "rota1234";
 const adminEmail =
   process.env.ROTAPLATFORM_SMOKE_ADMIN_EMAIL ?? "emir.admin@rota.demo";
-const personnelEmail =
+const preferredPersonnelEmail =
   process.env.ROTAPLATFORM_SMOKE_PERSONNEL_EMAIL ?? "emir.personel@rota.demo";
 const managerEmail =
-  process.env.ROTAPLATFORM_SMOKE_MANAGER_EMAIL ??
-  "emir.il@rota.demo";
+  process.env.ROTAPLATFORM_SMOKE_MANAGER_EMAIL ?? "emir.il@rota.demo";
 const botSecret = process.env.BOT_WEBHOOK_SECRET;
 
 if (!botSecret) {
@@ -37,13 +36,18 @@ const code = `SMOKE-${suffix}`;
 async function run() {
   console.log(`RotaChat lifecycle smoke test: ${code}`);
   const admin = await login(adminEmail);
+  await cleanupStaleSmokeOrders(admin.accessToken);
+  const personnelProfile = await resolveAvailablePersonnel(
+    admin.accessToken,
+    preferredPersonnelEmail,
+  );
+  const personnelEmail = personnelProfile.email;
   const personnel = await login(personnelEmail);
   const chatPersonnel = await chatLogin(personnelEmail);
   const chatManager = await chatLogin(managerEmail);
   assert.equal(admin.user.role, "superadmin");
   assert.equal(personnel.user.role, "personnel");
   assert.ok(personnel.user.personnelId, "Personnel profile is not linked.");
-  await cleanupStaleSmokeOrders(personnel.user.personnelId, admin.accessToken);
 
   const personnelContext = await apiRequest(
     rotaChatApi,
@@ -449,13 +453,29 @@ async function uploadCompletionReport(workOrderId, token) {
   return parsed?.success === true && "data" in parsed ? parsed.data : parsed;
 }
 
-async function cleanupStaleSmokeOrders(personnelId, token) {
+async function resolveAvailablePersonnel(token, preferredEmail) {
+  const personnel = await apiRequest(
+    rotaTakipApi,
+    "/personnel?availabilityStatus=available",
+    { token },
+  );
+  const candidates = personnel.filter(
+    (profile) => profile.role === "personnel",
+  );
+  const selected =
+    candidates.find((profile) => profile.email === preferredEmail) ??
+    candidates.find((profile) => profile.globalScope) ??
+    candidates[0];
+  assert.ok(selected, "No available demo personnel profile was found.");
+  return selected;
+}
+
+async function cleanupStaleSmokeOrders(token) {
   const workOrders = await apiRequest(rotaTakipApi, "/work-orders", { token });
   const stale = workOrders.filter(
     (workOrder) =>
       workOrder.code?.startsWith("SMOKE-") &&
-      !["completed", "cancelled"].includes(workOrder.status) &&
-      workOrder.activePersonnelIds?.includes(personnelId),
+      !["completed", "cancelled"].includes(workOrder.status),
   );
   for (const workOrder of stale) {
     await apiRequest(rotaTakipApi, `/work-orders/${workOrder.id}/status`, {

@@ -1,5 +1,37 @@
 # Rota Platform Güncel Geliştirme Durumu
 
+## CI, dokümantasyon ve tam doğrulama - 14 Ağustos 2026
+
+- Güncel `main` tabanı `619db69` üzerinde GitHub Actions incelendi. Secret Scan,
+  Java Webhook, RotaChat API ve RotaTakip iş akışları yeşildi. RotaChat Web CI'da
+  yalnız Playwright konum paylaşımı senaryosu eski composer davranışını beklediği
+  için hata vardı.
+- Konum testi güncel modal ve kalıcı harita mesajı davranışına geçirildi. Tam
+  tarayıcı turunda ortaya çıkan yönetim denetimi satır belirsizliği mesaj kimliğiyle,
+  iş kabul fixture'ındaki araç uygunluğu ise `eligibleVehicleIds` sözleşmesiyle
+  düzeltildi. Playwright sonucu `41/41` başarılıdır.
+- Yaşam döngüsü smoke testi kirli geliştirme verisinde manuel aktif işe dokunmadan
+  uygun personel seçer hale getirildi. Platform ve v0.2 smoke scriptlerinin
+  environment önceliği `ROTAPLATFORM_ENV_FILE -> .env -> .env.docker.dev` olarak
+  başlangıç scriptiyle eşitlendi.
+- Yerel doğrulama sonuçları: RotaChat API `90/90` ve e2e `18/18`; RotaTakip API
+  `91` başarılı (`6` veritabanı testi ilgili pakette ayrı koşul için atlandı),
+  RotaTakip web `31/31`, ortak istemci `3/3 + 1/1`, Java webhook `20/20`,
+  Playwright `41/41`.
+- Docker imajları sıfırdan kuruldu; iki frontend, iki API, Socket.IO, PostgreSQL
+  ve Java webhook readiness kontrolleri geçti. Demo hesapları `27/27`, RotaChat
+  yaşam döngüsü `9/9`, v0.2 operasyon kabulü `10/10` başarılıdır.
+- Kök ve standalone RotaChat web bağımlılık taramalarında açık sayısı `0`'dır.
+  Standalone kilit dosyasındaki `socket.io-parser` ve yalnız geliştirme zincirindeki
+  `nanoid` güvenli patch sürümlerine yükseltildi; temiz Docker `npm ci` çıktısı da
+  `0 vulnerabilities` vermektedir.
+- Kök README sıfır clone'dan kullanıma, demo rollere, günlük komutlara,
+  environment/kalıcılık davranışına ve sorun gidermeye göre yenilendi.
+  `docs/full-stack-docker.md` ve yeni `docs/testing.md` ayrıntılı operasyon ve test
+  kaynağıdır.
+
+Son doğrulama: 14 Ağustos 2026
+
 ## v0.2 uygulama güncellemesi - 11 Ağustos 2026
 
 - V0.2 saha operasyon paketi tamamlandı. Personel sertifikaları iş kabulünde doğrulanır;

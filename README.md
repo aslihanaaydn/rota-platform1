@@ -1,272 +1,378 @@
 # Rota Platform
 
-Rota Platform, saha operasyonlarini yoneten **RotaTakip** ile is emrine bagli
-iletisimi saglayan **RotaChat** uygulamalarini ayni PostgreSQL veritabani
-uzerinde bir araya getirir.
+[![RotaChat API CI](https://github.com/Emoviro/rota-platform/actions/workflows/rotachat-api-ci.yml/badge.svg)](https://github.com/Emoviro/rota-platform/actions/workflows/rotachat-api-ci.yml)
+[![RotaChat Web CI](https://github.com/Emoviro/rota-platform/actions/workflows/rotachat-web-ci.yml/badge.svg)](https://github.com/Emoviro/rota-platform/actions/workflows/rotachat-web-ci.yml)
+[![RotaTakip CI](https://github.com/Emoviro/rota-platform/actions/workflows/rotatakip-ci.yml/badge.svg)](https://github.com/Emoviro/rota-platform/actions/workflows/rotatakip-ci.yml)
+[![Java Webhook CI](https://github.com/Emoviro/rota-platform/actions/workflows/java-webhook-ci.yml/badge.svg)](https://github.com/Emoviro/rota-platform/actions/workflows/java-webhook-ci.yml)
+[![Secret Scan](https://github.com/Emoviro/rota-platform/actions/workflows/security-ci.yml/badge.svg)](https://github.com/Emoviro/rota-platform/actions/workflows/security-ci.yml)
 
-Bu repo ellO v0.1'in son calisan surumunden baslatildi. Sohbet uygulamasi
-calisan ozellikleri korunarak RotaChat adiyla `apps/rotachat-*` dizinlerine
-tasindi. Eski endpoint ve veri iliskileri korunurken kullaniciya gorunen marka,
-servis adlari ve gelistirme komutlari Rota Platform'a uyarlandi.
+Rota Platform, saha operasyonlarını yöneten **RotaTakip** ile iş emrine bağlı
+iletişimi sağlayan **RotaChat** uygulamalarını aynı PostgreSQL veritabanı üzerinde
+bir araya getirir.
 
-## Dizinler
+- **RotaTakip:** iş emri, aday personel, yetkinlik, araç, saha, kontrol listesi,
+  kanıt dosyası, SLA ve operasyon geçmişi yönetimi.
+- **RotaChat:** gerçek zamanlı mesajlaşma, iş grupları, ekler, konum paylaşımı,
+  sesli görüşme, destek talepleri, moderasyon ve yetkili `/` komutları.
+- **Java webhook:** dış sistem olaylarını RotaChat bot API'sine uyarlayan Spring
+  Boot servisi.
+- **Ortak veri katmanı:** iki backend için tek Prisma şeması ve tek migration
+  sahipliği.
 
-```text
-apps/
-  rotatakip-api/       NestJS is emri API'si
-  rotatakip-web/       React + Vite operasyon arayuzu
-  rotachat-api/        NestJS mesajlasma ve otomasyon API'si
-  rotachat-web/        React RotaChat arayuzu
-java-webhook/          RotaChat bot webhook adaptoru
-packages/
-  contracts/           Iki uygulamanin ortak TypeScript kontratlari
-  database/            Ortak Prisma migration sahipligi icin hedef konum
-  shared-config/       Paylasilan gelistirme ayarlari icin hedef konum
-infra/                  Platform altyapisi icin hedef konum
-docs/                   Teknik ve operasyon dokumanlari
-```
+## Sıfırdan Kurulum
 
-## RotaTakip'i Calistirma
+Bu bölüm, bilgisayarda repo bulunmadığını varsayar. Windows ve PowerShell için
+önerilen geliştirme akışıdır.
 
-Node.js 20.11 veya daha yeni bir surumle repo kokunde:
+### 1. Gereksinimleri kurun
 
-```powershell
-npm install
-npm run dev
-```
+- [Git](https://git-scm.com/download/win)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Node.js 22 LTS](https://nodejs.org/) `22.22.2+` (önerilen) veya Node.js
+  `24.15.0+`
+- npm `10` veya daha yeni sürüm
 
-- RotaTakip web: `http://localhost:5174`
-- RotaTakip API: `http://localhost:3100/api`
-- Health: `http://localhost:3100/api/health`
-
-Uygulamalar ayri ayri da baslatilabilir:
+Docker Desktop için BIOS/UEFI sanallaştırması ve Windows'ta WSL 2 açık olmalıdır.
+Kurulumdan sonra yeni bir PowerShell penceresinde şunları doğrulayın:
 
 ```powershell
-npm run dev:rotatakip:web
-npm run dev:rotatakip:api
+git --version
+node --version
+npm.cmd --version
+docker version
+docker compose version
 ```
 
-Kontrol komutlari:
+`docker version` yalnızca istemciyi değil **Server** bölümünü de göstermelidir.
+Server görünmüyorsa Docker Desktop'ı açıp Engine hazır olana kadar bekleyin.
+
+### 2. Repoyu klonlayın
 
 ```powershell
-npm run build:rotatakip
-npm run test:rotatakip
+cd $HOME\Documents\GitHub
+git clone https://github.com/Emoviro/rota-platform.git
+cd rota-platform
+git switch main
+git pull --ff-only origin main
 ```
 
-## RotaChat'i Calistirma
+Komutları bundan sonra `package.json` dosyasının bulunduğu bu repo kökünde
+çalıştırın.
 
-Repo kokunde bagimliliklar kurulduktan sonra:
-
-```powershell
-npm run dev:rotachat
-```
-
-- RotaChat web: `http://localhost:5173`
-- RotaChat API: `http://localhost:3000/api`
-- RotaChat Swagger: `http://localhost:3000/api/docs`
-- RotaTakip Swagger: `http://localhost:3100/api/docs`
-
-Kontrol komutlari:
-
-```powershell
-npm run build:rotachat
-npm run test:rotachat
-```
-
-## Pull Sonrasi Tek Komutla Calistirma
-
-Docker Desktop acikken yeni clone veya pull sonrasinda host makineye ayri ayri
-paket kurmadan tum platformu baslatmak icin:
+### 3. Platformu tek komutla başlatın
 
 ```powershell
 npm.cmd run platform:start
 ```
 
-Komut gerekli volume'u olusturur; image'lari build eder; migration, yerlesik
-kullanici bootstrap'i ve demo seed'ini calistirir; servislerin saglikli olmasini
-bekler. Son olarak iki frontend, iki API ve RotaChat Socket.IO yolunu kontrol
-eder. Ardindan RotaChat `http://localhost:5173`, RotaTakip ise
-`http://localhost:5174` adresinde hazirdir.
+İlk çalıştırma internet ve bilgisayar hızına göre birkaç dakika sürebilir. Komut:
 
-Image'lar zaten guncelse build adimini atlamak veya acik platformu tekrar
-kontrol etmek icin:
+1. Docker Engine'i kontrol eder.
+2. Kalıcı PostgreSQL volume'unu oluşturur.
+3. Uygulama image'larını build eder.
+4. Migration, built-in kullanıcı bootstrap'ı ve demo seed'ini çalıştırır.
+5. İki API, iki web uygulaması, Socket.IO ve Java webhook servislerini başlatır.
+6. Beş readiness kontrolünün tamamını doğrular.
+
+Başarılı çıktının sonunda şu adresler kullanılabilir:
+
+| Servis              | Adres                              |
+| ------------------- | ---------------------------------- |
+| RotaChat            | <http://localhost:5173>            |
+| RotaTakip           | <http://localhost:5174>            |
+| RotaChat Swagger    | <http://localhost:3000/api/docs>   |
+| RotaTakip Swagger   | <http://localhost:3100/api/docs>   |
+| RotaChat health     | <http://localhost:3000/api/health> |
+| RotaTakip health    | <http://localhost:3100/api/health> |
+| Java webhook health | <http://localhost:8080/health>     |
+
+Platform daha önce build edildiyse daha hızlı açmak için:
 
 ```powershell
 npm.cmd run platform:start:fast
+```
+
+Sadece açık servisleri kontrol etmek için:
+
+```powershell
 npm.cmd run platform:check
 ```
 
-Makinede eski bir kok `.env` bulunsa bile repodaki paylasilan gelistirme
-ayarlarini ve `rota-platform-dev-postgres-data` volume'unu kesin olarak secmek
-icin su komut kullanilir:
+### 4. Demo hesaplarıyla giriş yapın
+
+RotaTakip için önerilen ilk hesaplar:
+
+| Amaç                         | E-posta                        | Parola     |
+| ---------------------------- | ------------------------------ | ---------- |
+| Tüm yönetim özellikleri      | `emir.admin@rota.demo`         | `rota1234` |
+| Yerel saha sorumlusu         | `emir.saha@rota.demo`          | `rota1234` |
+| Yerel personel               | `emir.personel@rota.demo`      | `rota1234` |
+| Tüm bölgeleri gören personel | `emir.superpersonel@rota.demo` | `rota1234` |
+
+RotaChat'ın sabit demo hesapları:
+
+| Rol       | E-posta              | Parola   |
+| --------- | -------------------- | -------- |
+| Admin     | `emiradmin@ello.com` | `123456` |
+| Kullanıcı | `emiruser@ello.com`  | `123456` |
+| Admin     | `asliadmin@ello.com` | `123456` |
+| Kullanıcı | `asliuser@ello.com`  | `123456` |
+
+Demo seed; Emir, Gülsima ve Aslı için toplam `27` RotaTakip rol hesabı, `7`
+bölge, `14` il, `28` saha, `56` araç ve örnek iş emirleri oluşturur. Tüm hesaplar
+ve coğrafi yetki farkları
+[`devdocs/BUILT_IN_DEMO_DATA.md`](devdocs/BUILT_IN_DEMO_DATA.md) dosyasındadır.
+
+### 5. Temel kullanım
+
+**Yönetici akışı:**
+
+1. RotaTakip'e superadmin veya sorumlu hesabıyla giriş yapın.
+2. `Bekleyen İşler` bölümünden işi açın veya yeni iş emri oluşturun.
+3. İşe aday personelleri, kullanılabilecek aracı, zorunlu yetkinlikleri ve kontrol
+   listesini belirleyin.
+4. Aktif işi, kanıtları, personel ve araç geçmişini takip edin.
+5. Personel bitirme onayı istediğinde kanıtları denetleyip iş emrini tamamlayın.
+
+**Personel akışı:**
+
+1. RotaTakip veya RotaChat'a personel hesabıyla giriş yapın.
+2. Yalnızca kişisel aday listenize ve coğrafi kapsamınıza uygun işleri görün.
+3. İşi kabul edin; gerekiyorsa yetkilinin uygun ilan ettiği araçlardan birini seçin.
+4. İş durumunu `Yolda`, `Sahada` ve `Bitirme onayı bekliyor` adımlarında ilerletin.
+5. Zorunlu kontrol listelerini ve kanıt dosyalarını tamamlayın.
+
+Bir iş emrindeki aktif ekip üyelerinden herhangi biri ortak iş durumunu
+güncelleyebilir. İşte en fazla bir aktif araç bulunur. Personel bitirme onayı
+isteyebilir; iş emrini yalnız yetkili yönetim tamamlar ve RotaChat iş grubu ancak
+bu karardan sonra arşivlenir.
+
+## Günlük Kullanım Komutları
+
+### Logları izleme
 
 ```powershell
-npm.cmd run docker:dev:shared
+npm.cmd run docker:dev:logs
 ```
 
-Eski `docker:dev` komutlari uyumluluk icin korunur. Stack'i kapatip PostgreSQL
-verisini korumak icin:
+Belirli bir servisin son logları:
+
+```powershell
+docker compose --env-file .env.docker.dev logs --tail 100 rotachat-api
+docker compose --env-file .env.docker.dev logs --tail 100 rotatakip-api
+```
+
+### Kapatma ve yeniden açma
+
+Servisleri durdurup PostgreSQL verisini korumak için:
 
 ```powershell
 npm.cmd run platform:stop
 ```
 
-Loglari izlemek icin `npm.cmd run docker:dev:logs` kullanilir.
+Sonraki açılışta:
 
-## Cloudflare ile Gecici Internet Yayini
+```powershell
+npm.cmd run platform:start:fast
+```
 
-RotaChat ve RotaTakip'i ellO'daki gibi gecici Cloudflare adresleriyle birlikte
-yayinlamak icin:
+Container'ları kaldırıp veriyi yine korumak için:
+
+```powershell
+npm.cmd run docker:dev:stop
+```
+
+`docker compose down -v` veya volume silme komutlarını kullanmayın; bunlar kalıcı
+demo ve test verilerini siler.
+
+### Yeni kodu çekme
+
+```powershell
+git switch main
+git pull --ff-only origin main
+npm.cmd run platform:start
+```
+
+Migration veya dependency değişmiş olsa bile `platform:start` gerekli build ve
+başlangıç işlerini tekrar uygular. Mevcut PostgreSQL verisini silmez.
+
+## Environment ve Kalıcı Veri
+
+Temiz clone, repoda izlenen `.env.docker.dev` dosyasını kullanır. Bu dosya yalnız
+local/demo için açık ve sahte secret'lar içerir; production ortamında
+kullanılmamalıdır.
+
+Repo kökünde `.env` varsa başlangıç scripti geriye uyumluluk için onu tercih eder.
+Her makinede aynı paylaşılan geliştirme ayarını zorlamak için:
+
+```powershell
+npm.cmd run docker:dev:shared
+```
+
+Paylaşılan geliştirme verisi external `rota-platform-dev-postgres-data` Docker
+volume'unda tutulur. Container veya bilgisayar yeniden başlatıldığında veriler
+korunur. Ayrıntılar [`docs/full-stack-docker.md`](docs/full-stack-docker.md)
+dosyasındadır.
+
+## Geçici İnternet Yayını
+
+RotaChat ve RotaTakip'i geçici Cloudflare Quick Tunnel adresleriyle paylaşmak
+için:
 
 ```powershell
 npm.cmd run platform:publish
-```
-
-Docker Desktop kurulu fakat kapaliysa script Windows'ta uygulamayi otomatik
-baslatip Engine'in hazir olmasini bekler. Komut her zaman repoda izlenen
-`.env.docker.dev` demo ayarlarini kullanir; kokte kalmis eski bir `.env` yayini
-etkilemez. Stack'i baslatip kontrol eder ve Docker icindeki resmi `cloudflared`
-image'iyla iki ayri `trycloudflare.com` adresi uretir. RotaTakip'teki sohbet
-iframe baglantilari yayin boyunca public RotaChat adresini kullanir. Host
-makineye `cloudflared` kurmak gerekmez. Yeni URL normal sistem DNS'i ve gercek
-public HTTP istekleriyle calismiyorsa script tunnel'i otomatik yeniler; tarayicida
-acilmayacak bir URL'yi basarili sonuc olarak yazdirmaz.
-
-Ozel bir environment dosyasi kullanmak icin komuttan once acikca secilebilir:
-
-```powershell
-$env:ROTAPLATFORM_ENV_FILE='.env'
-npm.cmd run platform:publish
-```
-
-Image'lar guncelse `npm.cmd run platform:publish:fast` kullanilabilir. Yalniz
-iki public adresi yeniden kontrol etmek icin:
-
-```powershell
 npm.cmd run platform:publish:status
 ```
 
-Iki uygulama icin de `PASS` goruldukten sonra linkler paylasilabilir. Yalniz
-internet erisimini kapatip local servisleri acik birakmak icin:
+Yalnız public erişimi kapatıp local servisleri açık bırakmak için:
 
 ```powershell
 npm.cmd run platform:unpublish
 ```
 
-Ayrintili akis ve guvenlik notlari
-[`docs/temporary-public-server.md`](docs/temporary-public-server.md) dosyasindadir.
+Quick Tunnel geliştirme ve demo içindir; uptime garantisi yoktur. Ayrıntılı akış
+[`docs/temporary-public-server.md`](docs/temporary-public-server.md) dosyasındadır.
 
-Built-in demo seed tekrar calistirilabilir ve 15 Rota rol hesabinin yaninda
-7 bolge, 14 il, 28 saha, 56 arac ve 28 bekleyen is emri olusturur. Uc demo
-personel hesabi (`emir`, `sima`, `asli`) sunum kolayligi icin butun demo
-bolgelerindeki isleri, sahalari ve araclari gorebilir. Normal personel hesaplari
-atanmis bolge kisitini korur.
+## Geliştirici Kurulumu
 
-Personel is durumunu hem RotaTakip hem RotaChat `Isler` ekranindan ilerletebilir.
-RotaChat havuzu 5 saniyede bir arka planda yenilenir; ara verilen isler ara verme
-tarihiyle tekrar havuzda gorunur. Secilen arac, isi degistirmeden
-`Arac secimini kaldir` komutuyla temizlenebilir.
-
-Calisan Docker ortamina karsi RotaTakip -> RotaChat is emri yasam dongusunu
-dogrulamak icin:
+Docker dışındaki test, typecheck ve yerel geliştirme komutları için bağımlılıkları
+repo kökünde kurun:
 
 ```powershell
+npm.cmd ci
+npm.cmd run database:generate
+```
+
+Uygulamaları ayrı geliştirme sunucularında çalıştırmak için PostgreSQL ve gerekli
+environment değerleri hazır olmalıdır:
+
+```powershell
+npm.cmd run dev:rotachat
+npm.cmd run dev:rotatakip
+```
+
+Monorepo dizinleri:
+
+```text
+apps/
+  rotachat-api/       NestJS sohbet ve otomasyon API'si
+  rotachat-web/       React + Vite RotaChat arayüzü
+  rotatakip-api/      NestJS saha operasyon API'si
+  rotatakip-web/      React + Vite RotaTakip arayüzü
+java-webhook/          Spring Boot dış sistem adaptörü
+packages/
+  contracts/           Ortak TypeScript kontratları
+  database/            Merkezi Prisma şeması ve migration'lar
+  rotachat-client/     RotaTakip -> RotaChat istemcisi
+```
+
+## Test ve Kalite Kontrolü
+
+Ana yerel doğrulama komutları:
+
+```powershell
+npm.cmd run database:check:ownership
+npm.cmd run database:validate
+npm.cmd run check:licenses
+npm.cmd run build:rotachat
+npm.cmd run test:rotachat
+npm.cmd run build:rotatakip
+npm.cmd run test:rotatakip
+npm.cmd run test:rotachat-client:integration
+npm.cmd --workspace rotachat-web run typecheck
+npm.cmd --workspace rotachat-web run test:e2e
+```
+
+Docker stack açıksa RotaTakip API `3100` portunu kullanır. Playwright'ın kendi
+backend'ini farklı portta başlatmak için:
+
+```powershell
+$env:CI='true'
+$env:E2E_BACKEND_URL='http://127.0.0.1:3200'
+$env:E2E_FRONTEND_URL='http://127.0.0.1:5273'
+npm.cmd --workspace rotachat-web run test:e2e
+Remove-Item Env:CI,Env:E2E_BACKEND_URL,Env:E2E_FRONTEND_URL
+```
+
+Java webhook testini yerelde çalıştırmak için JDK 21 gerekir:
+
+```powershell
+cd java-webhook
+.\mvnw.cmd --batch-mode test
+cd ..
+```
+
+Çalışan Docker platformuna karşı entegrasyon kontrolleri:
+
+```powershell
+npm.cmd run platform:check
+npm.cmd run test:demo-accounts
 npm.cmd run test:rotachat-lifecycle
-```
-
-Komut benzersiz bir `SMOKE-*` isi olusturur; claim, ara verme, araci personelde
-tutarak yeniden claim, yeniden onay, durum gecisleri, outbox, bot mesaji, embed
-ve sohbetin aktif listeden arsive tasinmasini denetler. Basarili test
-kaydi denetim izi olarak arsivde kalir. Stack acikca `.env.docker.dev` ile
-baslatildiysa ayni dosya testte de `$env:ROTAPLATFORM_ENV_FILE='.env.docker.dev'`
-ile secilebilir.
-
-Destek ticket'inin yenileme olmadan admin ekranına ulaştığını doğrulamak için:
-
-```powershell
-npm.cmd run test:rotachat-realtime
-```
-
-Bu smoke testi ticket'i kullanıcı hesabıyla açar, admin Socket.IO oturumunda
-`ticket:created` olayını bekler ve ticket'i claim edip kapatarak temizler.
-
-Gercek PostgreSQL uzerindeki auth, saha, personel, arac, is emri, grup
-katilimi ve outbox kaliciligini dogrulamak icin:
-
-```powershell
-npm.cmd run test:rotatakip:persistence
-```
-
-Bu komut calisan RotaTakip API'yi kontrollu olarak durdurur, izole test
-kayitlarini olusturup temizler ve API'yi yeniden saglikli duruma getirir.
-
-v0.2 saha operasyon paketini gerçek PostgreSQL ve RotaChat üzerinde baştan sona
-doğrulamak için:
-
-```powershell
 npm.cmd run test:v0.2-operations
 ```
 
-Komut platformu build edip başlatır; iş bağımlılığı, yetkinlik, güvenlik kontrolü,
-malzeme kullanımı, personel devri, müşteri onayı, sohbet arşivleme ve API restart
-sonrası kalıcılığı `10/10` senaryoyla denetler. Benzersiz `V02-*` test kayıtları
-denetim izi olarak veritabanında kalır.
+GitHub Actions şu alanları ayrı iş akışlarında denetler:
 
-Repoya eklenen `.env.docker.dev` yalnizca acik ve sahte gelistirme degerleri
-icerir; production deploy'unda kullanilmaz. Makinede kok `.env` varsa baslatma
-scripti mevcut volume uyumlulugunu korumak icin onu tercih eder. Yoksa paylasilan
-dev dosyasini kullanir.
+- RotaChat API test, build, Prisma ve smoke/load testleri
+- RotaChat web unit, typecheck, build ve Playwright tarayıcı testleri
+- RotaTakip API/web/client build ve testleri
+- Java webhook test ve production image build'i
+- secret taraması
 
-Paylasilan dev akisi PostgreSQL verisini external
-`rota-platform-dev-postgres-data` volume'unda tutar. Eski kok `.env` kullanan
-kurulumlar geriye uyumluluk icin varsayilan `chat-app-demo_postgres_data`
-volume'unda kalir. Baslatma ve kapatma komutlari mevcut veriyi silmez. Veri
-temizligi amaclanmiyorsa volume elle silinmemeli ve Compose komutlarinda `-v`
-kullanilmamalidir.
+## Sık Karşılaşılan Sorunlar
 
-### Demo hesaplari
+**`docker: command not found`**
 
-Seed, Emir, Gulsima ve Asli icin bes rolun tamamini idempotent olarak olusturur.
-Butun hesaplarin gelistirme sifresi `rota1234` degeridir.
+Docker Desktop kurulmamış veya terminal yeniden açılmamıştır.
 
-| Kisi    | Superadmin              | Bolge sorumlusu          | Il sorumlusu       | Saha sorumlusu       | Personel               |
-| ------- | ----------------------- | ------------------------ | ------------------ | -------------------- | ---------------------- |
-| Emir    | `emir.admin@rota.demo` | `emir.bolge@rota.demo`   | `emir.il@rota.demo` | `emir.saha@rota.demo` | `emir.personel@rota.demo` |
-| Gulsima | `sima.admin@rota.demo` | `sima.bolge@rota.demo`   | `sima.il@rota.demo` | `sima.saha@rota.demo` | `sima.personel@rota.demo` |
-| Asli    | `asli.admin@rota.demo` | `asli.bolge@rota.demo`   | `asli.il@rota.demo` | `asli.saha@rota.demo` | `asli.personel@rota.demo` |
+**`Cannot connect to the Docker daemon` / Docker kapalı**
 
-`npm run test:demo-accounts` komutu 15 hesabin hem RotaTakip hem RotaChat girisini
-canli API'ler uzerinden dogrular. Seed eski uzun e-posta kayitlarini ayni kullanici
-ID'lerini koruyarak bu sade adlara tasir; is ve sohbet gecmisi kopmaz.
+Docker Desktop'ı açın, Engine hazır olunca `docker version` ve ardından
+`npm.cmd run platform:start` çalıştırın.
 
-RotaChat'in sabit automation ID'leri, tum demo hesaplari, bolge/il/saha listesi,
-araclar ve is emirleri
-[`devdocs/BUILT_IN_DEMO_DATA.md`](devdocs/BUILT_IN_DEMO_DATA.md) dosyasinda
-tek tabloda belgelenmistir.
+**Port kullanımda (`3000`, `3100`, `5173`, `5174`, `8080`, `5432`)**
 
-Migration ve yerlesik kullanici bootstrap islemleri ayni `rotachat-tools`
-image'ini kullanir. Demo seed de API'ler baslamadan once ayni image ile tek
-seferlik calisir. Baska bir container RotaChat API'yi kullanacaksa
-`rotachat_network` agina katilip `http://rotachat-api:3000` adresine erisebilir;
-PostgreSQL veri volume'u baska bir database container'iyla paylasilmamalidir.
+```powershell
+docker compose --env-file .env.docker.dev ps
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3000,3100,5173,5174,8080,5432
+```
 
-## Veritabani Kurali
+Eski Rota Platform container'ları varsa veri silmeden toparlamak için önce
+`npm.cmd run docker:dev:stop`, sonra `npm.cmd run platform:start` kullanın.
 
-Iki backend ayni PostgreSQL veritabanini kullanir ve migration ureten tek kaynak
-`packages/database/prisma` klasorudur. Mevcut RotaChat migration gecmisi isim ve
-SQL icerigi degistirilmeden merkezi pakete tasinmistir. Iki API icinde bagimsiz
-Prisma migration'i olusturulmaz.
+**Migration veya seed servisi hata verdi**
 
-## Git Akisi
+```powershell
+docker compose --env-file .env.docker.dev logs --no-color migrate
+docker compose --env-file .env.docker.dev logs --no-color demo-data-seed
+```
 
-- `main` her zaman calisabilir durumda tutulur.
-- Isler kisa omurlu feature branch'lerinde gelistirilir.
-- Pull request'ler squash merge ile birlestirilir.
-- Kalici `develop` veya kisiye ozel branch tutulmaz.
+**Frontend açılıyor fakat API isteği başarısız**
 
-ellO v0.1 ayrintilari ve eski API notlari `docs` altinda referans olarak durur.
+```powershell
+npm.cmd run platform:check
+docker compose --env-file .env.docker.dev ps -a
+```
 
-## Gelistirici Belgeleri
+Hata devam ederse ilgili API logunu inceleyin. Volume'u silmek ilk çözüm değildir.
 
-- Kesinlesen urun ve mimari kararlari: `devdocs/PRODUCT_DECISIONS.md`
-- Son yapilanlar, calistirma ve siradaki is: `devdocs/CURRENT_STATUS.md`
+## Dokümantasyon
+
+- [Geliştirici belgeleri dizini](devdocs/README.md)
+- [Güncel teknik durum](devdocs/CURRENT_STATUS.md)
+- [Ürün ve mimari kararları](devdocs/PRODUCT_DECISIONS.md)
+- [Demo hesapları ve verileri](devdocs/BUILT_IN_DEMO_DATA.md)
+- [Docker kurulumu](docs/full-stack-docker.md)
+- [Test ve CI rehberi](docs/testing.md)
+- [RotaTakip - RotaChat entegrasyonu](docs/rotatakip-rotachat-integration.md)
+- [API ve Java webhook referansı](docs/api-java-webhook-reference.md)
+- [Bot API örnekleri](docs/bot-api-examples.md)
+- [Demo runbook](docs/demo-runbook.md)
+
+## Veritabanı ve Git Kuralları
+
+- İki backend aynı PostgreSQL veritabanını kullanır.
+- Migration üreten tek kaynak `packages/database/prisma` dizinidir.
+- Uygulama klasörlerinde bağımsız Prisma migration'ı oluşturulmaz.
+- `main` çalışabilir tutulur; işler kısa ömürlü feature branch'lerinde hazırlanır.
+- Mevcut PostgreSQL volume'u açık talep olmadan silinmez.

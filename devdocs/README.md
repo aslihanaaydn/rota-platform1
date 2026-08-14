@@ -3,6 +3,8 @@
 Bu klasör, ekibin üzerinde anlaştığı ürün kurallarını ve projenin güncel teknik
 durumunu tek yerde tutar.
 
+- [Sıfırdan kurulum ve günlük kullanım](../README.md)
+- [Test ve CI rehberi](../docs/testing.md)
 - [Ürün ve mimari kararları](./PRODUCT_DECISIONS.md)
 - [Güncel geliştirme durumu](./CURRENT_STATUS.md)
 - [v0.2 yapılacaklar ve öncelikler](./V0.2_BACKLOG.md)

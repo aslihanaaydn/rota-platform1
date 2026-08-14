@@ -1413,7 +1413,7 @@ const MessageTable = ({
             </tr>
           )}
           {data?.items.map(message => (
-            <tr key={message.id}>
+            <tr key={message.id} data-message-id={message.id}>
               <td>{formatDate(message.createdAt, i18n.resolvedLanguage)}</td>
               <td>
                 <strong>
@@ -1550,7 +1550,9 @@ const AuditRow = ({ audit }: { audit: AdminMessageAccessAudit }) => {
       </td>
       <td>
         <strong>{conversation}</strong>
-        <small>{audit.message.sender?.username || t("admin.rotachatSystem")}</small>
+        <small>
+          {audit.message.sender?.username || t("admin.rotachatSystem")}
+        </small>
       </td>
       <td>
         <Badge color="secondary">{t(REASON_LABEL_KEYS[audit.reason])}</Badge>
