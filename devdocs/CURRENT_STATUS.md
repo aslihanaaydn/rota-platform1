@@ -29,6 +29,13 @@
   environment/kalıcılık davranışına ve sorun gidermeye göre yenilendi.
   `docs/full-stack-docker.md` ve yeni `docs/testing.md` ayrıntılı operasyon ve test
   kaynağıdır.
+- RotaChat'in Bootstrap 5/Doot legacy Sass sınırı Vite yapılandırmasında izole
+  edildi; daha önce her build'de üretilen `351` deprecation uyarısı kaldırıldı.
+  RotaTakip ExcelJS export'u ayrı lazy chunk olarak korunurken ilk yüklenen entry
+  chunk'larına gerçek `500 KB` bütçe kapısı eklendi. Entry JS `303.91 KB`, yalnız
+  export sırasında yüklenen Excel chunk'ı `934.08 KB` ölçüldü.
+- Teknik borç turunda RotaChat web `86/86`, RotaTakip web `31/31` test; iki
+  typecheck/production build ve kök npm audit (`0` açık) başarılıdır.
 
 Son doğrulama: 14 Ağustos 2026
 

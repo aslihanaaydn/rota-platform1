@@ -4,7 +4,7 @@
 
 - Repo: <https://github.com/Emoviro/rota-platform>
 - Aktif dal: `main`
-- Çalışmanın taban commit'i: `619db69`
+- Çalışmanın taban commit'i: `7bc625f`
 - RotaChat ve RotaTakip v0.2 operasyon paketi `main` içinde birleşmiştir.
 - PostgreSQL verisi external `rota-platform-dev-postgres-data` volume'unda
   kalıcıdır. Açık talep olmadan volume silinmez veya `down -v` çalıştırılmaz.
@@ -27,6 +27,7 @@ konum paylaşımı Playwright beklentisiydi. Yerelde şu düzeltmeler hazırland
 - RotaChat API unit: `90/90`
 - RotaChat API e2e: `18/18`
 - RotaChat web Playwright: `41/41`
+- RotaChat web unit: `86/86`
 - RotaTakip API: `91` başarılı, `6` ayrı veritabanı koşulu için atlandı
 - RotaTakip web: `31/31`
 - Ortak RotaChat istemcisi: `3/3` unit ve `1/1` gerçek API entegrasyonu
@@ -37,16 +38,15 @@ konum paylaşımı Playwright beklentisiydi. Yerelde şu düzeltmeler hazırland
 - v0.2 operasyon kabulü: `10/10`
 - Docker readiness: iki web, iki API, Socket.IO, PostgreSQL ve Java webhook temiz
 
-Build uyarıları: eski Sass `@import` kullanımları ve büyük RotaTakip Excel chunk'ı
-release'i durdurmayan teknik borçtur.
+Bootstrap 5/Doot legacy Sass sınırı Vite yapılandırmasında izole edildi ve build
+deprecation çıktısı temizlendi. ExcelJS yalnız export sırasında yüklenen ayrı
+chunk'tır; RotaTakip başlangıç entry JS'i `303.91 KB` ve zorunlu bütçesi `500 KB`dır.
 
 ## Next Work
 
 1. Değişiklikleri gözden geçirip tek commit halinde pushla; yeni GitHub Actions
    çalışmasının beş iş akışını da yeşile çevirdiğini doğrula.
 2. Release adayı öncesinde kısa manuel masaüstü/mobil kabul turu yap.
-3. Sass migration ve Excel chunk ayrıştırmasını işlevsel geliştirmelerden ayrı
-   teknik borç olarak planla.
 
 ## Setup Değişiminde Codex'e Verilecek Mesaj
 

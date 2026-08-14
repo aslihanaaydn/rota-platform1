@@ -127,6 +127,8 @@ Secret değerlerini loga veya test raporuna yazdırmayın.
 5. Java webhook testi geçmelidir.
 6. Docker readiness ve iki yaşam döngüsü testi geçmelidir.
 
-Sass `@import` ve büyük RotaTakip Excel chunk uyarıları şu an build'i durdurmaz;
-bunlar release engeli olmayan teknik borçtur. Yeni test hataları bu uyarılardan
-ayrı değerlendirilmelidir.
+RotaChat'in Bootstrap 5/Doot legacy Sass katmanı Vite yapılandırmasında sınırlı
+deprecation listesiyle izole edilmiştir. RotaTakip ExcelJS export'u yalnız kullanıcı
+export istediğinde yüklenen ayrı chunk'tır; başlangıç entry chunk'ları build sırasında
+`500 KB` bütçe kapısından geçer. Bu sınırların dışındaki yeni build uyarıları teknik
+borç sayılmamalı, hata olarak incelenmelidir.
