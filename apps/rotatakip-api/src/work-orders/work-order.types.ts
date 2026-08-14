@@ -156,6 +156,7 @@ export interface WorkOrderArtifact {
   mimeType: string;
   fileSize: number;
   uploadedById: string;
+  uploadedByName?: string;
   createdAt: string;
 }
 

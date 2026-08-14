@@ -15,6 +15,8 @@ import {
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,
+  uploadCompletionFile,
+  uploadCustomerApprovalFile,
   withdrawFromWorkOrder,
 } from "../../../api/operations";
 import Jobs from ".";
@@ -27,6 +29,8 @@ vi.mock("../../../api/operations", () => ({
   getPendingWorkOrders: vi.fn(),
   releaseVehicle: vi.fn(),
   updateWorkOrderStatus: vi.fn(),
+  uploadCompletionFile: vi.fn(),
+  uploadCustomerApprovalFile: vi.fn(),
   withdrawFromWorkOrder: vi.fn(),
 }));
 
@@ -37,6 +41,8 @@ const mockedGetContext = vi.mocked(getOperationsContext);
 const mockedGetWorkOrders = vi.mocked(getPendingWorkOrders);
 const mockedReleaseVehicle = vi.mocked(releaseVehicle);
 const mockedUpdateStatus = vi.mocked(updateWorkOrderStatus);
+const mockedUploadCompletionFile = vi.mocked(uploadCompletionFile);
+const mockedUploadCustomerApprovalFile = vi.mocked(uploadCustomerApprovalFile);
 const mockedWithdraw = vi.mocked(withdrawFromWorkOrder);
 
 describe("Jobs", () => {
@@ -81,6 +87,26 @@ describe("Jobs", () => {
     mockedClaim.mockResolvedValue({} as never);
     mockedReleaseVehicle.mockResolvedValue({} as never);
     mockedUpdateStatus.mockResolvedValue({} as never);
+    mockedUploadCompletionFile.mockResolvedValue({
+      id: "artifact_1",
+      kind: "completion_report",
+      title: "İş bitirme dosyası",
+      fileName: "rapor.pdf",
+      mimeType: "application/pdf",
+      fileSize: 4,
+      uploadedById: "profile_1",
+      createdAt: "2026-08-14T09:00:00.000Z",
+    });
+    mockedUploadCustomerApprovalFile.mockResolvedValue({
+      id: "artifact_approval",
+      kind: "customer_approval_photo",
+      title: "Müşteri onay kanıtı",
+      fileName: "onay.png",
+      mimeType: "image/png",
+      fileSize: 4,
+      uploadedById: "profile_1",
+      createdAt: "2026-08-14T09:01:00.000Z",
+    });
     mockedWithdraw.mockResolvedValue({} as never);
   });
 
@@ -277,6 +303,110 @@ describe("Jobs", () => {
     await waitFor(() => {
       expect(mockedUpdateStatus).toHaveBeenCalledWith("active_1", "en_route");
     });
+  });
+
+  it("uploads completion evidence before enabling the completion request", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_1",
+      code: "DEMO-WO-001",
+      title: "Generator refuel",
+      description: "Active field work",
+      operator: "turkcell_mobile",
+      workType: "fuel_supply",
+      region: "Marmara",
+      province: "Istanbul",
+      address: "Demo site",
+      latitude: 41,
+      longitude: 29,
+      vehicleRequired: false,
+      currentPersonnelId: "profile_1",
+      status: "on_site",
+      createdAt: "2026-08-07T00:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    const completionButton = await screen.findByRole("button", {
+      name: "Request completion",
+    });
+    expect(completionButton).toBeDisabled();
+
+    const file = new File(["test"], "rapor.pdf", {
+      type: "application/pdf",
+    });
+    fireEvent.change(screen.getByLabelText("Choose a file"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
+
+    await waitFor(() => {
+      expect(mockedUploadCompletionFile).toHaveBeenCalledWith("active_1", file);
+    });
+    expect(
+      await screen.findByText("Completion evidence is ready."),
+    ).toBeVisible();
+    expect(completionButton).toBeEnabled();
+  });
+
+  it("requires customer approval evidence when the work order requests it", async () => {
+    mockedGetCurrentWorkOrder.mockResolvedValue({
+      id: "active_approval",
+      code: "DEMO-WO-APPROVAL",
+      title: "Customer handover",
+      description: "Customer approval is required",
+      operator: "turkcell_mobile",
+      workType: "site_inspection",
+      region: "Marmara",
+      province: "Istanbul",
+      address: "Demo site",
+      latitude: 41,
+      longitude: 29,
+      vehicleRequired: false,
+      customerApprovalRequired: true,
+      currentPersonnelId: "profile_1",
+      status: "on_site",
+      createdAt: "2026-08-07T00:00:00.000Z",
+    });
+
+    render(<Jobs />);
+
+    const completionButton = await screen.findByRole("button", {
+      name: "Request completion",
+    });
+    const report = new File(["test"], "rapor.pdf", {
+      type: "application/pdf",
+    });
+    fireEvent.change(screen.getByLabelText("Choose a file"), {
+      target: { files: [report] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
+
+    await waitFor(() => {
+      expect(mockedUploadCompletionFile).toHaveBeenCalledWith(
+        "active_approval",
+        report,
+      );
+    });
+    expect(completionButton).toBeDisabled();
+
+    const approval = new File(["image"], "onay.png", {
+      type: "image/png",
+    });
+    fireEvent.change(screen.getByLabelText("Choose approval image"), {
+      target: { files: [approval] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload approval" }));
+
+    await waitFor(() => {
+      expect(mockedUploadCustomerApprovalFile).toHaveBeenCalledWith(
+        "active_approval",
+        approval,
+      );
+    });
+    expect(
+      await screen.findByText("Customer approval evidence is ready."),
+    ).toBeVisible();
+    expect(completionButton).toBeEnabled();
   });
 
   it("locks field progress and allows withdrawal while staffing", async () => {

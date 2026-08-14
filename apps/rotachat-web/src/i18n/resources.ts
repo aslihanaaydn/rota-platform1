@@ -425,6 +425,32 @@ export const en = {
     pausedAt: "Paused: {{date}}",
     statusUpdateFailed: "Work status could not be updated",
     statusUpdated: "Work status updated: {{status}}.",
+    completionFileTitle: "Completion file",
+    completionFileHint:
+      "Upload the completion evidence before requesting approval.",
+    completionFileReady: "Completion evidence is ready.",
+    chooseCompletionFile: "Choose a file",
+    uploadCompletionFile: "Upload file",
+    completionFileUploaded: "The completion file was uploaded.",
+    completionFileRequired:
+      "Upload the completion file before requesting approval.",
+    completionFileUploadFailed: "The completion file could not be uploaded",
+    completionFileTypeError: "Use a JPG, PNG, WEBP, PDF, or text file.",
+    completionFileSizeError: "The completion file cannot exceed 10 MB.",
+    customerApprovalTitle: "Customer approval evidence",
+    customerApprovalHint:
+      "This work requires a photo showing the customer's approval.",
+    customerApprovalReady: "Customer approval evidence is ready.",
+    chooseCustomerApprovalFile: "Choose approval image",
+    uploadCustomerApprovalFile: "Upload approval",
+    customerApprovalUploaded: "Customer approval evidence was uploaded.",
+    customerApprovalRequired:
+      "Upload customer approval evidence before requesting completion.",
+    customerApprovalUploadFailed:
+      "Customer approval evidence could not be uploaded",
+    customerApprovalFileTypeError: "Use a JPG, PNG, or WEBP image.",
+    customerApprovalFileSizeError:
+      "Customer approval evidence cannot exceed 10 MB.",
     lastStatusUpdate: "Last status update",
     lastStatusUpdateBy: "{{name}} · {{date}}",
     teamStaffing: "Team staffing",
@@ -1548,6 +1574,30 @@ export const tr = {
     pausedAt: "Ara verildi: {{date}}",
     statusUpdateFailed: "İş durumu güncellenemedi",
     statusUpdated: "İş durumu güncellendi: {{status}}.",
+    completionFileTitle: "İş bitirme dosyası",
+    completionFileHint:
+      "Bitirme onayı istemeden önce iş kanıtını buraya yükleyin.",
+    completionFileReady: "İş bitirme kanıtı yüklendi.",
+    chooseCompletionFile: "Dosya seç",
+    uploadCompletionFile: "Dosyayı yükle",
+    completionFileUploaded: "İş bitirme dosyası yüklendi.",
+    completionFileRequired:
+      "İşi tamamlandı olarak bildirmeden önce iş bitirme dosyası yüklemelisiniz.",
+    completionFileUploadFailed: "İş bitirme dosyası yüklenemedi",
+    completionFileTypeError: "JPG, PNG, WEBP, PDF veya metin dosyası kullanın.",
+    completionFileSizeError: "İş bitirme dosyası 10 MB'ı aşamaz.",
+    customerApprovalTitle: "Müşteri onay kanıtı",
+    customerApprovalHint:
+      "Bu iş için müşterinin onayını gösteren bir fotoğraf yüklemelisiniz.",
+    customerApprovalReady: "Müşteri onay kanıtı yüklendi.",
+    chooseCustomerApprovalFile: "Onay görseli seç",
+    uploadCustomerApprovalFile: "Onay kanıtını yükle",
+    customerApprovalUploaded: "Müşteri onay kanıtı yüklendi.",
+    customerApprovalRequired:
+      "Bitirme onayı istemeden önce müşteri onay kanıtı yüklemelisiniz.",
+    customerApprovalUploadFailed: "Müşteri onay kanıtı yüklenemedi",
+    customerApprovalFileTypeError: "JPG, PNG veya WEBP görseli kullanın.",
+    customerApprovalFileSizeError: "Müşteri onay kanıtı 10 MB'ı aşamaz.",
     lastStatusUpdate: "Son durum güncellemesi",
     lastStatusUpdateBy: "{{name}} · {{date}}",
     teamStaffing: "Ekip doluluğu",

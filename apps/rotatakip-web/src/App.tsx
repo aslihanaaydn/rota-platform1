@@ -45,6 +45,7 @@ import {
   getEligibleClaimVehicles,
   getInitialClaimVehicleId,
 } from "./claim-selection";
+import { canAssignPersonnelToCandidatePool } from "./assignment-eligibility";
 import { canEditWorkOrder, getRolePermissions } from "./permissions";
 import {
   getPersonnelJobsView,
@@ -411,8 +412,34 @@ type WorkOrderArtifact = {
   fileName: string;
   mimeType: string;
   fileSize: number;
+  uploadedById?: string;
+  uploadedByName?: string;
   createdAt: string;
 };
+
+const artifactKindLabels: Record<
+  WorkOrderArtifact["kind"],
+  readonly [string, string]
+> = {
+  document: ["Teknik doküman", "Technical document"],
+  completion_report: ["İş bitimi dosyası", "Completion file"],
+  damage_photo: ["Hasar fotoğrafı", "Damage photo"],
+  customer_signature: ["Müşteri imzası", "Customer signature"],
+  customer_approval_photo: ["Teslim fotoğrafı", "Delivery photo"],
+};
+
+const getArtifactKindLabel = (
+  kind: WorkOrderArtifact["kind"],
+  text: UiText,
+) => {
+  const label = artifactKindLabels[kind];
+  return text(label[0], label[1]);
+};
+
+const formatArtifactSize = (size: number) =>
+  size >= 1024 * 1024
+    ? `${(size / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.ceil(size / 1024))} KB`;
 type WorkOrderHandover = {
   id: string;
   fromPersonnelId: string;
@@ -1046,7 +1073,10 @@ function WorkOrderDetailDialog({
             : 1,
         unavailable:
           !isActiveHere &&
-          (person.status !== "available" || missingQualifications.length > 0),
+          !canAssignPersonnelToCandidatePool(
+            person.status,
+            missingQualifications.length,
+          ),
         qualifications: (person.qualifications ?? []).map(({ title }) => title),
         matchingQualifications: editQualificationRequirements
           .filter(({ code }) => validCodes.has(code))
@@ -2258,8 +2288,8 @@ function AssignmentPickerDialog({
             />
             {kind === "personnel"
               ? text(
-                  "Aktif işi olanları gizle",
-                  "Hide personnel with active work",
+                  "Atanamayacak personeli gizle",
+                  "Hide ineligible personnel",
                 )
               : text(
                   "Aktif işteki araçları gizle",
@@ -2824,6 +2854,7 @@ function PendingOrdersScreen({
 
 function ActiveOrdersScreen({
   workOrders,
+  accessToken,
   canUpdate,
   canClose,
   currentPersonnelId,
@@ -2836,6 +2867,7 @@ function ActiveOrdersScreen({
   onOpenDetail,
 }: {
   workOrders: WorkOrder[];
+  accessToken: string;
   canUpdate: boolean;
   canClose: boolean;
   currentPersonnelId?: string;
@@ -2857,7 +2889,7 @@ function ActiveOrdersScreen({
   onOpenChat: (workOrder: WorkOrder) => void;
   onOpenDetail: (workOrderId: string) => void;
 }) {
-  const { text } = useUiPreferences();
+  const { text, formatDate } = useUiPreferences();
   const [progressFeedback, setProgressFeedback] = useState<{
     workOrderId: string;
     type: "error" | "success";
@@ -2869,6 +2901,9 @@ function ActiveOrdersScreen({
   const [uploadingWorkOrderId, setUploadingWorkOrderId] = useState<
     string | null
   >(null);
+  const [openingArtifactId, setOpeningArtifactId] = useState<string | null>(
+    null,
+  );
   const [cancellingOrder, setCancellingOrder] = useState<WorkOrder | null>(
     null,
   );
@@ -2911,6 +2946,46 @@ function ActiveOrdersScreen({
     return error;
   };
 
+  const openArtifact = async (
+    workOrderId: string,
+    artifact: WorkOrderArtifact,
+  ) => {
+    setOpeningArtifactId(artifact.id);
+    setProgressFeedback(null);
+    try {
+      const response = await fetch(
+        `${API_URL}/work-orders/${workOrderId}/artifacts/${artifact.id}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      if (!response.ok) {
+        throw new Error(
+          text(
+            "Dosya açılamadı. Lütfen tekrar deneyin.",
+            "File could not be opened.",
+          ),
+        );
+      }
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (artifactError) {
+      setProgressFeedback({
+        workOrderId,
+        type: "error",
+        message:
+          artifactError instanceof Error
+            ? artifactError.message
+            : text("Dosya açılamadı.", "File could not be opened."),
+      });
+    } finally {
+      setOpeningArtifactId(null);
+    }
+  };
+
   return (
     <>
       <section className="assignment-page">
@@ -2945,6 +3020,10 @@ function ActiveOrdersScreen({
           <div className="active-orders-list">
             {activeOrders.map((order) => {
               const personnelStatus = order.apiStatus;
+              const closureEvidenceReady =
+                hasCompletionReport(order) &&
+                (!order.customerApprovalRequired ||
+                  hasCustomerApprovalEvidence(order));
 
               return (
                 <article key={order.id} className="active-order-card">
@@ -3004,16 +3083,14 @@ function ActiveOrdersScreen({
                     >
                       <MessageSquareText size={17} /> {text("Sohbet", "Chat")}
                     </button>
-                    {order.checklistItems.length > 0 && (
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => onOpenDetail(order.id)}
-                      >
-                        <ClipboardCheck size={17} />
-                        {text("Kontrol listesi", "Checklist")}
-                      </button>
-                    )}
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => onOpenDetail(order.id)}
+                    >
+                      <ClipboardCheck size={17} />
+                      {text("İş emri detayları", "Work order details")}
+                    </button>
                     {canUpdate && order.requiresReapproval && (
                       <>
                         <button
@@ -3272,7 +3349,18 @@ function ActiveOrdersScreen({
                         <button
                           className="primary-button"
                           type="button"
-                          disabled={updatingWorkOrderId === order.id}
+                          disabled={
+                            updatingWorkOrderId === order.id ||
+                            !closureEvidenceReady
+                          }
+                          title={
+                            closureEvidenceReady
+                              ? undefined
+                              : text(
+                                  "Kapatmadan önce zorunlu teslim dosyalarını kontrol edin.",
+                                  "Required closure evidence is missing.",
+                                )
+                          }
                           onClick={() =>
                             void submitProgress(order.id, "completed")
                           }
@@ -3290,6 +3378,87 @@ function ActiveOrdersScreen({
                       </button>
                     )}
                   </div>
+                  {canClose &&
+                    order.apiStatus === "completed_pending_approval" && (
+                      <section className="closure-evidence-panel">
+                        <div className="closure-evidence-heading">
+                          <div>
+                            <ClipboardCheck size={19} />
+                            <span>
+                              <strong>
+                                {text(
+                                  "Teslim ve kanıt dosyaları",
+                                  "Closure evidence",
+                                )}
+                              </strong>
+                              <small>
+                                {text(
+                                  "İş emrini kapatmadan önce dosyaları inceleyin.",
+                                  "Review the files before closing the work order.",
+                                )}
+                              </small>
+                            </span>
+                          </div>
+                          <em>
+                            {text("{{count}} dosya", "{{count}} files", {
+                              count: order.artifacts.length,
+                            })}
+                          </em>
+                        </div>
+                        {order.artifacts.length === 0 ? (
+                          <p className="closure-evidence-empty">
+                            {text(
+                              "Henüz teslim veya kanıt dosyası yüklenmedi.",
+                              "No closure evidence has been uploaded yet.",
+                            )}
+                          </p>
+                        ) : (
+                          <div className="closure-evidence-list">
+                            {order.artifacts.map((artifact) => (
+                              <button
+                                className="closure-evidence-row"
+                                type="button"
+                                key={artifact.id}
+                                disabled={openingArtifactId === artifact.id}
+                                onClick={() =>
+                                  void openArtifact(order.id, artifact)
+                                }
+                              >
+                                <span className="closure-evidence-icon">
+                                  <Eye size={18} />
+                                </span>
+                                <span className="closure-evidence-copy">
+                                  <strong>{artifact.title}</strong>
+                                  <small>
+                                    {artifact.fileName} ·{" "}
+                                    {formatArtifactSize(artifact.fileSize)}
+                                  </small>
+                                  <small>
+                                    {artifact.uploadedByName ??
+                                      text(
+                                        "Saha personeli",
+                                        "Field personnel",
+                                      )}{" "}
+                                    · {formatDate(artifact.createdAt)}
+                                  </small>
+                                </span>
+                                <em>
+                                  {getArtifactKindLabel(artifact.kind, text)}
+                                </em>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {!closureEvidenceReady && (
+                          <p className="closure-evidence-warning">
+                            {text(
+                              "Zorunlu iş bitimi dosyası veya müşteri onay kanıtı eksik.",
+                              "A required completion file or customer approval is missing.",
+                            )}
+                          </p>
+                        )}
+                      </section>
+                    )}
                 </article>
               );
             })}
@@ -5771,10 +5940,10 @@ function App() {
         subtitle: `${person.email} · ${person.province ?? person.region}`,
         statusLabel: localizedLabel(personnelStatusLabels, person.status, text),
         activeWorkCount: personnelActiveWorkCounts.get(person.id) ?? 0,
-        unavailable:
-          person.status !== "available" ||
-          (personnelActiveWorkCounts.get(person.id) ?? 0) > 0 ||
-          missingQualifications.length > 0,
+        unavailable: !canAssignPersonnelToCandidatePool(
+          person.status,
+          missingQualifications.length,
+        ),
         qualifications: validQualifications.map(
           (qualification) => qualification.title,
         ),
@@ -6777,6 +6946,7 @@ function App() {
           personnelJobsView === "active" ? (
             <ActiveOrdersScreen
               workOrders={filteredWorkOrders}
+              accessToken={session.accessToken}
               canUpdate
               canClose={false}
               currentPersonnelId={session.user.personnelId}
@@ -6819,6 +6989,7 @@ function App() {
         {activePage === "active" && (
           <ActiveOrdersScreen
             workOrders={filteredWorkOrders}
+            accessToken={session.accessToken}
             canUpdate={session.user.role === "personnel"}
             canClose={canCloseWorkOrder}
             currentPersonnelId={session.user.personnelId}

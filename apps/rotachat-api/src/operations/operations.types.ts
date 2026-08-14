@@ -48,8 +48,36 @@ export interface RotaWorkOrder {
     completedAt?: string;
     evidenceNote?: string;
   }>;
+  artifacts?: RotaWorkOrderArtifact[];
+  customerApprovalRequired?: boolean;
+  customerApprovalName?: string;
+  customerApprovalAt?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface RotaWorkOrderArtifact {
+  id: string;
+  kind:
+    | "document"
+    | "completion_report"
+    | "damage_photo"
+    | "customer_signature"
+    | "customer_approval_photo";
+  title: string;
+  note?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedById: string;
+  createdAt: string;
+}
+
+export interface UploadedOperationFile {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
 }
 
 export interface RotaVehicle {

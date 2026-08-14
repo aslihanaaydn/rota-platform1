@@ -21,6 +21,8 @@ import {
   RotaVehicle,
   RotaWorkOrder,
   UpdateRotaWorkOrderStatus,
+  UploadedOperationFile,
+  RotaWorkOrderArtifact,
 } from "./operations.types";
 
 @Injectable()
@@ -558,6 +560,77 @@ export class OperationsService {
     );
   }
 
+  async uploadCompletionFile(
+    workOrderId: string,
+    file: UploadedOperationFile | undefined,
+    user: AuthenticatedUser,
+  ) {
+    return this.uploadWorkOrderArtifact(
+      workOrderId,
+      file,
+      user,
+      "completion_report",
+      "İş bitirme dosyası",
+      "Bir iş bitirme dosyası seçilmelidir.",
+    );
+  }
+
+  async uploadCustomerApprovalFile(
+    workOrderId: string,
+    file: UploadedOperationFile | undefined,
+    approvalName: string | undefined,
+    user: AuthenticatedUser,
+  ) {
+    return this.uploadWorkOrderArtifact(
+      workOrderId,
+      file,
+      user,
+      "customer_approval_photo",
+      "Müşteri onay kanıtı",
+      "Bir müşteri onay görseli seçilmelidir.",
+      approvalName,
+    );
+  }
+
+  private async uploadWorkOrderArtifact(
+    workOrderId: string,
+    file: UploadedOperationFile | undefined,
+    user: AuthenticatedUser,
+    kind: "completion_report" | "customer_approval_photo",
+    title: string,
+    missingFileMessage: string,
+    approvalName?: string,
+  ) {
+    const identity = await this.resolvePlatformIdentity(user);
+    if (identity.role !== "personnel" || !identity.personnelId) {
+      throw new ForbiddenException(
+        "İş kanıtlarını yalnızca personel hesapları yükleyebilir.",
+      );
+    }
+    if (!file) {
+      throw new BadRequestException(missingFileMessage);
+    }
+
+    const formData = new FormData();
+    formData.append("kind", kind);
+    formData.append("title", title);
+    if (approvalName?.trim()) {
+      formData.append("approvalName", approvalName.trim());
+    }
+    formData.append(
+      "file",
+      new Blob([Uint8Array.from(file.buffer)], { type: file.mimetype }),
+      file.originalname,
+    );
+
+    return this.request<RotaWorkOrderArtifact>(
+      `/work-orders/${encodeURIComponent(workOrderId)}/artifacts`,
+      user,
+      { method: "POST", body: formData },
+      identity,
+    );
+  }
+
   async releaseVehicle(vehicleId: string, user: AuthenticatedUser) {
     const identity = await this.resolvePlatformIdentity(user);
     if (identity.role !== "personnel" || !identity.personnelId) {
@@ -1078,16 +1151,20 @@ export class OperationsService {
       identity ?? (await this.resolvePlatformIdentity(user)),
     );
 
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+      ...(init.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...Object.fromEntries(new Headers(init.headers).entries()),
+    };
+
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}${path}`, {
         ...init,
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-          ...init.headers,
-        },
+        headers,
         signal: AbortSignal.timeout(5_000),
       });
     } catch {

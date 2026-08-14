@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
+import { useUiPreferences } from "./use-ui-preferences";
 
 type Qualification = { code: string; title: string };
 type Material = {
@@ -15,6 +16,10 @@ type Artifact = {
   kind: string;
   title: string;
   fileName: string;
+  mimeType?: string;
+  fileSize?: number;
+  uploadedByName?: string;
+  createdAt?: string;
 };
 type Handover = {
   id: string;
@@ -67,6 +72,7 @@ export function FieldOperationsPanel({
   onSaved: (workOrder: unknown) => void;
   onError: (message: string) => void;
 }) {
+  const { text, formatDate } = useUiPreferences();
   const [busy, setBusy] = useState(false);
 
   const request = async (path: string, init: RequestInit) => {
@@ -108,9 +114,7 @@ export function FieldOperationsPanel({
   };
 
   const refresh = async () => {
-    onSaved(
-      await request(`/work-orders/${workOrder.id}`, { method: "GET" }),
-    );
+    onSaved(await request(`/work-orders/${workOrder.id}`, { method: "GET" }));
   };
 
   const saveOperations = (event: FormEvent<HTMLFormElement>) => {
@@ -128,7 +132,11 @@ export function FieldOperationsPanel({
       });
       const materials = lines("materials").map((line) => {
         const [name, unit, amount] = line.split("|");
-        return { name: name.trim(), unit: unit.trim(), plannedAmount: Number(amount) };
+        return {
+          name: name.trim(),
+          unit: unit.trim(),
+          plannedAmount: Number(amount),
+        };
       });
       const dependencyIds = String(form.get("dependencies") ?? "")
         .split(",")
@@ -161,24 +169,18 @@ export function FieldOperationsPanel({
     const form = new FormData(event.currentTarget);
     void run(async () => {
       onSaved(
-        await request(
-          `/work-orders/${workOrder.id}/materials/${materialId}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              usedAmount: Number(form.get("usedAmount")),
-              shortageNote: String(form.get("shortageNote") ?? ""),
-            }),
-          },
-        ),
+        await request(`/work-orders/${workOrder.id}/materials/${materialId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            usedAmount: Number(form.get("usedAmount")),
+            shortageNote: String(form.get("shortageNote") ?? ""),
+          }),
+        }),
       );
     });
   };
 
-  const submitSimple = (
-    event: FormEvent<HTMLFormElement>,
-    path: string,
-  ) => {
+  const submitSimple = (event: FormEvent<HTMLFormElement>, path: string) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payload = Object.fromEntries(form.entries());
@@ -230,10 +232,30 @@ export function FieldOperationsPanel({
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = artifact.fileName;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
       link.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     });
+
+  const artifactKindLabel = (kind: string) => {
+    const labels: Record<string, readonly [string, string]> = {
+      document: ["Teknik doküman", "Technical document"],
+      completion_report: ["İş bitimi dosyası", "Completion file"],
+      damage_photo: ["Hasar fotoğrafı", "Damage photo"],
+      customer_signature: ["Müşteri imzası", "Customer signature"],
+      customer_approval_photo: ["Teslim fotoğrafı", "Delivery photo"],
+    };
+    const label = labels[kind] ?? [kind.replaceAll("_", " "), kind];
+    return text(label[0], label[1]);
+  };
+
+  const artifactSize = (size?: number) => {
+    if (!size) return "";
+    return size >= 1024 * 1024
+      ? `${(size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.ceil(size / 1024))} KB`;
+  };
 
   const resolveHandover = (id: string, approved: boolean) =>
     run(async () => {
@@ -264,10 +286,22 @@ export function FieldOperationsPanel({
       </div>
 
       <div className="operations-summary-grid">
-        <div><span>Yetkinlikler</span><strong>{workOrder.qualificationRequirements.length}</strong></div>
-        <div><span>Malzemeler</span><strong>{workOrder.materials.length}</strong></div>
-        <div><span>Dosyalar</span><strong>{workOrder.artifacts.length}</strong></div>
-        <div><span>Bağımlılıklar</span><strong>{workOrder.dependencyIds.length}</strong></div>
+        <div>
+          <span>Yetkinlikler</span>
+          <strong>{workOrder.qualificationRequirements.length}</strong>
+        </div>
+        <div>
+          <span>Malzemeler</span>
+          <strong>{workOrder.materials.length}</strong>
+        </div>
+        <div>
+          <span>Dosyalar</span>
+          <strong>{workOrder.artifacts.length}</strong>
+        </div>
+        <div>
+          <span>Bağımlılıklar</span>
+          <strong>{workOrder.dependencyIds.length}</strong>
+        </div>
       </div>
 
       {workOrder.blockedByDependency && (
@@ -293,7 +327,9 @@ export function FieldOperationsPanel({
       {workOrder.qualificationRequirements.length > 0 && (
         <div className="operations-chip-list">
           {workOrder.qualificationRequirements.map((item) => (
-            <span key={item.code}>{item.code} · {item.title}</span>
+            <span key={item.code}>
+              {item.code} · {item.title}
+            </span>
           ))}
         </div>
       )}
@@ -309,11 +345,30 @@ export function FieldOperationsPanel({
             >
               <div>
                 <strong>{material.name}</strong>
-                <small>{material.usedAmount}/{material.plannedAmount} {material.unit}</small>
+                <small>
+                  {material.usedAmount}/{material.plannedAmount} {material.unit}
+                </small>
               </div>
-              <input name="usedAmount" type="number" min="0" step="0.001" defaultValue={material.usedAmount} disabled={!canAct || busy} />
-              <input name="shortageNote" defaultValue={material.shortageNote} placeholder="Eksik malzeme notu" disabled={!canAct || busy} />
-              <button className="small-action-button" disabled={!canAct || busy}>Kaydet</button>
+              <input
+                name="usedAmount"
+                type="number"
+                min="0"
+                step="0.001"
+                defaultValue={material.usedAmount}
+                disabled={!canAct || busy}
+              />
+              <input
+                name="shortageNote"
+                defaultValue={material.shortageNote}
+                placeholder="Eksik malzeme notu"
+                disabled={!canAct || busy}
+              />
+              <button
+                className="small-action-button"
+                disabled={!canAct || busy}
+              >
+                Kaydet
+              </button>
             </form>
           ))}
         </div>
@@ -321,12 +376,34 @@ export function FieldOperationsPanel({
 
       {workOrder.artifacts.length > 0 && (
         <div className="operations-list">
-          <h4>Dosya ve kanıtlar</h4>
+          <h4>{text("Teslim ve kanıt dosyaları", "Closure evidence")}</h4>
           {workOrder.artifacts.map((artifact) => (
-            <button className="artifact-row" type="button" key={artifact.id} onClick={() => void downloadArtifact(artifact)}>
+            <button
+              className="artifact-row"
+              type="button"
+              key={artifact.id}
+              onClick={() => void downloadArtifact(artifact)}
+            >
               <i className="bx bx-paperclip" aria-hidden="true" />
-              <span><strong>{artifact.title}</strong><small>{artifact.fileName}</small></span>
-              <em>{artifact.kind.replaceAll("_", " ")}</em>
+              <span>
+                <strong>{artifact.title}</strong>
+                <small>
+                  {artifact.fileName}
+                  {artifact.fileSize
+                    ? ` · ${artifactSize(artifact.fileSize)}`
+                    : ""}
+                </small>
+                {(artifact.uploadedByName || artifact.createdAt) && (
+                  <small>
+                    {artifact.uploadedByName ??
+                      text("Saha personeli", "Field personnel")}
+                    {artifact.createdAt
+                      ? ` · ${formatDate(artifact.createdAt)}`
+                      : ""}
+                  </small>
+                )}
+              </span>
+              <em>{artifactKindLabel(artifact.kind)}</em>
             </button>
           ))}
         </div>
@@ -344,8 +421,15 @@ export function FieldOperationsPanel({
           <input name="title" required placeholder="Başlık" />
           <input name="approvalName" placeholder="Saha yetkilisinin adı" />
           <input name="note" placeholder="Not" />
-          <input name="file" type="file" required accept="image/jpeg,image/png,image/webp,application/pdf,text/plain" />
-          <button className="secondary-button" disabled={busy}>Yükle</button>
+          <input
+            name="file"
+            type="file"
+            required
+            accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
+          />
+          <button className="secondary-button" disabled={busy}>
+            Yükle
+          </button>
         </form>
       )}
 
@@ -359,11 +443,22 @@ export function FieldOperationsPanel({
           >
             <h4>İş devri iste</h4>
             <select name="toPersonnelId" required defaultValue="">
-              <option value="" disabled>Uygun personel seç</option>
-              {handoverTargets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <option value="" disabled>
+                Uygun personel seç
+              </option>
+              {handoverTargets.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
             </select>
             <textarea name="reason" required placeholder="Devir gerekçesi" />
-            <button className="secondary-button" disabled={busy || !handoverTargets.length}>Talep oluştur</button>
+            <button
+              className="secondary-button"
+              disabled={busy || !handoverTargets.length}
+            >
+              Talep oluştur
+            </button>
           </form>
           <form
             className="operations-form"
@@ -377,7 +472,9 @@ export function FieldOperationsPanel({
               <option value="critical">Kritik</option>
             </select>
             <textarea name="reason" required placeholder="Bildirim gerekçesi" />
-            <button className="secondary-button" disabled={busy}>Bildir</button>
+            <button className="secondary-button" disabled={busy}>
+              Bildir
+            </button>
           </form>
         </div>
       )}
@@ -387,12 +484,27 @@ export function FieldOperationsPanel({
           <h4>Devir geçmişi</h4>
           {workOrder.handovers.map((handover) => (
             <div className="handover-row" key={handover.id}>
-              <span><strong>{handover.fromPersonnelName} → {handover.toPersonnelName}</strong><small>{handover.reason}</small></span>
+              <span>
+                <strong>
+                  {handover.fromPersonnelName} → {handover.toPersonnelName}
+                </strong>
+                <small>{handover.reason}</small>
+              </span>
               <em>{handover.status}</em>
               {canManage && handover.status === "pending" && (
                 <div>
-                  <button type="button" onClick={() => void resolveHandover(handover.id, true)}>Onayla</button>
-                  <button type="button" onClick={() => void resolveHandover(handover.id, false)}>Reddet</button>
+                  <button
+                    type="button"
+                    onClick={() => void resolveHandover(handover.id, true)}
+                  >
+                    Onayla
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void resolveHandover(handover.id, false)}
+                  >
+                    Reddet
+                  </button>
                 </div>
               )}
             </div>
@@ -404,14 +516,65 @@ export function FieldOperationsPanel({
         <details className="operations-management">
           <summary>Operasyon planını düzenle</summary>
           <form className="operations-form" onSubmit={saveOperations}>
-            <label><span>Yetkinlikler (KOD|Başlık)</span><textarea name="qualifications" defaultValue={workOrder.qualificationRequirements.map((item) => `${item.code}|${item.title}`).join("\n")} /></label>
-            <label><span>Malzemeler (Ad|Birim|Miktar)</span><textarea name="materials" defaultValue={workOrder.materials.map((item) => `${item.name}|${item.unit}|${item.plannedAmount}`).join("\n")} /></label>
-            <label><span>Bağımlı iş kimlikleri</span><input name="dependencies" defaultValue={workOrder.dependencyIds.join(", ")} /></label>
+            <label>
+              <span>Yetkinlikler (KOD|Başlık)</span>
+              <textarea
+                name="qualifications"
+                defaultValue={workOrder.qualificationRequirements
+                  .map((item) => `${item.code}|${item.title}`)
+                  .join("\n")}
+              />
+            </label>
+            <label>
+              <span>Malzemeler (Ad|Birim|Miktar)</span>
+              <textarea
+                name="materials"
+                defaultValue={workOrder.materials
+                  .map(
+                    (item) => `${item.name}|${item.unit}|${item.plannedAmount}`,
+                  )
+                  .join("\n")}
+              />
+            </label>
+            <label>
+              <span>Bağımlı iş kimlikleri</span>
+              <input
+                name="dependencies"
+                defaultValue={workOrder.dependencyIds.join(", ")}
+              />
+            </label>
             <div className="form-grid">
-              <label className="field"><span>Gecikme kategorisi</span><select name="delayCategory" defaultValue={workOrder.delayCategory ?? ""}><option value="">Yok</option><option value="weather">Hava koşulları</option><option value="material">Malzeme eksikliği</option><option value="access">Saha erişimi</option><option value="personnel">Personel</option><option value="customer">Müşteri</option><option value="other">Diğer</option></select></label>
-              <label className="field"><span>Ertelenen tarih</span><input name="postponedUntil" type="datetime-local" defaultValue={workOrder.postponedUntil?.slice(0, 16)} /></label>
+              <label className="field">
+                <span>Gecikme kategorisi</span>
+                <select
+                  name="delayCategory"
+                  defaultValue={workOrder.delayCategory ?? ""}
+                >
+                  <option value="">Yok</option>
+                  <option value="weather">Hava koşulları</option>
+                  <option value="material">Malzeme eksikliği</option>
+                  <option value="access">Saha erişimi</option>
+                  <option value="personnel">Personel</option>
+                  <option value="customer">Müşteri</option>
+                  <option value="other">Diğer</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Ertelenen tarih</span>
+                <input
+                  name="postponedUntil"
+                  type="datetime-local"
+                  defaultValue={workOrder.postponedUntil?.slice(0, 16)}
+                />
+              </label>
             </div>
-            <label><span>Gecikme/erteleme açıklaması</span><textarea name="delayReason" defaultValue={workOrder.delayReason} /></label>
+            <label>
+              <span>Gecikme/erteleme açıklaması</span>
+              <textarea
+                name="delayReason"
+                defaultValue={workOrder.delayReason}
+              />
+            </label>
             <label className="checkbox-line">
               <input
                 name="customerApprovalRequired"
@@ -420,7 +583,9 @@ export function FieldOperationsPanel({
               />
               İş kapanışında müşteri onayı zorunlu
             </label>
-            <button className="primary-button" disabled={busy}>Operasyon planını kaydet</button>
+            <button className="primary-button" disabled={busy}>
+              Operasyon planını kaydet
+            </button>
           </form>
         </details>
       )}

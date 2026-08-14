@@ -115,6 +115,88 @@ describe("OperationsService", () => {
     );
   });
 
+  it("forwards a completion file as multipart evidence", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "artifact_1",
+          kind: "completion_report",
+          fileName: "rapor.pdf",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.uploadCompletionFile(
+      "wo_1",
+      {
+        originalname: "rapor.pdf",
+        mimetype: "application/pdf",
+        size: 4,
+        buffer: Buffer.from("test"),
+      },
+      user,
+    );
+
+    const [, init] = fetchMock.mock.calls[0];
+    const formData = init?.body as FormData;
+    const headers = init?.headers as Record<string, string>;
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://rotatakip.test/api/work-orders/wo_1/artifacts",
+    );
+    expect(init?.method).toBe("POST");
+    expect(formData.get("kind")).toBe("completion_report");
+    expect(formData.get("title")).toBe("İş bitirme dosyası");
+    expect((formData.get("file") as File).name).toBe("rapor.pdf");
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(headers.Authorization).toBe("Bearer short-lived-operations-token");
+  });
+
+  it("forwards customer approval evidence as an image artifact", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "artifact_approval",
+          kind: "customer_approval_photo",
+          fileName: "onay.png",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const service = new OperationsService(
+      configService,
+      jwtService,
+      prismaService,
+    );
+
+    await service.uploadCustomerApprovalFile(
+      "wo_1",
+      {
+        originalname: "onay.png",
+        mimetype: "image/png",
+        size: 4,
+        buffer: Buffer.from("test"),
+      },
+      "Saha yetkilisi",
+      user,
+    );
+
+    const [, init] = fetchMock.mock.calls[0];
+    const formData = init?.body as FormData;
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://rotatakip.test/api/work-orders/wo_1/artifacts",
+    );
+    expect(formData.get("kind")).toBe("customer_approval_photo");
+    expect(formData.get("title")).toBe("Müşteri onay kanıtı");
+    expect(formData.get("approvalName")).toBe("Saha yetkilisi");
+    expect((formData.get("file") as File).name).toBe("onay.png");
+  });
+
   it("forwards a pre-quorum withdrawal to RotaTakip", async () => {
     const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ id: "wo_1", status: "pending" }), {

@@ -23,8 +23,24 @@ import {
   RotaVehicle,
   RotaWorkOrder,
   updateWorkOrderStatus,
+  uploadCompletionFile,
+  uploadCustomerApprovalFile,
   withdrawFromWorkOrder,
 } from "../../../api/operations";
+
+const COMPLETION_FILE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+  "text/plain",
+]);
+const MAX_COMPLETION_FILE_BYTES = 10 * 1024 * 1024;
+const CUSTOMER_APPROVAL_FILE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
 
 const STATUS_ACTIONS: Partial<
   Record<
@@ -82,6 +98,13 @@ const Jobs = () => {
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [completionFile, setCompletionFile] = useState<File | null>(null);
+  const [uploadingCompletionFile, setUploadingCompletionFile] = useState(false);
+  const [customerApprovalFile, setCustomerApprovalFile] = useState<File | null>(
+    null,
+  );
+  const [uploadingCustomerApprovalFile, setUploadingCustomerApprovalFile] =
+    useState(false);
   const [releasingVehicle, setReleasingVehicle] = useState(false);
   const [acceptedSummary, setAcceptedSummary] = useState<{
     workOrder: RotaWorkOrder;
@@ -92,6 +115,28 @@ const Jobs = () => {
   const [operationsContext, setOperationsContext] =
     useState<RotaOperationsContext | null>(null);
   const canClaim = operationsContext?.canClaim === true;
+
+  const operationError = useCallback(
+    (value: unknown, fallbackKey: string) => {
+      const message = String(value || "");
+      if (
+        message.includes(
+          "A completion file must be uploaded before reporting completion.",
+        )
+      ) {
+        return t("jobs.completionFileRequired");
+      }
+      if (
+        message.includes(
+          "Customer approval evidence must be uploaded before reporting completion.",
+        )
+      ) {
+        return t("jobs.customerApprovalRequired");
+      }
+      return message || t(fallbackKey);
+    },
+    [t],
+  );
 
   const loadOperations = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -158,6 +203,23 @@ const Jobs = () => {
     [currentWorkOrder, vehicles],
   );
   const assignedVehicle = workVehicles[0] || null;
+  const completionArtifact = [...(currentWorkOrder?.artifacts || [])]
+    .reverse()
+    .find(artifact => artifact.kind === "completion_report");
+  const customerApprovalArtifact = [...(currentWorkOrder?.artifacts || [])]
+    .reverse()
+    .find(artifact =>
+      ["customer_signature", "customer_approval_photo"].includes(artifact.kind),
+    );
+  const completionEvidenceReady = Boolean(
+    completionArtifact &&
+    (!currentWorkOrder?.customerApprovalRequired || customerApprovalArtifact),
+  );
+
+  useEffect(() => {
+    setCompletionFile(null);
+    setCustomerApprovalFile(null);
+  }, [currentWorkOrder?.id]);
 
   const matchingVehicles = useMemo(() => {
     if (!selectedWorkOrder) {
@@ -230,6 +292,18 @@ const Jobs = () => {
     if (!currentWorkOrder || !canClaim) {
       return;
     }
+    if (status === "completed_pending_approval" && !completionArtifact) {
+      setError(t("jobs.completionFileRequired"));
+      return;
+    }
+    if (
+      status === "completed_pending_approval" &&
+      currentWorkOrder.customerApprovalRequired &&
+      !customerApprovalArtifact
+    ) {
+      setError(t("jobs.customerApprovalRequired"));
+      return;
+    }
 
     setUpdatingStatus(true);
     setError(null);
@@ -241,9 +315,107 @@ const Jobs = () => {
       );
       await loadOperations({ silent: true });
     } catch (statusError) {
-      setError(String(statusError || t("jobs.statusUpdateFailed")));
+      setError(operationError(statusError, "jobs.statusUpdateFailed"));
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const onCompletionFileSelected = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    setError(null);
+    setNotice(null);
+    if (!file) return;
+    if (!COMPLETION_FILE_TYPES.has(file.type)) {
+      setCompletionFile(null);
+      setError(t("jobs.completionFileTypeError"));
+      return;
+    }
+    if (file.size > MAX_COMPLETION_FILE_BYTES) {
+      setCompletionFile(null);
+      setError(t("jobs.completionFileSizeError"));
+      return;
+    }
+    setCompletionFile(file);
+  };
+
+  const onUploadCompletionFile = async () => {
+    if (!currentWorkOrder || !completionFile || !canClaim) return;
+    setUploadingCompletionFile(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const artifact = await uploadCompletionFile(
+        currentWorkOrder.id,
+        completionFile,
+      );
+      setCurrentWorkOrder(current =>
+        current?.id === currentWorkOrder.id
+          ? {
+              ...current,
+              artifacts: [...(current.artifacts || []), artifact],
+            }
+          : current,
+      );
+      setCompletionFile(null);
+      setNotice(t("jobs.completionFileUploaded"));
+    } catch (uploadError) {
+      setError(operationError(uploadError, "jobs.completionFileUploadFailed"));
+    } finally {
+      setUploadingCompletionFile(false);
+    }
+  };
+
+  const onCustomerApprovalFileSelected = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    setError(null);
+    setNotice(null);
+    if (!file) return;
+    if (!CUSTOMER_APPROVAL_FILE_TYPES.has(file.type)) {
+      setCustomerApprovalFile(null);
+      setError(t("jobs.customerApprovalFileTypeError"));
+      return;
+    }
+    if (file.size > MAX_COMPLETION_FILE_BYTES) {
+      setCustomerApprovalFile(null);
+      setError(t("jobs.customerApprovalFileSizeError"));
+      return;
+    }
+    setCustomerApprovalFile(file);
+  };
+
+  const onUploadCustomerApprovalFile = async () => {
+    if (!currentWorkOrder || !customerApprovalFile || !canClaim) return;
+    setUploadingCustomerApprovalFile(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const artifact = await uploadCustomerApprovalFile(
+        currentWorkOrder.id,
+        customerApprovalFile,
+      );
+      setCurrentWorkOrder(current =>
+        current?.id === currentWorkOrder.id
+          ? {
+              ...current,
+              artifacts: [...(current.artifacts || []), artifact],
+            }
+          : current,
+      );
+      setCustomerApprovalFile(null);
+      setNotice(t("jobs.customerApprovalUploaded"));
+    } catch (uploadError) {
+      setError(
+        operationError(uploadError, "jobs.customerApprovalUploadFailed"),
+      );
+    } finally {
+      setUploadingCustomerApprovalFile(false);
     }
   };
 
@@ -554,6 +726,165 @@ const Jobs = () => {
                       <span>{t("jobs.currentHint")}</span>
                     </div>
                   </div>
+                  {currentWorkOrder.status === "on_site" && (
+                    <div className="work-evidence-stack">
+                      <div
+                        className={`completion-file-upload ${
+                          completionArtifact ? "is-complete" : ""
+                        }`}
+                      >
+                        <div className="completion-file-heading">
+                          <i
+                            className={`bx ${
+                              completionArtifact
+                                ? "bx-check-circle"
+                                : "bx-file-blank"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <div>
+                            <strong>{t("jobs.completionFileTitle")}</strong>
+                            <span>
+                              {completionArtifact
+                                ? t("jobs.completionFileReady")
+                                : t("jobs.completionFileHint")}
+                            </span>
+                          </div>
+                        </div>
+                        {completionArtifact ? (
+                          <span className="completion-file-name">
+                            <i className="bx bx-paperclip" aria-hidden="true" />
+                            {completionArtifact.fileName}
+                          </span>
+                        ) : (
+                          <>
+                            <input
+                              id={`completion-file-${currentWorkOrder.id}`}
+                              className="visually-hidden"
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
+                              onChange={onCompletionFileSelected}
+                              disabled={uploadingCompletionFile}
+                            />
+                            <label
+                              className="completion-file-picker"
+                              htmlFor={`completion-file-${currentWorkOrder.id}`}
+                            >
+                              <i
+                                className="bx bx-folder-open"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {completionFile?.name ||
+                                  t("jobs.chooseCompletionFile")}
+                              </span>
+                            </label>
+                            <Button
+                              color="primary"
+                              outline
+                              onClick={() => void onUploadCompletionFile()}
+                              disabled={
+                                !completionFile || uploadingCompletionFile
+                              }
+                            >
+                              {uploadingCompletionFile ? (
+                                <Spinner size="sm" />
+                              ) : (
+                                <i
+                                  className="bx bx-upload"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>{t("jobs.uploadCompletionFile")}</span>
+                            </Button>
+                          </>
+                        )}
+                      </div>
+
+                      {currentWorkOrder.customerApprovalRequired && (
+                        <div
+                          className={`completion-file-upload ${
+                            customerApprovalArtifact ? "is-complete" : ""
+                          }`}
+                        >
+                          <div className="completion-file-heading">
+                            <i
+                              className={`bx ${
+                                customerApprovalArtifact
+                                  ? "bx-check-circle"
+                                  : "bx-camera"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <strong>{t("jobs.customerApprovalTitle")}</strong>
+                              <span>
+                                {customerApprovalArtifact
+                                  ? t("jobs.customerApprovalReady")
+                                  : t("jobs.customerApprovalHint")}
+                              </span>
+                            </div>
+                          </div>
+                          {customerApprovalArtifact ? (
+                            <span className="completion-file-name">
+                              <i
+                                className="bx bx-paperclip"
+                                aria-hidden="true"
+                              />
+                              {customerApprovalArtifact.fileName}
+                            </span>
+                          ) : (
+                            <>
+                              <input
+                                id={`customer-approval-file-${currentWorkOrder.id}`}
+                                className="visually-hidden"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={onCustomerApprovalFileSelected}
+                                disabled={uploadingCustomerApprovalFile}
+                              />
+                              <label
+                                className="completion-file-picker"
+                                htmlFor={`customer-approval-file-${currentWorkOrder.id}`}
+                              >
+                                <i
+                                  className="bx bx-image-add"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {customerApprovalFile?.name ||
+                                    t("jobs.chooseCustomerApprovalFile")}
+                                </span>
+                              </label>
+                              <Button
+                                color="primary"
+                                outline
+                                onClick={() =>
+                                  void onUploadCustomerApprovalFile()
+                                }
+                                disabled={
+                                  !customerApprovalFile ||
+                                  uploadingCustomerApprovalFile
+                                }
+                              >
+                                {uploadingCustomerApprovalFile ? (
+                                  <Spinner size="sm" />
+                                ) : (
+                                  <i
+                                    className="bx bx-upload"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>
+                                  {t("jobs.uploadCustomerApprovalFile")}
+                                </span>
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="current-work-actions">
                     {currentStatusActions.map(action => (
                       <Button
@@ -561,7 +892,11 @@ const Jobs = () => {
                         color={action.color}
                         outline={action.status === "paused"}
                         onClick={() => void onUpdateStatus(action.status)}
-                        disabled={updatingStatus}
+                        disabled={
+                          updatingStatus ||
+                          (action.status === "completed_pending_approval" &&
+                            !completionEvidenceReady)
+                        }
                       >
                         {updatingStatus ? (
                           <Spinner size="sm" />

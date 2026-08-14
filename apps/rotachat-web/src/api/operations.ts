@@ -44,8 +44,29 @@ export interface RotaWorkOrder {
     actorRole: string;
     createdAt: string;
   }>;
+  artifacts?: RotaWorkOrderArtifact[];
+  customerApprovalRequired?: boolean;
+  customerApprovalName?: string;
+  customerApprovalAt?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface RotaWorkOrderArtifact {
+  id: string;
+  kind:
+    | "document"
+    | "completion_report"
+    | "damage_photo"
+    | "customer_signature"
+    | "customer_approval_photo";
+  title: string;
+  note?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedById: string;
+  createdAt: string;
 }
 
 export interface RotaVehicle {
@@ -170,6 +191,21 @@ const updateWorkOrderStatus = (
     status,
   }) as unknown as Promise<RotaWorkOrder>;
 
+const uploadCompletionFile = (workOrderId: string, file: File) =>
+  api.createWithFile(`/operations/work-orders/${workOrderId}/completion-file`, {
+    file,
+  }) as unknown as Promise<RotaWorkOrderArtifact>;
+
+const uploadCustomerApprovalFile = (
+  workOrderId: string,
+  file: File,
+  approvalName?: string,
+) =>
+  api.createWithFile(
+    `/operations/work-orders/${workOrderId}/customer-approval-file`,
+    { file, approvalName },
+  ) as unknown as Promise<RotaWorkOrderArtifact>;
+
 export {
   claimWorkOrder,
   getAvailableVehicles,
@@ -180,5 +216,7 @@ export {
   getPendingWorkOrders,
   releaseVehicle,
   updateWorkOrderStatus,
+  uploadCompletionFile,
+  uploadCustomerApprovalFile,
   withdrawFromWorkOrder,
 };

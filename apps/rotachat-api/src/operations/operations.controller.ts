@@ -6,8 +6,11 @@ import {
   Patch,
   Post,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from "@nestjs/swagger";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { AuthenticatedUser } from "../auth/authenticated-user.interface";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -16,6 +19,7 @@ import {
   ClaimRotaWorkOrder,
   ExecuteRotaSlashCommand,
   UpdateRotaWorkOrderStatus,
+  UploadedOperationFile,
 } from "./operations.types";
 
 @ApiTags("operations")
@@ -92,6 +96,57 @@ export class OperationsController {
     return this.operationsService.updateWorkOrderStatus(
       workOrderId,
       input,
+      user,
+    );
+  }
+
+  @Post("work-orders/:workOrderId/completion-file")
+  @UseInterceptors(
+    FileInterceptor("file", { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        file: { type: "string", format: "binary" },
+      },
+      required: ["file"],
+    },
+  })
+  uploadCompletionFile(
+    @Param("workOrderId") workOrderId: string,
+    @UploadedFile() file: UploadedOperationFile | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.uploadCompletionFile(workOrderId, file, user);
+  }
+
+  @Post("work-orders/:workOrderId/customer-approval-file")
+  @UseInterceptors(
+    FileInterceptor("file", { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        file: { type: "string", format: "binary" },
+        approvalName: { type: "string" },
+      },
+      required: ["file"],
+    },
+  })
+  uploadCustomerApprovalFile(
+    @Param("workOrderId") workOrderId: string,
+    @UploadedFile() file: UploadedOperationFile | undefined,
+    @Body("approvalName") approvalName: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.operationsService.uploadCustomerApprovalFile(
+      workOrderId,
+      file,
+      approvalName,
       user,
     );
   }

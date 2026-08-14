@@ -156,6 +156,7 @@ const WORK_ORDER_INCLUDE = {
       fileSize: true,
       uploadedById: true,
       createdAt: true,
+      uploadedBy: { select: { username: true } },
     },
   },
   handovers: {
@@ -2201,9 +2202,9 @@ export class WorkOrdersService {
     });
     const province = await this.prisma.rotaProvince.upsert({
       where: {
-        regionId_code: {
+        regionId_name: {
           regionId: region.id,
-          code: this.scopeCode(provinceName),
+          name: provinceName,
         },
       },
       create: {
@@ -2361,8 +2362,15 @@ export class WorkOrdersService {
         shortageNote: material.shortageNote ?? undefined,
       })),
       artifacts: record.artifacts.map((artifact) => ({
-        ...artifact,
+        id: artifact.id,
+        kind: artifact.kind,
+        title: artifact.title,
         note: artifact.note ?? undefined,
+        fileName: artifact.fileName,
+        mimeType: artifact.mimeType,
+        fileSize: artifact.fileSize,
+        uploadedById: artifact.uploadedById,
+        uploadedByName: artifact.uploadedBy.username,
         createdAt: artifact.createdAt.toISOString(),
       })),
       handovers: record.handovers.map((handover) => ({
